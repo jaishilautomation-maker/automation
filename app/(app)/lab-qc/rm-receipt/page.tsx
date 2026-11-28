@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 // =============================================================================
 // Lab QC — Raw Material Receipt
@@ -27,6 +27,7 @@ import { useFieldAudit } from "@/lib/use-field-audit";
 import {
   LEGACY_A20_RM_CODES, SULPHUR_POWDER_CODE, sortMaterials, specHeaderLine,
 } from "@/lib/lab-qc/rm-spec";
+import { useProductAdder, ADD_NEW_VALUE, ADD_NEW_LABEL } from "@/lib/use-product-adder";
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -116,6 +117,28 @@ export default function RmReceiptPage() {
 
   const selectedMaterial = materials.find(m => m.id === materialId);
 
+  // A-20: every material flagged is_a20_rm (incl. ones users added), A-Z.
+  async function loadMaterials() {
+    const sb = createClient();
+    const primary = await sb.from("materials").select("*")
+      .eq("is_a20_rm", true).eq("is_active", true).neq("code", SULPHUR_POWDER_CODE);
+    let list = (primary.data ?? []) as Material[];
+    if (primary.error || list.length === 0) {
+      // Migration 042 not applied yet: previous fixed list.
+      const legacy = await sb.from("materials").select("*")
+        .in("code", LEGACY_A20_RM_CODES.filter(c => c !== SULPHUR_POWDER_CODE)).eq("is_active", true);
+      list = (legacy.data ?? []) as Material[];
+    }
+    setMaterials(sortMaterials(list));
+    setLoadingMats(false);
+  }
+
+  // "+ Add new product" at the end of the dropdown (custom raw material + its own specs).
+  const adder = useProductAdder("material", async item => {
+    await loadMaterials();
+    setMaterialId(item.id);
+  });
+
   // Load materials for A-20; load crude sulphur vendors for A-20/1.
   useEffect(() => {
     if (isA20_1) {
@@ -129,20 +152,9 @@ export default function RmReceiptPage() {
         .then(({ data }) => setCsVendors((data ?? []) as Vendor[]));
       return;
     }
-    const sb = createClient();
-    (async () => {
-      const primary = await sb.from("materials").select("*")
-        .eq("is_a20_rm", true).eq("is_active", true).neq("code", SULPHUR_POWDER_CODE);
-      let list = (primary.data ?? []) as Material[];
-      if (primary.error || list.length === 0) {
-        // Migration 042 not applied yet: previous fixed list.
-        const legacy = await sb.from("materials").select("*")
-          .in("code", LEGACY_A20_RM_CODES.filter(c => c !== SULPHUR_POWDER_CODE)).eq("is_active", true);
-        list = (legacy.data ?? []) as Material[];
-      }
-      setMaterials(sortMaterials(list));
-      setLoadingMats(false);
-    })();
+    const id = setTimeout(() => { void loadMaterials(); }, 0);
+    return () => clearTimeout(id);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Clears all form fields. Optionally also clears the selected material.
@@ -465,10 +477,20 @@ export default function RmReceiptPage() {
             {loadingMats ? (
               <div className="field-hint">Loading…</div>
             ) : (
-              <select value={materialId} onChange={e => { reset(false); setMaterialId(e.target.value); }}>
+              <select value={materialId} onChange={e => {
+                if (adder.intercept(e.target.value)) return;
+                reset(false); setMaterialId(e.target.value);
+              }}>
                 <option value="">— Select raw material —</option>
                 {materials.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                <option value={ADD_NEW_VALUE}>{ADD_NEW_LABEL}</option>
               </select>
+            )}
+            {selectedMaterial?.is_custom && (
+              <button type="button" className="btn btn-ghost" style={{ width: "auto", marginTop: 6 }}
+                onClick={() => adder.openEdit({ id: selectedMaterial.id, code: selectedMaterial.code, name: selectedMaterial.name })}>
+                Edit specs
+              </button>
             )}
             {selectedMaterial && specHeaderLine(selectedMaterial) && (
               <div className="field-hint" style={{ marginTop: 6 }}>{specHeaderLine(selectedMaterial)}</div>
@@ -572,6 +594,8 @@ export default function RmReceiptPage() {
           </button>
         </div>
       )}
+
+      {adder.modal}
 
       {/* ── A-20 generic form ── */}
       {!isA20_1 && materialId && selectedMaterial && (

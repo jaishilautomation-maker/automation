@@ -50,6 +50,7 @@ import { notifyReport } from "@/lib/reports/notify-report-client";
 import { buildProductQcEmail } from "@/lib/notifications/lab-qc-emails";
 import { ANALYSIS_BY_OPTIONS, ANALYSIS_BY_KEY } from "@/lib/lab-qc/analysis-by";
 import { normalizeLot } from "@/lib/job-card/phase-b-calc";
+import { useProductAdder, ADD_NEW_VALUE, ADD_NEW_LABEL } from "@/lib/use-product-adder";
 
 interface BatchOption {
   id: string;
@@ -186,17 +187,36 @@ export default function ProductQcPage() {
 
   const A20_PRODUCT_CODES = ["SULPHUR_SC", "ZINC_SC", "ZIDDI", "LIQUID_CALCIUM", "LIQUID_BORON"];
 
-  // ── Load products ─────────────────────────────────────────────────────────
+  // ── Load products ────────────────────────────────────────────────────────
+  // A-20: the 5 standard products + every product users added with
+  // "+ Add new product" (is_custom, migration 043). If 043 has not run, the
+  // is_custom filter errors and the standard list is used.
+  async function loadProducts() {
+    const base = () => supabase.from("products").select("*").eq("is_active", true);
+    let result;
+    if (isA20) {
+      result = await base()
+        .or(`code.in.(${A20_PRODUCT_CODES.join(",")}),is_custom.eq.true`).order("name");
+      if (result.error) result = await base().in("code", A20_PRODUCT_CODES).order("name");
+    } else {
+      result = await base().eq("is_trial_only", false).order("name");
+    }
+    setProducts((result.data ?? []) as Product[]);
+    setLoadingProducts(false);
+  }
+
+  // Bumped after a product's specs are edited so its fields and limits reload.
+  const [reloadTick, setReloadTick] = useState(0);
+
+  const adder = useProductAdder("product", async (item, mode) => {
+    await loadProducts();
+    if (mode === "create") { setProductId(item.id); setBatchId(""); }
+    setReloadTick(t => t + 1);
+  });
+
   useEffect(() => {
-    const q = supabase.from("products").select("*").eq("is_active", true);
-    const finalQ = isA20
-      ? q.in("code", A20_PRODUCT_CODES)
-      : q.eq("is_trial_only", false);
-    finalQ.order("name")
-      .then(({ data }) => {
-        setProducts((data ?? []) as Product[]);
-        setLoadingProducts(false);
-      });
+    const id = setTimeout(() => { void loadProducts(); }, 0);
+    return () => clearTimeout(id);
   }, [supabase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Reset on product change ───────────────────────────────────────────────
@@ -273,7 +293,7 @@ export default function ProductQcPage() {
         setValues({ ...init, ...(initialDraft?.values ?? {}) });
         setLoadingDefs(false);
       });
-  }, [productId, phase, supabase, initialDraft]);
+  }, [productId, phase, supabase, initialDraft, reloadTick]);
 
   // ── A10: Load product specs for pass/fail indicators ─────────────────────
   useEffect(() => {
@@ -287,7 +307,7 @@ export default function ProductQcPage() {
       .eq("phase", phaseKey)
       .eq("is_active", true)
       .then(({ data }) => setSpecs((data ?? []) as SpecRow[]));
-  }, [productId, phase, selectedProduct, supabase]);
+  }, [productId, phase, selectedProduct, supabase, reloadTick]);
 
   // ── A-20: silent background batch lookup ─────────────────────────────────
   useEffect(() => {
@@ -827,13 +847,24 @@ export default function ProductQcPage() {
         {loadingProducts ? (
           <div className="field-hint">Loading products…</div>
         ) : (
-          <select value={productId} onChange={e => { setProductId(e.target.value); setBatchId(""); }}>
+          <select value={productId} onChange={e => {
+            if (adder.intercept(e.target.value)) return;
+            setProductId(e.target.value); setBatchId("");
+          }}>
             <option value="">— Select product —</option>
             {products.map(p => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
+            <option value={ADD_NEW_VALUE}>{ADD_NEW_LABEL}</option>
           </select>
         )}
+        {selectedProduct?.is_custom && (
+          <button type="button" className="btn btn-ghost" style={{ width: "auto", marginTop: 6 }}
+            onClick={() => adder.openEdit({ id: selectedProduct.id, code: selectedProduct.code, name: selectedProduct.name })}>
+            Edit specs
+          </button>
+        )}
+        {adder.modal}
 
         {isPhaseAware && productId && (
           <>

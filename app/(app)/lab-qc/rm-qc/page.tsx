@@ -36,6 +36,7 @@ import { ANALYSIS_BY_OPTIONS, ANALYSIS_BY_KEY } from "@/lib/lab-qc/analysis-by";
 import {
   LEGACY_A20_RM_CODES, evalSpec, sortMaterials, specHeaderLine, summariseSpecs,
 } from "@/lib/lab-qc/rm-spec";
+import { useProductAdder, ADD_NEW_VALUE, ADD_NEW_LABEL } from "@/lib/use-product-adder";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -252,6 +253,37 @@ export default function RmQcPage() {
   // ---------------------------------------------------------------------------
   // Load materials
   // ---------------------------------------------------------------------------
+  // A-20: every material flagged is_a20_rm (migration 042, incl. ones users add
+  // with "+ Add new product"), A-Z. Before 042 runs the previous fixed list is used.
+  async function loadA20Materials() {
+    const sb = createClient();
+    const primary = await sb.from("materials").select("*").eq("is_a20_rm", true).eq("is_active", true);
+    let list = (primary.data ?? []) as Material[];
+    if (primary.error || list.length === 0) {
+      const legacy = await sb.from("materials").select("*").in("code", LEGACY_A20_RM_CODES).eq("is_active", true);
+      list = (legacy.data ?? []) as Material[];
+    }
+    setMaterials(sortMaterials(list));
+    setLoadingMats(false);
+  }
+
+  // Selecting a material resets the batch + form (also used after "+ Add new product").
+  function pickMaterial(id: string) {
+    setMaterialId(id);
+    setSpImport(null); setSpNotFound(false); setSpBatchSearch(""); setSpImportedBatchId(null);
+    setBatchId(""); setBatchNumber(""); setBatchLookupState("idle"); setLookedUpBatch(null);
+    setValues({});
+  }
+
+  // Bumped after specs are edited so the form fields and limits reload.
+  const [reloadTick, setReloadTick] = useState(0);
+
+  const adder = useProductAdder("material", async (item, mode) => {
+    await loadA20Materials();
+    if (mode === "create") pickMaterial(item.id);
+    setReloadTick(t => t + 1);
+  });
+
   useEffect(() => {
     const sb = createClient();
     if (isA20_1) {
@@ -262,19 +294,10 @@ export default function RmQcPage() {
           setLoadingMats(false);
         });
     } else {
-      // Every material flagged is_a20_rm (migration 042), A-Z. Before 042 runs the
-      // previous fixed list is used.
-      (async () => {
-        const primary = await sb.from("materials").select("*").eq("is_a20_rm", true).eq("is_active", true);
-        let list = (primary.data ?? []) as Material[];
-        if (primary.error || list.length === 0) {
-          const legacy = await sb.from("materials").select("*").in("code", LEGACY_A20_RM_CODES).eq("is_active", true);
-          list = (legacy.data ?? []) as Material[];
-        }
-        setMaterials(sortMaterials(list));
-        setLoadingMats(false);
-      })();
+      const id = setTimeout(() => { void loadA20Materials(); }, 0);
+      return () => clearTimeout(id);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ---------------------------------------------------------------------------
@@ -328,7 +351,7 @@ export default function RmQcPage() {
       if (!cancelled) setRmSpecs(error ? [] : ((data ?? []) as RmQcSpec[]));
     })();
     return () => { cancelled = true; };
-  }, [materialId, isSulphurPowder, supabase]);
+  }, [materialId, isSulphurPowder, supabase, reloadTick]);
 
   // ---------------------------------------------------------------------------
   // Load test definitions
@@ -349,7 +372,7 @@ export default function RmQcPage() {
         setValues({ ...init, ...(initialDraft?.values ?? {}) });
         setLoadingDefs(false);
       });
-  }, [materialId, isSulphurPowder, supabase, initialDraft]);
+  }, [materialId, isSulphurPowder, supabase, initialDraft, reloadTick]);
 
   // ---------------------------------------------------------------------------
   // Crude Sulphur: auto-load the IS-6655 A-grade specs (no grade selector).
@@ -814,18 +837,25 @@ export default function RmQcPage() {
               <div className="field-hint">Loading…</div>
             ) : (
               <select value={materialId} onChange={e => {
-                setMaterialId(e.target.value);
-                setSpImport(null); setSpNotFound(false); setSpBatchSearch(""); setSpImportedBatchId(null);
-                setBatchId(""); setBatchNumber(""); setBatchLookupState("idle"); setLookedUpBatch(null);
-                setValues({});
+                if (adder.intercept(e.target.value)) return;
+                pickMaterial(e.target.value);
               }}>
                 <option value="">— Select raw material —</option>
                 {materials.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                <option value={ADD_NEW_VALUE}>{ADD_NEW_LABEL}</option>
               </select>
+            )}
+            {selectedMaterial?.is_custom && (
+              <button type="button" className="btn btn-ghost" style={{ width: "auto", marginTop: 6 }}
+                onClick={() => adder.openEdit({ id: selectedMaterial.id, code: selectedMaterial.code, name: selectedMaterial.name })}>
+                Edit specs
+              </button>
             )}
           </>
         )}
       </div>
+
+      {adder.modal}
 
       {/* ── A-20/1 Crude Sulphur QC (batch selector + dynamic test form) ── */}
       {isA20_1 && qcRmType === "crude_sulphur" && (

@@ -20,6 +20,7 @@ import DateField from "@/components/DateField";
 import { useModule } from "@/lib/module-context";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/lib/toast-context";
+import { useProductAdder, ADD_NEW_VALUE, ADD_NEW_LABEL } from "@/lib/use-product-adder";
 import { useFormDraft, draftKey } from "@/lib/use-form-draft";
 import { evalFormula } from "@/lib/formula";
 import { flushPhotoUploads, PHOTO_UPLOAD_FAILED_MSG } from "@/lib/upload";
@@ -126,14 +127,34 @@ export default function PostProductionPage() {
       remarks, draftSave]);
 
   // ── Load products ─────────────────────────────────────────────────────────
+  // A-20: the 5 standard products + products users added with "+ Add new product"
+  // (is_custom, migration 043; falls back to the standard list if 043 has not run).
+  async function loadProducts() {
+    const base = () => supabase.from("products").select("*").eq("is_active", true);
+    let result;
+    if (isA20) {
+      result = await base().or(`code.in.(${A20_PRODUCT_CODES.join(",")}),is_custom.eq.true`).order("name");
+      if (result.error) result = await base().in("code", A20_PRODUCT_CODES).order("name");
+    } else {
+      result = await base().eq("is_trial_only", false).order("name");
+    }
+    setProducts((result.data ?? []) as Product[]);
+    setLoadingProducts(false);
+  }
+
+  // Bumped after a product's specs are edited so its fields reload.
+  const [reloadTick, setReloadTick] = useState(0);
+
+  const adder = useProductAdder("product", async (item, mode) => {
+    await loadProducts();
+    if (mode === "create") setProductId(item.id);
+    setReloadTick(t => t + 1);
+  });
+
   useEffect(() => {
-    const q = supabase.from("products").select("*").eq("is_active", true);
-    const finalQ = isA20
-      ? q.in("code", A20_PRODUCT_CODES)
-      : q.eq("is_trial_only", false);
-    finalQ.order("name")
-      .then(({ data }) => { setProducts((data ?? []) as Product[]); setLoadingProducts(false); });
-  }, [supabase]);
+    const id = setTimeout(() => { void loadProducts(); }, 0);
+    return () => clearTimeout(id);
+  }, [supabase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Reset batch/defs/values when product changes ─────────────────────────
   useEffect(() => {
@@ -213,7 +234,7 @@ export default function PostProductionPage() {
         setValues({ ...init, ...(initialDraft?.values ?? {}) });
         setLoadingDefs(false);
       });
-  }, [productId, supabase, initialDraft]);
+  }, [productId, supabase, initialDraft, reloadTick]);
 
   // ── Live formula recalculation ─────────────────────────────────────────────
   const handleChange = useCallback(
@@ -364,11 +385,25 @@ export default function PostProductionPage() {
         {loadingProducts ? (
           <div className="field-hint">Loading…</div>
         ) : (
-          <select value={productId} onChange={e => setProductId(e.target.value)}>
+          <select value={productId} onChange={e => {
+            if (adder.intercept(e.target.value)) return;
+            setProductId(e.target.value);
+          }}>
             <option value="">— Select product —</option>
             {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            <option value={ADD_NEW_VALUE}>{ADD_NEW_LABEL}</option>
           </select>
         )}
+        {products.find(p => p.id === productId)?.is_custom && (() => {
+          const cp = products.find(p => p.id === productId)!;
+          return (
+            <button type="button" className="btn btn-ghost" style={{ width: "auto", marginTop: 6 }}
+              onClick={() => adder.openEdit({ id: cp.id, code: cp.code, name: cp.name })}>
+              Edit specs
+            </button>
+          );
+        })()}
+        {adder.modal}
       </div>
 
       {/* ── Step 2: Batch — debounced typed lookup ───────────────────────── */}

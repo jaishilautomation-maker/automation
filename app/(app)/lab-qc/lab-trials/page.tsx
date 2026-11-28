@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 // =============================================================================
 // Lab QC — Lab Trials
@@ -17,6 +17,7 @@ import { createClient } from "@/lib/supabase-browser";
 import { useModule } from "@/lib/module-context";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/lib/toast-context";
+import { useProductAdder, ADD_NEW_VALUE, ADD_NEW_LABEL } from "@/lib/use-product-adder";
 import { useFormDraft, draftKey } from "@/lib/use-form-draft";
 import type { Product, LabTrialStatus } from "@/lib/types";
 import PhotoUploader, { type PhotoUploaderHandle } from "@/components/PhotoUploader";
@@ -100,15 +101,27 @@ export default function LabTrialsPage() {
       density, phNeat, ph5pct, suspensibility, remarksIfFailed,
       conclusion, status, remarks, draftSave]);
 
-  // Load all products (including trial-only)
-  useEffect(() => {
-    supabase
+  // Load all products (including trial-only and ones users added)
+  async function loadProducts() {
+    const { data } = await supabase
       .from("products")
       .select("*")
       .eq("is_active", true)
-      .order("is_trial_only", { ascending: false }) // trial-only at top
-      .then(({ data }) => { setProducts((data ?? []) as Product[]); setLoadingProducts(false); });
-  }, [supabase]);
+      .order("is_trial_only", { ascending: false }); // trial-only at top
+    setProducts((data ?? []) as Product[]);
+    setLoadingProducts(false);
+  }
+
+  // "+ Add new product" at the end of the dropdown.
+  const adder = useProductAdder("product", async (item, mode) => {
+    await loadProducts();
+    if (mode === "create") setProductId(item.id);
+  });
+
+  useEffect(() => {
+    const id = setTimeout(() => { void loadProducts(); }, 0);
+    return () => clearTimeout(id);
+  }, [supabase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load batches (optional — any batch type at this factory)
   useEffect(() => {
@@ -248,7 +261,10 @@ export default function LabTrialsPage() {
 
         <label>Product (optional)</label>
         {loadingProducts ? <div className="field-hint">Loading…</div> : (
-          <select value={productId} onChange={e => setProductId(e.target.value)}>
+          <select value={productId} onChange={e => {
+            if (adder.intercept(e.target.value)) return;
+            setProductId(e.target.value);
+          }}>
             <option value="">— Unknown / new product —</option>
             {products.filter(p => p.is_trial_only).length > 0 && (
               <optgroup label="Trial-Only Products">
@@ -262,8 +278,10 @@ export default function LabTrialsPage() {
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
             </optgroup>
+            <option value={ADD_NEW_VALUE}>{ADD_NEW_LABEL}</option>
           </select>
         )}
+        {adder.modal}
 
         <label>Batch (optional)</label>
         <select value={batchId} onChange={e => setBatchId(e.target.value)}>

@@ -203,6 +203,8 @@ export interface Material {
   cas_no?: string | null;
   spec_effective_date?: string | null;
   spec_revision?: string | null;
+  /** Added by a user with "+ Add new product" (migration 043). */
+  is_custom?: boolean;
 }
 
 /** rm_qc_specs: one specification limit for one raw material parameter (migration 042). */
@@ -230,6 +232,8 @@ export interface Product {
   description: string | null;
   is_trial_only: boolean;
   is_active: boolean;
+  /** Added by a user with "+ Add new product" (migration 043). */
+  is_custom?: boolean;
 }
 
 /**
