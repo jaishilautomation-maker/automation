@@ -1,15 +1,15 @@
-﻿"use client";
+"use client";
 
 // =============================================================================
 // Lab QC — Raw Material QC
 //
 // A-20/1: Crude Sulphur only — dynamic form driven by qc_test_definitions
 //
-// A-20:   5 RM materials
+// A-20:   the 20 materials of the raw material specification RM-SPEC-01 (+ Sulphur Powder)
 //   - Sulphur Powder → special branch: search qc_imports for A-20/1 source QC
 //     by batch number. Shows imported QC read-only if found.
-//   - Zinc Oxide, Calcium Chloride, Tebuconazole, Boric Powder →
-//     standard dynamic form from qc_test_definitions
+//   - Every other material → standard dynamic form from qc_test_definitions, with
+//     the specification limit and a pass/fail badge per parameter (rm_qc_specs).
 // =============================================================================
 
 import { useEffect, useState, useCallback, useRef } from "react";
@@ -26,13 +26,16 @@ import { evalFormula } from "@/lib/formula";
 import { notifyQcFinalized } from "@/lib/qc-exchange/notify";
 import QcFieldRenderer, { type PhotoUploadProps } from "@/components/QcFieldRenderer";
 import type { PhotoUploaderHandle } from "@/components/PhotoUploader";
-import type { Material, QcTestDefinition } from "@/lib/types";
+import type { Material, QcTestDefinition, RmQcSpec } from "@/lib/types";
 import { notifyEvent } from "@/lib/notifications/notify-client";
 import { notifyReport } from "@/lib/reports/notify-report-client";
 import { buildRmQcEmail } from "@/lib/notifications/lab-qc-emails";
 import { useFieldAudit } from "@/lib/use-field-audit";
 import { flushPhotoUploads, PHOTO_UPLOAD_FAILED_MSG } from "@/lib/upload";
 import { ANALYSIS_BY_OPTIONS, ANALYSIS_BY_KEY } from "@/lib/lab-qc/analysis-by";
+import {
+  LEGACY_A20_RM_CODES, evalSpec, sortMaterials, specHeaderLine, summariseSpecs,
+} from "@/lib/lab-qc/rm-spec";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -114,14 +117,6 @@ const isA20_1 = process.env.NEXT_PUBLIC_FACTORY_CODE === "A20_1";
 // A-20/1 QC type
 type QcRmType = "crude_sulphur" | "oil";
 
-const A20_RM_CODES = [
-  "SULPHUR_POWDER",
-  "ZINC_OXIDE",
-  "CALCIUM_CHLORIDE",
-  "TEBUCONAZOLE",
-  "BORIC_POWDER",
-  "K_GUM",
-];
 
 export default function RmQcPage() {
   const { user, profile } = useAuth();
@@ -184,6 +179,8 @@ export default function RmQcPage() {
   // inline per-parameter spec + pass/fail badge and the auto-determined grade.
   const [crudeSpecs, setCrudeSpecs] = useState<SpecRow[]>([]);
   const [testDefs, setTestDefs]       = useState<QcTestDefinition[]>([]);
+  // A-20: specification limits of the selected material (rm_qc_specs, migration 042).
+  const [rmSpecs, setRmSpecs]         = useState<RmQcSpec[]>([]);
   const [loadingDefs, setLoadingDefs] = useState(false);
   const [values, setValues]           = useState<Record<string, string>>({});
   const [testDate, setTestDate]       = useState(d0?.testDate ?? new Date().toISOString().slice(0, 10));
@@ -265,14 +262,18 @@ export default function RmQcPage() {
           setLoadingMats(false);
         });
     } else {
-      sb.from("materials").select("*").in("code", A20_RM_CODES).eq("is_active", true)
-        .then(({ data }) => {
-          const sorted = A20_RM_CODES
-            .map(code => (data ?? []).find((m: Material) => m.code === code))
-            .filter(Boolean) as Material[];
-          setMaterials(sorted);
-          setLoadingMats(false);
-        });
+      // Every material flagged is_a20_rm (migration 042), A-Z. Before 042 runs the
+      // previous fixed list is used.
+      (async () => {
+        const primary = await sb.from("materials").select("*").eq("is_a20_rm", true).eq("is_active", true);
+        let list = (primary.data ?? []) as Material[];
+        if (primary.error || list.length === 0) {
+          const legacy = await sb.from("materials").select("*").in("code", LEGACY_A20_RM_CODES).eq("is_active", true);
+          list = (legacy.data ?? []) as Material[];
+        }
+        setMaterials(sortMaterials(list));
+        setLoadingMats(false);
+      })();
     }
   }, []);
 
@@ -311,6 +312,23 @@ export default function RmQcPage() {
     }, 400);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [batchNumber, materialId, activeFactory, isSulphurPowder]);
+
+  // ---------------------------------------------------------------------------
+  // A-20: load the specification limits of the selected material.
+  // Missing table / no rows (migration 042 not run) just means no badges.
+  // ---------------------------------------------------------------------------
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      if (isA20_1 || !materialId || isSulphurPowder) { setRmSpecs([]); return; }
+      const { data, error } = await supabase.from("rm_qc_specs").select("*")
+        .eq("material_id", materialId).eq("is_active", true).order("sort_order");
+      if (!cancelled) setRmSpecs(error ? [] : ((data ?? []) as RmQcSpec[]));
+    })();
+    return () => { cancelled = true; };
+  }, [materialId, isSulphurPowder, supabase]);
 
   // ---------------------------------------------------------------------------
   // Load test definitions
@@ -645,6 +663,9 @@ export default function RmQcPage() {
       // raw values so it flows to the DB, email, and sheet.
       if (analysisBy) testResults[ANALYSIS_BY_KEY] = analysisBy;
 
+      // A-20: overall result against the raw material specification (pass when
+      // every evaluated parameter is within its limit).
+      if (!isA20_1 && rmSpecSummary.result) testResults["spec_result"] = rmSpecSummary.result;
       const isCrudeSulphur = isA20_1 && qcRmType === "crude_sulphur";
       if (isCrudeSulphur && crudeGrade) {
         testResults["incoming_grade"] = crudeGrade;
@@ -746,6 +767,15 @@ export default function RmQcPage() {
       setSubmitting(false);
     }
   };
+
+  // A-20: specification limit + pass/fail for one field (rm_qc_specs).
+  const activeSpecs = rmSpecs.filter(s => s.material_id === materialId);
+  const rmSpecBadge = (key: string): React.ReactNode => {
+    const sp = activeSpecs.find(s => s.test_key === key);
+    if (!sp) return null;
+    return <SpecBadge specText={sp.spec_text} status={evalSpec(sp, values[key])} />;
+  };
+  const rmSpecSummary = summariseSpecs(activeSpecs, values);
 
   const photoProps: PhotoUploadProps | undefined = (user && activeFactory) ? {
     factoryCode:  activeFactory.code,
@@ -1380,8 +1410,60 @@ export default function RmQcPage() {
                       onBlur={(key, val) => audit.record(key, val)}
                       allValues={values}
                       photoUploadProps={photoProps}
+                      specBadge={rmSpecBadge(def.test_key)}
                     />
                   ))}
+                </div>
+              )}
+
+              {activeSpecs.length > 0 && selectedMaterial && (
+                <div className="card">
+                  <h3>Specification check — {selectedMaterial.name}</h3>
+                  {specHeaderLine(selectedMaterial) && (
+                    <div className="field-hint" style={{ marginBottom: 10 }}>{specHeaderLine(selectedMaterial)}</div>
+                  )}
+                  <div style={{ overflowX: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                      <thead>
+                        <tr style={{ textAlign: "left", borderBottom: "2px solid var(--line)" }}>
+                          <th style={{ padding: "6px 8px" }}>Parameter</th>
+                          <th style={{ padding: "6px 8px" }}>Required specification</th>
+                          <th style={{ padding: "6px 8px" }}>Your result</th>
+                          <th style={{ padding: "6px 8px" }}>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activeSpecs.map(sp => {
+                          const st = evalSpec(sp, values[sp.test_key]);
+                          const val = (values[sp.test_key] ?? "").trim();
+                          return (
+                            <tr key={sp.id} style={{ borderBottom: "1px solid var(--line)" }}>
+                              <td style={{ padding: "6px 8px", fontWeight: 600 }}>{sp.parameter_label}</td>
+                              <td style={{ padding: "6px 8px" }}>
+                                {sp.spec_text}{sp.unit ? ` ${sp.unit}` : ""}
+                              </td>
+                              <td style={{ padding: "6px 8px" }}>{val || "—"}</td>
+                              <td style={{ padding: "6px 8px", fontWeight: 700,
+                                color: st === "pass" ? "var(--ok)" : st === "fail" ? "#c0392b" : "var(--ink-soft)" }}>
+                                {st === "pass" ? "✓ Pass" : st === "fail" ? "✗ Fail" : val ? "Recorded" : "—"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div style={{ marginTop: 10, fontSize: 13, fontWeight: 700,
+                    color: rmSpecSummary.result === "fail" ? "#c0392b" : rmSpecSummary.result === "pass" ? "var(--ok)" : "var(--ink-soft)" }}>
+                    {rmSpecSummary.result === null
+                      ? "Enter results to see the specification check."
+                      : rmSpecSummary.result === "pass"
+                        ? `Within specification (${rmSpecSummary.passed}/${rmSpecSummary.evaluated} measured parameters)`
+                        : `Out of specification: ${rmSpecSummary.failed} of ${rmSpecSummary.evaluated} measured parameters failed`}
+                  </div>
+                  <div className="field-hint" style={{ marginTop: 4 }}>
+                    Appearance is compared by eye and is not marked pass or fail.
+                  </div>
                 </div>
               )}
 

@@ -193,6 +193,30 @@ export interface Material {
   name: string;
   description: string | null;
   is_active: boolean;
+  // A-20 raw material specification RM-SPEC-01 (migration 042). Absent before it runs.
+  is_a20_rm?: boolean;
+  spec_no?: string | null;
+  storage_condition?: string | null;
+  shelf_life_months?: number | null;
+  molecular_formula?: string | null;
+  molecular_weight?: string | null;
+  cas_no?: string | null;
+  spec_effective_date?: string | null;
+  spec_revision?: string | null;
+}
+
+/** rm_qc_specs: one specification limit for one raw material parameter (migration 042). */
+export interface RmQcSpec {
+  id: string;
+  material_id: string;
+  test_key: string;
+  parameter_label: string;
+  unit: string | null;
+  min_value: number | null;
+  max_value: number | null;
+  spec_text: string;
+  expected_value: string | null;
+  sort_order: number;
 }
 
 /**

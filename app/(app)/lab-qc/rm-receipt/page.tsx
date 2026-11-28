@@ -24,6 +24,9 @@ import type { Material, Vendor } from "@/lib/types";
 import { notifyEvent } from "@/lib/notifications/notify-client";
 import { buildRmReceiptEmail } from "@/lib/notifications/lab-qc-emails";
 import { useFieldAudit } from "@/lib/use-field-audit";
+import {
+  LEGACY_A20_RM_CODES, SULPHUR_POWDER_CODE, sortMaterials, specHeaderLine,
+} from "@/lib/lab-qc/rm-spec";
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -37,15 +40,10 @@ const isA20_1 = process.env.NEXT_PUBLIC_FACTORY_CODE === "A20_1";
 // A-20/1 RM types
 type RmType = "crude_sulphur" | "oil";
 
-// A-20 RM materials in display order
-// Note: SULPHUR_POWDER is intentionally excluded here — its batch number is
-// generated in Factory A-20/1 and captured under Raw Material QC instead.
-const A20_RM_CODES = [
-  "ZINC_OXIDE",
-  "CALCIUM_CHLORIDE",
-  "TEBUCONAZOLE",
-  "BORIC_POWDER",
-];
+// A-20 RM materials: every material flagged is_a20_rm (the 20 materials of the
+// raw material specification, migration 042), A-Z. SULPHUR_POWDER is excluded here:
+// its batch number is generated in Factory A-20/1 and captured under Raw Material QC.
+// If migration 042 has not run yet, the previous fixed list is used.
 
 export default function RmReceiptPage() {
   const { user, profile } = useAuth();
@@ -132,16 +130,19 @@ export default function RmReceiptPage() {
       return;
     }
     const sb = createClient();
-    sb.from("materials").select("*")
-      .in("code", A20_RM_CODES)
-      .eq("is_active", true)
-      .then(({ data }) => {
-        const sorted = A20_RM_CODES
-          .map(code => (data ?? []).find((m: Material) => m.code === code))
-          .filter(Boolean) as Material[];
-        setMaterials(sorted);
-        setLoadingMats(false);
-      });
+    (async () => {
+      const primary = await sb.from("materials").select("*")
+        .eq("is_a20_rm", true).eq("is_active", true).neq("code", SULPHUR_POWDER_CODE);
+      let list = (primary.data ?? []) as Material[];
+      if (primary.error || list.length === 0) {
+        // Migration 042 not applied yet: previous fixed list.
+        const legacy = await sb.from("materials").select("*")
+          .in("code", LEGACY_A20_RM_CODES.filter(c => c !== SULPHUR_POWDER_CODE)).eq("is_active", true);
+        list = (legacy.data ?? []) as Material[];
+      }
+      setMaterials(sortMaterials(list));
+      setLoadingMats(false);
+    })();
   }, []);
 
   // Clears all form fields. Optionally also clears the selected material.
@@ -468,6 +469,9 @@ export default function RmReceiptPage() {
                 <option value="">— Select raw material —</option>
                 {materials.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
               </select>
+            )}
+            {selectedMaterial && specHeaderLine(selectedMaterial) && (
+              <div className="field-hint" style={{ marginTop: 6 }}>{specHeaderLine(selectedMaterial)}</div>
             )}
           </>
         )}
