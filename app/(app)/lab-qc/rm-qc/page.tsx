@@ -25,6 +25,29 @@ import { useFormDraft, draftKey } from "@/lib/use-form-draft";
 import { evalFormula } from "@/lib/formula";
 import { notifyQcFinalized } from "@/lib/qc-exchange/notify";
 import QcFieldRenderer, { type PhotoUploadProps } from "@/components/QcFieldRenderer";
+import QcSectionHeader from "@/components/QcSectionHeader";
+
+// Decimal places for calculated results that must not use the default rounding.
+const RESULT_DECIMALS: Record<string, number> = {
+  heat_loss_percent: 4,
+  ash_percent: 3,
+};
+
+// Section a field belongs to: section_label (migration 079), else the label's
+// "Purity: ..." prefix so the headers also appear before the migration is run.
+function sectionOf(def: QcTestDefinition): string | null {
+  if (def.section_label) return def.section_label;
+  const m = /^([^:]{2,40}):\s/.exec(def.label);
+  return m ? m[1].trim() : null;
+}
+
+// Drop the "Purity: " prefix when the field is shown under the "Purity" header.
+function labelUnderSection(def: QcTestDefinition, section: string | null): QcTestDefinition {
+  if (!section) return def;
+  const prefix = new RegExp(`^${section.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*:\\s*`, "i");
+  const label = def.label.replace(prefix, "");
+  return label === def.label ? def : { ...def, label: label.charAt(0).toUpperCase() + label.slice(1) };
+}
 import type { PhotoUploaderHandle } from "@/components/PhotoUploader";
 import type { Material, QcTestDefinition, RmQcSpec } from "@/lib/types";
 import { notifyEvent } from "@/lib/notifications/notify-client";
@@ -509,10 +532,11 @@ export default function RmQcPage() {
     setValues(prev => {
       const next = { ...prev, [key]: val };
       testDefs.filter(d => d.is_calculated && d.formula).forEach(d => {
-        // Heat Loss is a small % (e.g. 0.074): keep 4 decimals like the A-20/1 form
-        // instead of the generic 2-decimal rounding applied to "%" results.
-        const result = evalFormula(d.formula!, next, d.test_key === "heat_loss_percent" ? null : d.unit);
-        next[d.test_key] = result !== null ? String(result) : "";
+        // Fixed decimals per result (default: 2 for "%" results):
+        //   Heat Loss 4 (small %, e.g. 0.0740), Ash Content 3 (e.g. 0.043).
+        const dp = RESULT_DECIMALS[d.test_key];
+        const result = evalFormula(d.formula!, next, d.unit, dp);
+        next[d.test_key] = result === null ? "" : dp != null ? result.toFixed(dp) : String(result);
       });
       return next;
     });
@@ -958,18 +982,24 @@ export default function RmQcPage() {
                     Enter the values below. Each parameter shows its IS-6655 A-grade
                     spec and pass/fail, and the grade is determined automatically.
                   </p>
-                  {testDefs.map(def => (
-                    <QcFieldRenderer
-                      key={def.id}
-                      def={def}
-                      value={values[def.test_key] ?? ""}
-                      onChange={handleChange}
-                      onBlur={(key, val) => audit.record(key, val)}
-                      allValues={values}
-                      specBadge={crudeSpecs.length > 0 ? buildCrudeSpecBadge(def.test_key) : null}
-                      photoUploadProps={photoProps}
-                    />
-                  ))}
+                  {testDefs.map((def, idx) => {
+                    const section = sectionOf(def);
+                    const prevSection = idx > 0 ? sectionOf(testDefs[idx - 1]) : null;
+                    return (
+                      <div key={def.id}>
+                        {section && section !== prevSection && <QcSectionHeader label={section} />}
+                        <QcFieldRenderer
+                          def={labelUnderSection(def, section)}
+                          value={values[def.test_key] ?? ""}
+                          onChange={handleChange}
+                          onBlur={(key, val) => audit.record(key, val)}
+                          allValues={values}
+                          specBadge={crudeSpecs.length > 0 ? buildCrudeSpecBadge(def.test_key) : null}
+                          photoUploadProps={photoProps}
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 

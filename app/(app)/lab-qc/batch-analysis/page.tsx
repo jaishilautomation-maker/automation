@@ -31,6 +31,15 @@ import { notifyReport } from "@/lib/reports/notify-report-client";
 import { buildBatchAnalysisEmail } from "@/lib/notifications/lab-qc-emails";
 import { paramsForParty } from "@/lib/reports/batch-analysis-params";
 import { applySpecAliases } from "@/lib/coa/catalog";
+
+// Decimal places for a calculated result. undefined = default (4 decimals).
+//   Bridgestone free acid: 5 (tiny %, e.g. 0.00035)
+//   Apollo oil content:    2
+function resultDecimals(key: string, party: string): number | undefined {
+  if (key === "free_acid_percent") return 5;
+  if (key === "oil_percent" && party.toUpperCase().startsWith("APOLLO")) return 2;
+  return undefined;
+}
 import { useFieldAudit } from "@/lib/use-field-audit";
 import { flushPhotoUploads, PHOTO_UPLOAD_FAILED_MSG } from "@/lib/upload";
 import { ANALYSIS_BY_OPTIONS, ANALYSIS_BY_KEY } from "@/lib/lab-qc/analysis-by";
@@ -404,22 +413,41 @@ export default function BatchAnalysisPage() {
   // -------------------------------------------------------------------------
   // Field change with live formula recalculation
   // -------------------------------------------------------------------------
+  // keepIfIncomplete: on a party switch, keep a stored result whose inputs are
+  // not all present (e.g. imported records) instead of blanking it.
+  const recalcAll = useCallback(
+    (next: Record<string, string>, party: string, keepIfIncomplete = false) => {
+      testDefs
+        .filter(d => d.is_calculated && d.formula)
+        .forEach(d => {
+          const dp = resultDecimals(d.test_key, party);
+          const result = evalFormula(d.formula!, next, undefined, dp);
+          if (result === null) {
+            if (!keepIfIncomplete) next[d.test_key] = "";
+            return;
+          }
+          next[d.test_key] = dp != null ? result.toFixed(dp) : String(result);
+        });
+      return next;
+    },
+    [testDefs]
+  );
+
   const handleChange = useCallback(
     (key: string, val: string) => {
       setValues(prev => {
         const next = { ...prev, [key]: val };
-        testDefs
-          .filter(d => d.is_calculated && d.formula)
-          .forEach(d => {
-            // Bridgestone free acid is a tiny % (0.00035) - keep 5 decimals
-            const result = evalFormula(d.formula!, next, undefined, d.test_key === "free_acid_percent" ? 5 : undefined);
-            next[d.test_key] = result !== null ? String(result) : "";
-          });
-        return next;
+        return recalcAll(next, partyCode);
       });
     },
-    [testDefs]
+    [recalcAll, partyCode]
   );
+
+  // Party-specific rounding changes the shown result, so recalculate when the
+  // party changes (e.g. Apollo oil 2 decimals vs 4 for other parties).
+  useEffect(() => {
+    setValues(prev => recalcAll({ ...prev }, partyCode, true));
+  }, [partyCode, recalcAll]);
 
   // -------------------------------------------------------------------------
   // Submit (INSERT or UPDATE based on existingAnalysis)
