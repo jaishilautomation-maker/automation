@@ -126,6 +126,30 @@ function phoneKey(phone: string): string {
   return phone.replace(/\D/g, "");
 }
 
+/**
+ * Numbers that must NOT receive job-card WhatsApp notifications (opted out,
+ * Nov 2026). Compared on the last 10 digits, so +91 / 91 / bare forms all match.
+ * This list covers notifications ONLY. Login OTP uses its own route
+ * (app/api/auth/sms-hook) and keeps working for these numbers.
+ * More numbers can be added without a deploy via WHATSAPP_NOTIFY_BLOCKLIST
+ * (comma-separated).
+ */
+const NOTIFY_OPT_OUT = ["9930660536", "9372835859", "9082877083"];
+
+function getBlocklist(): Set<string> {
+  const extra = (process.env.WHATSAPP_NOTIFY_BLOCKLIST ?? "")
+    .split(",")
+    .map((s) => phoneKey(s).slice(-10))
+    .filter((s) => s.length === 10);
+  return new Set([...NOTIFY_OPT_OUT, ...extra]);
+}
+
+/** True when this phone has opted out of WhatsApp notifications. */
+function isOptedOut(phone: string | null | undefined, blocklist: Set<string>): boolean {
+  const k = phoneKey(phone ?? "").slice(-10);
+  return k.length === 10 && blocklist.has(k);
+}
+
 function getAllowlist(): string[] | null {
   const raw = process.env.WHATSAPP_NOTIFY_ALLOWLIST;
   if (!raw || raw.trim() === "") return null;
@@ -519,6 +543,10 @@ async function handleRecipient(ctx: {
   if (!phone || phone.trim() === "") {
     status = "skipped";
     error = "no phone number";
+  } else if (isOptedOut(phone, getBlocklist())) {
+    // Opted out of notifications (login OTP is unaffected — separate route).
+    status = "skipped";
+    error = "opted out of WhatsApp notifications";
   } else if (!ctx.enabled) {
     status = "skipped";
     // Record the ACTUAL raw env value so a mis-set flag (quotes, spaces, wrong
