@@ -824,8 +824,12 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
       </div>
 
       {/* ── 4. PHASE A MIXING & HEATING ──────────────────────────────────── */}
+      {/* ── 5. PHASE A OBSERVATIONS ──────────────────────────────────────── */}
+      {/* Combined: Mixing Start/End, Heating Start/Stop, Total Added, Observations */}
       <div className="card">
         <SectionHeader title={t("secPhaseAMixHeat")} />
+
+        {/* Mixing: Start Time + End Time */}
         <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>{t("phaseAMixingSubhead")}</div>
         <div className="row2">
           <div><label>{t("startTime")}</label>
@@ -833,6 +837,8 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
           <div><label>{t("endTime")}</label>
             <TimeField value={phaseAMixEnd} onChange={setPhaseAMixEnd} /></div>
         </div>
+
+        {/* Heating: Start + Stop */}
         <div style={{ fontWeight: 600, fontSize: 13, marginTop: 14, marginBottom: 8 }}>{t("heatingSubhead")}</div>
         <div className="row2">
           <div><label>{t("heatingStartTime")}</label>
@@ -840,12 +846,9 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
           <div><label>{t("heatingStopTime")}</label>
             <TimeField value={heatingStop} onChange={setHeatingStop} /></div>
         </div>
-      </div>
 
-      {/* ── 5. PHASE A OBSERVATIONS ──────────────────────────────────────── */}
-      <div className="card">
-        <SectionHeader title={t("secPhaseAObsInstacal")} />
-        <div className="row2">
+        {/* Total Phase A Added */}
+        <div className="row2" style={{ marginTop: 14 }}>
           <div>
             <label>{t("totalPhaseAAddedKgs")}</label>
             <input type="number" readOnly
@@ -854,6 +857,8 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
           </div>
           <div />
         </div>
+
+        {/* Phase A Observations text */}
         <label style={{ marginTop: 12 }}>Phase A Observations</label>
         <textarea rows={3} placeholder={t("phaseAObsPlaceholder2")}
           value={phaseAObs} onChange={e => setPhaseAObs(e.target.value)}
@@ -871,20 +876,19 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
       </div>
 
       {/* ── 7. PHASE B MIXING ─────────────────────────────────────────────── */}
+      {/* ── 8. PHASE B OBSERVATIONS ──────────────────────────────────────── */}
+      {/* Combined: Start Time, End Time, Total Added, Observations */}
       <div className="card">
         <SectionHeader title={t("secPhaseBMixing")} />
+        {/* Row 1: Start Time + End Time */}
         <div className="row2">
           <div><label>{t("startTime")}</label>
             <TimeField value={phaseBMixStart} onChange={setPhaseBMixStart} /></div>
           <div><label>{t("endTime")}</label>
             <TimeField value={phaseBMixEnd} onChange={setPhaseBMixEnd} /></div>
         </div>
-      </div>
-
-      {/* ── 8. PHASE B OBSERVATIONS ──────────────────────────────────────── */}
-      <div className="card">
-        <SectionHeader title={t("secPhaseBObsInstacal")} />
-        <div className="row2">
+        {/* Row 2: Total Phase B Added */}
+        <div className="row2" style={{ marginTop: 8 }}>
           <div>
             <label>{t("totalPhaseBAddedKgs")}</label>
             <input type="number" readOnly
@@ -893,6 +897,7 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
           </div>
           <div />
         </div>
+        {/* Phase B Observations text */}
         <label style={{ marginTop: 12 }}>Phase B Observations</label>
         <textarea rows={3} placeholder={t("phaseBObsPlaceholder2")}
           value={phaseBObs} onChange={e => setPhaseBObs(e.target.value)}

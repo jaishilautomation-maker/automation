@@ -888,8 +888,11 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
       {renderJsc45Bags()}
 
       {/* ── 4. PHASE A MIXING ─────────────────────────────────────────────── */}
+      {/* ── 5. PHASE A OBSERVATIONS ──────────────────────────────────────── */}
+      {/* Combined into one card: Start Time, End Time, Total Added, Observations */}
       <div className="card">
         <SectionHeader title={t("secPhaseAMixing")} />
+        {/* Row 1: Start Time + End Time */}
         <div className="row2">
           <div>
             <label>{t("startTime")}</label>
@@ -900,12 +903,8 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
             <TimeField value={phaseAEnd} onChange={setPhaseAEnd} />
           </div>
         </div>
-      </div>
-
-      {/* ── 5. PHASE A OBSERVATIONS ──────────────────────────────────────── */}
-      <div className="card">
-        <SectionHeader title={t("secPhaseAObsInstacal")} />
-        <div className="row2">
+        {/* Row 2: Total Phase A Added */}
+        <div className="row2" style={{ marginTop: 8 }}>
           <div>
             <label>{t("totalPhaseAAddedCalc")}</label>
             <input type="number" readOnly
@@ -914,6 +913,7 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
           </div>
           <div />
         </div>
+        {/* Phase A Observations text */}
         <label style={{ marginTop: 12 }}>Phase A Observations</label>
         <textarea
           rows={3}
@@ -935,8 +935,11 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
       </div>
 
       {/* ── 7. PHASE B MIXING ─────────────────────────────────────────────── */}
+      {/* ── 8. PHASE B OBSERVATIONS ──────────────────────────────────────── */}
+      {/* Combined: Start Time, End Time, Total Added, Observations */}
       <div className="card">
         <SectionHeader title={t("secPhaseBMixing")} />
+        {/* Row 1: Start Time + End Time */}
         <div className="row2">
           <div>
             <label>{t("startTime")}</label>
@@ -947,12 +950,8 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
             <TimeField value={phaseBEnd} onChange={setPhaseBEnd} />
           </div>
         </div>
-      </div>
-
-      {/* ── 8. PHASE B OBSERVATIONS ──────────────────────────────────────── */}
-      <div className="card">
-        <SectionHeader title={t("secPhaseBObsInstacal")} />
-        <div className="row2">
+        {/* Row 2: Total Phase B Added */}
+        <div className="row2" style={{ marginTop: 8 }}>
           <div>
             <label>{t("totalPhaseBAddedCalc")}</label>
             <input type="number" readOnly
@@ -961,6 +960,7 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
           </div>
           <div />
         </div>
+        {/* Phase B Observations text */}
         <label style={{ marginTop: 12 }}>Phase B Observations</label>
         <textarea
           rows={3}

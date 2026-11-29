@@ -18,6 +18,11 @@ import { useModule } from "@/lib/module-context";
 import { useAuth } from "@/lib/auth-context";
 import { statusLabel, stageRoleLabel } from "@/lib/pulveriser/job-card-stage";
 import type { FactoryQcSummary } from "@/lib/types";
+import {
+  type JobCardStatus,
+  STATUS_LABEL_EN,
+  statusBadgeStyle,
+} from "@/lib/job-card-workflow";
 
 // ---------------------------------------------------------------------------
 // Job Card types (unchanged from original)
@@ -110,7 +115,367 @@ function downloadBlob(blob: Blob, filename: string) {
 function todayISO() { return new Date().toISOString().slice(0, 10); }
 
 // ---------------------------------------------------------------------------
-// Dashboard
+// OperatorDashboard — full activity history for A-20 operators
+// Shows: Production Job Cards · Packing Maintenance · Packing Breakdown
+// ---------------------------------------------------------------------------
+
+interface PjcRow {
+  id: string;
+  lot_no: string;
+  job_date: string;
+  batch_size_kg: number;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  operator_name: string | null;
+  products: { name: string; code: string } | null;
+}
+
+interface PmRow {
+  id: string;
+  checklist_date: string;
+  created_at: string;
+  operator_sign: string | null;
+}
+
+interface PbRow {
+  id: string;
+  document_no: string | null;
+  machine_code: string | null;
+  machine_name: string | null;
+  fault_details: string | null;
+  created_at: string;
+  status: string | null;
+}
+
+function fmtDate(iso: string): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+type ActivityTab = "job_cards" | "packing_maintenance" | "packing_breakdown";
+
+function OperatorDashboard() {
+  const supabase = createClient();
+  const { activeFactory } = useModule();
+  const { user } = useAuth();
+  const { showToast } = useToast();
+
+  const [tab, setTab] = useState<ActivityTab>("job_cards");
+  const [pjcRows, setPjcRows]         = useState<PjcRow[]>([]);
+  const [pmRows, setPmRows]           = useState<PmRow[]>([]);
+  const [pbRows, setPbRows]           = useState<PbRow[]>([]);
+  const [loading, setLoading]         = useState(false);
+  const [search, setSearch]           = useState("");
+
+  useEffect(() => {
+    if (!activeFactory) return;
+    setLoading(true);
+    setSearch("");
+
+    if (tab === "job_cards") {
+      supabase
+        .from("production_job_cards")
+        .select("id, lot_no, job_date, batch_size_kg, status, created_at, updated_at, operator_name, products(name, code)")
+        .eq("factory_id", activeFactory.id)
+        .order("updated_at", { ascending: false })
+        .limit(300)
+        .then(({ data, error }) => {
+          if (error) showToast("Could not load job cards: " + error.message, true);
+          else setPjcRows((data ?? []) as unknown as PjcRow[]);
+          setLoading(false);
+        });
+
+    } else if (tab === "packing_maintenance") {
+      supabase
+        .from("packing_maintenance_checklists")
+        .select("id, checklist_date, created_at, operator_sign")
+        .eq("factory_id", activeFactory.id)
+        .order("checklist_date", { ascending: false })
+        .limit(300)
+        .then(({ data, error }) => {
+          if (error) showToast("Could not load maintenance records: " + error.message, true);
+          else setPmRows((data ?? []) as PmRow[]);
+          setLoading(false);
+        });
+
+    } else {
+      supabase
+        .from("packing_breakdown_reports")
+        .select("id, document_no, machine_code, machine_name, fault_details, created_at, status")
+        .eq("factory_id", activeFactory.id)
+        .order("created_at", { ascending: false })
+        .limit(300)
+        .then(({ data, error }) => {
+          if (error) showToast("Could not load breakdown records: " + error.message, true);
+          else setPbRows((data ?? []) as PbRow[]);
+          setLoading(false);
+        });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, activeFactory]);
+
+  // ── derived counts ────────────────────────────────────────────────────────
+  const pjcTotal     = pjcRows.length;
+  const pjcCompleted = pjcRows.filter(r => r.status === "completed").length;
+  const pjcPending   = pjcRows.filter(r => r.status === "phase_a_pending" || r.status === "phase_b_pending").length;
+
+  // ── filtered lists ────────────────────────────────────────────────────────
+  const q = search.toLowerCase();
+  const filteredPjc = q
+    ? pjcRows.filter(r =>
+        (r.lot_no ?? "").toLowerCase().includes(q) ||
+        (r.products?.name ?? "").toLowerCase().includes(q) ||
+        (r.operator_name ?? "").toLowerCase().includes(q) ||
+        STATUS_LABEL_EN[r.status as JobCardStatus]?.toLowerCase().includes(q)
+      )
+    : pjcRows;
+  const filteredPm = q
+    ? pmRows.filter(r => (r.checklist_date ?? "").includes(q) || (r.operator_sign ?? "").toLowerCase().includes(q))
+    : pmRows;
+  const filteredPb = q
+    ? pbRows.filter(r =>
+        (r.document_no ?? "").toLowerCase().includes(q) ||
+        (r.machine_code ?? "").toLowerCase().includes(q) ||
+        (r.machine_name ?? "").toLowerCase().includes(q) ||
+        (r.fault_details ?? "").toLowerCase().includes(q)
+      )
+    : pbRows;
+
+  const TABS: { key: ActivityTab; label: string; labelHi: string; count: number }[] = [
+    { key: "job_cards",          label: "Production Job Cards",   labelHi: "प्रोडक्शन जॉब कार्ड", count: pjcRows.length },
+    { key: "packing_maintenance",label: "Packing Maintenance",    labelHi: "पैकिंग मेंटेनेंस",    count: pmRows.length  },
+    { key: "packing_breakdown",  label: "Packing Breakdown",      labelHi: "पैकिंग ब्रेकडाउन",     count: pbRows.length  },
+  ];
+
+  const ACCENT = "#b5451b";
+
+  return (
+    <div>
+      {/* ── Page heading ─────────────────────────────────────────────────── */}
+      <div style={{ marginBottom: 16 }}>
+        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>
+          Dashboard — Activity History
+        </h2>
+        <div style={{ fontSize: 13, color: "var(--ink-soft)", marginTop: 3 }}>
+          {activeFactory?.name ?? "A-20"} · All records saved by operators
+        </div>
+      </div>
+
+      {/* ── Summary metrics ──────────────────────────────────────────────── */}
+      <div style={{
+        display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))",
+        gap: 10, marginBottom: 16,
+      }}>
+        {[
+          { label: "Total Job Cards",    value: pjcTotal,     color: ACCENT },
+          { label: "Completed",          value: pjcCompleted, color: "#2e7d32" },
+          { label: "Awaiting Chemist",   value: pjcPending,   color: "#1565c0" },
+          { label: "Maint. Checklists",  value: pmRows.length, color: "#6a1b9a" },
+          { label: "Breakdown Reports",  value: pbRows.length, color: "#0277bd" },
+        ].map(m => (
+          <div key={m.label} className="card" style={{ padding: "12px 14px", textAlign: "center" }}>
+            <div style={{ fontSize: 24, fontWeight: 800, color: m.color }}>{m.value}</div>
+            <div style={{ fontSize: 11, color: "var(--ink-soft)", marginTop: 2 }}>{m.label}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* ── Tab bar ──────────────────────────────────────────────────────── */}
+      <div style={{
+        display: "flex", overflowX: "auto",
+        background: "var(--panel)", borderBottom: "1px solid var(--line)",
+        marginBottom: 14,
+      }}>
+        {TABS.map(tb => (
+          <button key={tb.key} type="button" onClick={() => setTab(tb.key)}
+            style={{
+              flex: "0 0 auto", padding: "10px 18px",
+              border: "none", background: "none", fontSize: 13, fontWeight: 700,
+              cursor: "pointer", fontFamily: "inherit",
+              color: tab === tb.key ? ACCENT : "var(--ink-soft)",
+              borderBottom: tab === tb.key ? `3px solid ${ACCENT}` : "3px solid transparent",
+              whiteSpace: "nowrap",
+            }}>
+            {tb.label}
+            {tb.count > 0 && (
+              <span style={{
+                marginLeft: 7, fontSize: 11, fontWeight: 700,
+                background: tab === tb.key ? ACCENT + "20" : "var(--surface)",
+                color: tab === tb.key ? ACCENT : "var(--ink-soft)",
+                padding: "1px 7px", borderRadius: 10,
+              }}>{tb.count}</span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/* ── Search bar ───────────────────────────────────────────────────── */}
+      <div style={{ marginBottom: 12 }}>
+        <input
+          type="search"
+          placeholder={tab === "job_cards" ? "Search lot no, product, operator, status…"
+                      : tab === "packing_maintenance" ? "Search date, operator…"
+                      : "Search document no, machine, description…"}
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          style={{ width: "100%", maxWidth: 400, fontSize: 13, padding: "7px 12px", borderRadius: 8, border: "1px solid var(--line)" }}
+        />
+      </div>
+
+      {/* ── Production Job Cards table ────────────────────────────────────── */}
+      {tab === "job_cards" && (
+        <div className="card">
+          {loading ? (
+            <div className="empty">Loading…</div>
+          ) : filteredPjc.length === 0 ? (
+            <div className="empty">{search ? "No matching records." : "No job cards saved yet."}</div>
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                <thead>
+                  <tr style={{ background: ACCENT + "10", borderBottom: `2px solid ${ACCENT}30` }}>
+                    {["Date", "Product", "Lot No", "Batch (kg)", "Operator", "Status", "Last Updated"].map(h => (
+                      <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontWeight: 700, color: "var(--ink-soft)", whiteSpace: "nowrap" }}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredPjc.map(r => {
+                    const badge = statusBadgeStyle(r.status as JobCardStatus);
+                    const label = STATUS_LABEL_EN[r.status as JobCardStatus] ?? r.status;
+                    return (
+                      <tr key={r.id} style={{ borderBottom: "1px solid var(--line)" }}>
+                        <td style={{ padding: "7px 10px", whiteSpace: "nowrap" }}>{fmtDate(r.job_date)}</td>
+                        <td style={{ padding: "7px 10px", fontWeight: 600 }}>
+                          {r.products?.name ?? r.products?.code ?? "—"}
+                        </td>
+                        <td style={{ padding: "7px 10px", fontFamily: "monospace", fontSize: 12 }}>{r.lot_no || "—"}</td>
+                        <td style={{ padding: "7px 10px", textAlign: "right" }}>{r.batch_size_kg}</td>
+                        <td style={{ padding: "7px 10px" }}>{r.operator_name ?? "—"}</td>
+                        <td style={{ padding: "7px 10px" }}>
+                          <span style={{
+                            fontSize: 11, fontWeight: 700, padding: "3px 10px",
+                            borderRadius: 10, whiteSpace: "nowrap",
+                            background: badge.background, color: badge.color,
+                            border: `1px solid ${badge.color}30`,
+                          }}>
+                            {label}
+                          </span>
+                        </td>
+                        <td style={{ padding: "7px 10px", whiteSpace: "nowrap", color: "var(--ink-soft)", fontSize: 12 }}>
+                          {fmtDate(r.updated_at)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {!loading && filteredPjc.length > 0 && (
+            <div style={{ marginTop: 10, fontSize: 12, color: "var(--ink-soft)", textAlign: "right" }}>
+              {filteredPjc.length} record{filteredPjc.length !== 1 ? "s" : ""}
+              {search ? ` (filtered from ${pjcRows.length})` : ""}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Packing Maintenance table ─────────────────────────────────────── */}
+      {tab === "packing_maintenance" && (
+        <div className="card">
+          {loading ? (
+            <div className="empty">Loading…</div>
+          ) : filteredPm.length === 0 ? (
+            <div className="empty">{search ? "No matching records." : "No maintenance checklists saved yet."}</div>
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                <thead>
+                  <tr style={{ background: "#6a1b9a10", borderBottom: "2px solid #6a1b9a30" }}>
+                    {["Checklist Date", "Operator Sign", "Saved At"].map(h => (
+                      <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontWeight: 700, color: "var(--ink-soft)", whiteSpace: "nowrap" }}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredPm.map(r => (
+                    <tr key={r.id} style={{ borderBottom: "1px solid var(--line)" }}>
+                      <td style={{ padding: "7px 10px", fontWeight: 600 }}>{fmtDate(r.checklist_date)}</td>
+                      <td style={{ padding: "7px 10px" }}>{r.operator_sign ?? "—"}</td>
+                      <td style={{ padding: "7px 10px", color: "var(--ink-soft)", fontSize: 12 }}>{fmtDate(r.created_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {!loading && filteredPm.length > 0 && (
+            <div style={{ marginTop: 10, fontSize: 12, color: "var(--ink-soft)", textAlign: "right" }}>
+              {filteredPm.length} record{filteredPm.length !== 1 ? "s" : ""}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Packing Breakdown table ───────────────────────────────────────── */}
+      {tab === "packing_breakdown" && (
+        <div className="card">
+          {loading ? (
+            <div className="empty">Loading…</div>
+          ) : filteredPb.length === 0 ? (
+            <div className="empty">{search ? "No matching records." : "No breakdown reports saved yet."}</div>
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                <thead>
+                  <tr style={{ background: "#0277bd10", borderBottom: "2px solid #0277bd30" }}>
+                    {["Date", "Document No", "Machine", "Fault Description", "Status"].map(h => (
+                      <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontWeight: 700, color: "var(--ink-soft)", whiteSpace: "nowrap" }}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredPb.map(r => (
+                    <tr key={r.id} style={{ borderBottom: "1px solid var(--line)" }}>
+                      <td style={{ padding: "7px 10px", whiteSpace: "nowrap" }}>{fmtDate(r.created_at)}</td>
+                      <td style={{ padding: "7px 10px", fontFamily: "monospace", fontSize: 12 }}>{r.document_no ?? "—"}</td>
+                      <td style={{ padding: "7px 10px" }}>{r.machine_code ?? r.machine_name ?? "—"}</td>
+                      <td style={{ padding: "7px 10px", maxWidth: 260 }}>{r.fault_details ?? "—"}</td>
+                      <td style={{ padding: "7px 10px" }}>
+                        {r.status ? (
+                          <span style={{
+                            fontSize: 11, fontWeight: 700, padding: "2px 9px",
+                            borderRadius: 10, whiteSpace: "nowrap",
+                            background: r.status === "resolved" ? "#e8f5e9" : "#fff3e0",
+                            color: r.status === "resolved" ? "#2e7d32" : "#e65100",
+                            border: `1px solid ${r.status === "resolved" ? "#a5d6a730" : "#ffcc8030"}`,
+                          }}>
+                            {r.status.charAt(0).toUpperCase() + r.status.slice(1)}
+                          </span>
+                        ) : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {!loading && filteredPb.length > 0 && (
+            <div style={{ marginTop: 10, fontSize: 12, color: "var(--ink-soft)", textAlign: "right" }}>
+              {filteredPb.length} record{filteredPb.length !== 1 ? "s" : ""}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main page
 // ---------------------------------------------------------------------------
 export default function DashboardPage() {
   const { showToast } = useToast();
@@ -309,11 +674,7 @@ export default function DashboardPage() {
 
   // Operators must not see aggregate data — blocked even by direct URL.
   if (isOperator) {
-    return (
-      <div className="card">
-        <div className="empty">यह पेज उपलब्ध नहीं है।</div>
-      </div>
-    );
+    return <OperatorDashboard />;
   }
 
   // ── Lab QC dashboard ─────────────────────────────────────────────────────

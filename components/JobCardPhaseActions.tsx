@@ -61,7 +61,7 @@ export default function JobCardPhaseActions({
   const L = {
     savePhaseA:      isHi ? "फेज़ A सेव करें" : "Save Phase A",
     saveAsDraft:     isHi ? "ड्राफ्ट सेव करें" : "Save as Draft",
-    savePhaseB:      isHi ? "फेज़ B सेव करें" : "Save Phase B",
+    savePhaseB:      isHi ? "फेज़ B सबमिट करें → केमिस्ट" : "Submit Phase B to Chemist",
     saveChanges:     isHi ? "बदलाव सेव करें" : "Save Changes",
     cancel:          isHi ? "रद्द करें" : "Cancel",
     close:           isHi ? "बंद करें" : "Close",

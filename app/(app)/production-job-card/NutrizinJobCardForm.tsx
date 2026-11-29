@@ -288,8 +288,13 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
   const phaseBHasQty   = !!snapshot?.outputs && wfStatus !== "draft" && wfStatus !== "phase_a_submitted";
   // Phase B appears once the chemist has calculated it (Case 1 has no quantities).
   const showPhaseB     = isLegacy || (phaseBHasQty && limitCase !== 1);
-  // Phase B actuals unlock only once the operator starts Phase B.
-  const phaseBEditable = wfStatus === "phase_b_started" || isLegacy;
+  // Phase B actuals unlock when the chemist has calculated Phase B (phase_b_ready,
+  // rejected_limit_exceeded) OR the operator has already started entering values
+  // (phase_b_started), OR for legacy records submitted before the calc workflow.
+  const phaseBEditable = wfStatus === "phase_b_started"
+    || wfStatus === "phase_b_ready"
+    || wfStatus === "rejected_limit_exceeded"
+    || isLegacy;
 
   // ── Derived ───────────────────────────────────────────────────────────────
   const rowsOf = (pk: string) => rows.filter(r => r.phaseKey === pk);
@@ -667,6 +672,95 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
   };
 
   // ---------------------------------------------------------------------------
+  // Submit Phase B in one step
+  // ---------------------------------------------------------------------------
+  // Validates, saves Phase B actuals (phase_b_started), then immediately
+  // advances to submitted — satisfying the DB trigger's required transitions
+  // phase_b_ready → phase_b_started → submitted in a single operator action.
+  const handleSubmitPhaseB = async () => {
+    if (submitting) return;             // prevent double-click
+    const err = validate();
+    if (err) { showToast(err, true); return; }
+    setSubmitting(true);
+    try {
+      if (!isEdit || !editCardId) return;
+
+      const activeBags = batchVariant === 843 ? znoBags843 : znoBags808;
+      const znoBagJson = activeBags.map((w, i) => ({
+        bag_no: i + 1, weight_kg: w !== "" ? parseFloat(w) : null,
+      }));
+      const activeZnoAdded = batchVariant === 843 ? znoAdded843 : znoAdded808;
+      const extraJson = JSON.stringify({ znoBags843, znoAdded843, znoBags808, znoAdded808 });
+
+      const actuals = {
+        collected_slurry_phase_b_kg: slurryB ? parseFloat(slurryB) : null,
+        sulphur_bag_weights:         znoBagJson,
+        sulphur_added_kg:            activeZnoAdded ? parseFloat(activeZnoAdded) : null,
+        water_tds_phase_a:           extraJson,
+        total_sc_collected_kg:       totalScKg ? parseFloat(totalScKg) : null,
+        total_sc_collected_l:        totalScL  ? parseFloat(totalScL)  : null,
+        checkpoint_cooling_tower:    cpCoolingTower || null,
+        checkpoint_mech_seal:        cpMechSeal     || null,
+        checkpoint_pipes:            cpPipes        || null,
+        qc_sulphur_content:          qcZincContent  || null,
+        qc_suspensibility:           qcSuspensibility || null,
+        qc_density:                  qcDensity      || null,
+        qc_ph:                       qcPh           || null,
+        qc_viscosity_sec:            qcViscosity    || null,
+        sign_operator:               signOperator   || null,
+        sign_chemist:                signChemist    || null,
+        sign_manager:                signManager    || null,
+        meter_reading_initial:       meterInitial ? parseFloat(meterInitial) : null,
+        meter_reading_final:         meterFinal   ? parseFloat(meterFinal)   : null,
+        extra_ingredient_rows:       serialiseExtraRows(extraRows),
+      };
+
+      // Step 1: save actuals + transition to phase_b_started
+      const { error: err1 } = await supabase
+        .from("production_job_cards")
+        .update({ ...actuals, status: "phase_b_started" })
+        .eq("id", editCardId);
+      if (err1) { showToast(t("toastUpdateFailed") + err1.message, true); return; }
+
+      // Save Phase B item actuals
+      const pk_b = `B_${batchVariant}`;
+      for (const r of rows.filter(ro => ro.phaseKey === pk_b)) {
+        const itemActuals = {
+          added_qty_kg: r.addedQty ? parseFloat(r.addedQty) : null,
+          rm_batch_no:  r.rmBatchNo || null,
+          drum_bag_no:  r.drumBagNo || null,
+          remark:       r.tds       || null,
+        };
+        const { data: upd } = await supabase.from("production_job_card_items")
+          .update(itemActuals).eq("job_card_id", editCardId).eq("formula_item_id", r.formulaItemId)
+          .select("formula_item_id");
+        if (!upd || upd.length === 0) {
+          await supabase.from("production_job_card_items").insert({
+            job_card_id: editCardId, formula_item_id: r.formulaItemId,
+            instructed_qty_kg: r.instructedQty, ...itemActuals,
+          });
+        }
+      }
+
+      // Step 2: advance to submitted
+      const { error: err2 } = await supabase
+        .from("production_job_cards")
+        .update({ status: "submitted" })
+        .eq("id", editCardId);
+      if (err2) { showToast(t("toastUpdateFailed") + err2.message, true); return; }
+
+      showToast(lang === "hi"
+        ? "फेज़ B सबमिट हुआ ✓ — केमिस्ट को भेजा गया"
+        : "Phase B submitted to the chemist ✓");
+      onDone();
+    } catch (e: unknown) {
+      showToast(t("toastNetworkError") + (e instanceof Error ? e.message : String(e)), true);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // ---------------------------------------------------------------------------
   // Phase table renderer
   // ---------------------------------------------------------------------------
   const thS: React.CSSProperties = {
@@ -1022,6 +1116,8 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
       {/* ── 4. OBSERVATIONS ──────────────────────────────────────────────── */}
       <div className="card">
         <SectionHeader title={t("secObservations")} />
+
+        {/* Pre-Mix */}
         <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>{t("preMix")}</div>
         <div className="row2">
           <div><label>{t("startTime")}</label>
@@ -1029,23 +1125,28 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
           <div><label>{t("endTime")}</label>
             <TimeField value={premixEnd} onChange={setPremixEnd} /></div>
         </div>
+
+        {/* Bead Mill */}
         <div style={{ fontWeight: 600, fontSize: 13, marginTop: 14, marginBottom: 8 }}>{t("beadMill")}</div>
+        {/* Row 1: Start Time + End Time */}
         <div className="row2">
           <div><label>{t("startTime")}</label>
             <TimeField value={beadMillStart} onChange={setBeadMillStart} /></div>
+          <div><label>{t("endTime")}</label>
+            <TimeField value={beadMillEnd} onChange={setBeadMillEnd} /></div>
+        </div>
+        {/* Row 2: Flow Rate + Total Phase A Added */}
+        <div className="row2" style={{ marginTop: 8 }}>
           <div><label>{t("flowRateSL")}</label>
             <NumericInput allowDecimal={true} placeholder="0" value={flowRate}
               onChange={e => setFlowRate(e.target.value)} /></div>
-        </div>
-        <div className="row2" style={{ marginTop: 8 }}>
-          <div><label>{t("endTime")}</label>
-            <TimeField value={beadMillEnd} onChange={setBeadMillEnd} /></div>
           <div>
             <label>{t("totalPhaseAAddedCalc")}</label>
             <input type="number" readOnly value={addedTotal(pk_a) > 0 ? addedTotal(pk_a).toFixed(2) : ""}
               style={{ background: "var(--surface)", color: "var(--ink-soft)" }} />
           </div>
         </div>
+        {/* Row 3: Collected Slurry Phase A */}
         <div className="row2" style={{ marginTop: 8 }}>
           <div>
             <label>{t("collectedSlurryA")}</label>
@@ -1167,7 +1268,9 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
           saving: t("saving"), saveChanges: t("saveChanges"), saveAsDraft: t("saveAsDraft"),
           submitJobCard: t("submitJobCard"), cancel: t("cancel"),
         }}
-        onSave={handleSave} onCancel={onDone}
+        onSave={handleSave}
+        onSubmitPhaseB={handleSubmitPhaseB}
+        onCancel={onDone}
       />
     </>
   );

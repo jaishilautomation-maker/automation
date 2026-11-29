@@ -994,6 +994,8 @@ export default function UplJobCardForm({
       {/* ── 4. PHASE A — OBSERVATIONS ────────────────────────────────────── */}
       <div className="card">
         <SectionHeader title={t("secPhaseAObs")} />
+
+        {/* Pre-Mix */}
         <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>{t("preMix")}</div>
         <div className="row2">
           <div>
@@ -1005,22 +1007,26 @@ export default function UplJobCardForm({
             <TimeField value={premixEnd} onChange={setPremixEnd} />
           </div>
         </div>
+
+        {/* Bead Mill */}
         <div style={{ fontWeight: 600, fontSize: 13, marginTop: 14, marginBottom: 8 }}>{t("beadMill")}</div>
+        {/* Row 1: Start Time + End Time */}
         <div className="row2">
           <div>
             <label>{t("startTime")}</label>
             <TimeField value={beadMillStart} onChange={setBeadMillStart} />
           </div>
           <div>
+            <label>{t("endTime")}</label>
+            <TimeField value={beadMillEnd} onChange={setBeadMillEnd} />
+          </div>
+        </div>
+        {/* Row 2: Flow Rate + Total Phase A Added */}
+        <div className="row2" style={{ marginTop: 8 }}>
+          <div>
             <label>{t("flowRateSL")}</label>
             <NumericInput allowDecimal={true} placeholder="0" value={flowRate}
               onChange={e => setFlowRate(e.target.value)} />
-          </div>
-        </div>
-        <div className="row2" style={{ marginTop: 8 }}>
-          <div>
-            <label>{t("endTime")}</label>
-            <TimeField value={beadMillEnd} onChange={setBeadMillEnd} />
           </div>
           <div>
             <label>{t("totalPhaseAAddedCalc")}</label>
@@ -1028,6 +1034,7 @@ export default function UplJobCardForm({
               style={{ background: "var(--surface)", color: "var(--ink-soft)" }} />
           </div>
         </div>
+        {/* Row 3: Collected Slurry Phase A */}
         <div className="row2" style={{ marginTop: 8 }}>
           <div>
             <label>{t("collectedSlurryA")}</label>

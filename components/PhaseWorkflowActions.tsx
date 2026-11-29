@@ -3,6 +3,10 @@
 // Action bar for job-card forms that use the Phase A -> chemist -> Phase B flow.
 // The host form owns saving; `onSave(status)` moves to that status, `onSave(null)`
 // saves in place. The database trigger enforces which moves are legal.
+//
+// onSubmitPhaseB: when provided, replaces the two-step (Start Phase B + Save
+// Changes → Submit Job Card) with a single "Save & Submit Phase B" button that
+// saves actuals and sends to the chemist in one click.
 
 interface Props {
   isEdit: boolean;
@@ -14,11 +18,14 @@ interface Props {
   hindi?: boolean;
   labels: { saving: string; saveChanges: string; saveAsDraft: string; submitJobCard: string; cancel: string };
   onSave: (status: string | null) => void;
+  /** Optional: fires a combined save-actuals + submit-to-chemist in one step. */
+  onSubmitPhaseB?: () => void;
   onCancel: () => void;
 }
 
 export default function PhaseWorkflowActions({
-  isEdit, isLegacy, status, limitCase, limitRemark, submitting, hindi, labels, onSave, onCancel,
+  isEdit, isLegacy, status, limitCase, limitRemark, submitting, hindi, labels,
+  onSave, onSubmitPhaseB, onCancel,
 }: Props) {
   const remarkMissing = !limitRemark.trim();
   const remarkHint = remarkMissing ? (hindi ? "पहले रिमार्क दर्ज करके सेव करें" : "Enter and save the remark first") : undefined;
@@ -43,25 +50,45 @@ export default function PhaseWorkflowActions({
         </>
       )}
 
-      {isEdit && !isLegacy && ["phase_a_submitted", "phase_b_ready", "phase_b_started", "submitted"].includes(status) && (
+      {isEdit && !isLegacy && ["phase_a_submitted", "phase_b_started", "submitted"].includes(status) && (
         <button className="btn btn-secondary" type="button" disabled={submitting} onClick={() => onSave(null)}>
           {busy(labels.saveChanges)}
         </button>
       )}
 
+      {/* phase_b_ready: single "Save & Submit Phase B" button — no extra step needed */}
       {isEdit && status === "phase_b_ready" && (
-        <button className="btn btn-primary" type="button" disabled={submitting} onClick={() => onSave("phase_b_started")}>
-          {hindi ? "फेज़ B शुरू करें (मात्रा लॉक)" : "Start Phase B (locks quantities)"}
-        </button>
+        onSubmitPhaseB ? (
+          <button className="btn btn-primary" type="button" disabled={submitting}
+            onClick={onSubmitPhaseB}>
+            {busy(hindi ? "फेज़ B सबमिट करें →  केमिस्ट" : "Save & Submit Phase B")}
+          </button>
+        ) : (
+          <>
+            <button className="btn btn-secondary" type="button" disabled={submitting} onClick={() => onSave(null)}>
+              {busy(labels.saveChanges)}
+            </button>
+            <button className="btn btn-primary" type="button" disabled={submitting} onClick={() => onSave("phase_b_started")}>
+              {hindi ? "फेज़ B शुरू करें (मात्रा लॉक)" : "Start Phase B (locks quantities)"}
+            </button>
+          </>
+        )
       )}
 
       {isEdit && status === "rejected_limit_exceeded" && (
         <>
           {limitCase === 2 && (
-            <button className="btn btn-primary" type="button" disabled={submitting || remarkMissing}
-              title={remarkHint} onClick={() => onSave("phase_b_started")}>
-              Continue to Phase B (water = 0)
-            </button>
+            onSubmitPhaseB ? (
+              <button className="btn btn-primary" type="button" disabled={submitting || remarkMissing}
+                title={remarkHint} onClick={onSubmitPhaseB}>
+                {busy(hindi ? "फेज़ B सबमिट करें →  केमिस्ट" : "Save & Submit Phase B")}
+              </button>
+            ) : (
+              <button className="btn btn-primary" type="button" disabled={submitting || remarkMissing}
+                title={remarkHint} onClick={() => onSave("phase_b_started")}>
+                Continue to Phase B (water = 0)
+              </button>
+            )
           )}
           <button className="btn btn-secondary" type="button" disabled={submitting || remarkMissing}
             title={remarkHint} onClick={() => onSave("submitted")}>

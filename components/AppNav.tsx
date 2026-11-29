@@ -97,6 +97,7 @@ export default function AppNav() {
     if (role === "operator") {
       links = [
         { href: "/production-job-card", label: "Production Job Card" },
+        { href: "/phase-b-job-cards",   label: "Phase B Job Cards" },
         { href: "/packing-maintenance", label: "Packing Maintenance" },
         { href: "/packing-breakdown",   label: "Packing Breakdown" },
         { href: "/dashboard",           label: "Dashboard" },

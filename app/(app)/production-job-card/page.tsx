@@ -75,17 +75,12 @@ function makeT(hi: boolean) {
   return {
     pageTitle:        hi ? "प्रोडक्शन जॉब कार्ड" : "Production Job Card",
     pageHint:         hi ? "कोई उत्पाद चुनें और जॉब कार्ड फॉर्म खोलें।" : "Select a product to open its job card form.",
-    tabJobCards:      hi ? "जॉब कार्ड" : "Production Job Card",
-    tabDashboard:     hi ? "डैशबोर्ड" : "Dashboard",
-    dashTitle:        hi ? "डैशबोर्ड" : "Dashboard",
-    dashHint:         hi ? "सभी सेव किए गए जॉब कार्ड। किसी भी रिकॉर्ड को सुधारने के लिए ✏️ Edit करें।" : "All saved job cards. Click ✏️ Edit to open and correct any record.",
     loadingProducts:  hi ? "उत्पाद लोड हो रहे हैं…" : "Loading products…",
     noProducts:       hi ? "कोई सक्रिय उत्पाद नहीं मिला।" : "No active production products found. Check the products table in Supabase.",
     newJobCard:       hi ? "+ नया जॉब कार्ड" : "+ New Job Card",
     phaseAB:          hi ? "फेज़ A + B" : "Phase A + B",
     records:          hi ? "रिकॉर्ड" : "record",
     recordsPlural:    hi ? "रिकॉर्ड" : "records",
-    loadingDash:      hi ? "लोड हो रहा है…" : "Loading…",
     langLabel:        hi ? "EN" : "हिन्दी",
     langAriaLabel:    hi ? "Switch to English" : "हिन्दी में बदलें",
   };
@@ -478,10 +473,9 @@ function RecentCards({ product, factoryId, refreshKey, onEdit }: RecentCardsProp
             </span>
             {onEdit && (
               c.status === "draft" || c.status === "submitted" ||
-              c.status === "phase_a_rejected" || c.status === "phase_b_rejected" ||
-              c.status === "phase_a_approved" || c.status === "phase_b_ready" ||
-              c.status === "phase_a_submitted" || c.status === "phase_b_started" ||
-              c.status === "rejected_limit_exceeded"
+              c.status === "phase_a_rejected" ||
+              c.status === "phase_a_submitted" ||
+              c.status === "phase_a_pending"
             ) && (
               <button
                 type="button"
@@ -549,8 +543,7 @@ function ProductTile({ product, recentCount, onOpen, lang }: ProductTileProps) {
         cursor: "pointer", pointerEvents: "none",
       }}>
         {t.newJobCard}
-      </button>
-    </div>
+      </button>    </div>
   );
 }
 
@@ -716,6 +709,11 @@ function Dashboard({ products, factoryId, refreshKey, onEdit, onNew }: Dashboard
                     </td>
                     <td style={{ ...tdS, textAlign: "center", whiteSpace: "nowrap" }}>
                       {prod && (
+                        r.status === "draft" || r.status === "submitted" ||
+                        r.status === "phase_a_rejected" ||
+                        r.status === "phase_a_submitted" ||
+                        r.status === "phase_a_pending"
+                      ) && (
                         <button type="button"
                           onClick={() => onEdit(prod, r.id)}
                           style={{
@@ -795,15 +793,12 @@ export default function ProductionJobCardPage() {
       });
   }, [activeFactory, products, supabase, refreshKey]);
 
-  // ── Tab state ─────────────────────────────────────────────────────────────
-  const [tab, setTab] = useState<"job_cards" | "dashboard">("job_cards");
-  // Remember which tab was active when the operator opened a form so Back
-  // returns them to exactly that tab, not always the Dashboard.
-  const [tabBeforeForm, setTabBeforeForm] = useState<"job_cards" | "dashboard">("job_cards");
+  // ── Navigation state ─────────────────────────────────────────────────────
+  // Tab state removed: the internal Dashboard tab is gone.
+  // Operators use the main /dashboard link in the sidebar navigation instead.
 
-  // Open a form — capture the current tab first so Back can restore it.
+  // Open a form — no tab tracking needed since the Dashboard tab was removed.
   const openForm = (product: Product, cardId: string | null = null) => {
-    setTabBeforeForm(tab);
     setEditCardId(cardId);
     setActiveProduct(product);
   };
@@ -812,10 +807,6 @@ export default function ProductionJobCardPage() {
     setActiveProduct(null);
     setEditCardId(null);
     setRefreshKey(k => k + 1);
-    // Return to whichever tab the operator was on before opening the form.
-    // If they opened a new card from the tile grid → back to job_cards.
-    // If they clicked Edit from the dashboard → back to dashboard.
-    setTab(tabBeforeForm);
   };
 
   // ── Form view ─────────────────────────────────────────────────────────────
@@ -919,110 +910,58 @@ export default function ProductionJobCardPage() {
 
   return (
     <div>
-      {/* ── Tab bar ────────────────────────────────────────────────────── */}
+      {/* ── Header row: title + language toggle ────────────────────────── */}
       <div style={{
-        display: "flex", alignItems: "center", overflowX: "auto",
-        background: "var(--panel)", borderBottom: "1px solid var(--line)",
-        marginBottom: 14,
+        display: "flex", alignItems: "center", justifyContent: "space-between",
+        flexWrap: "wrap", gap: 8, marginBottom: 14,
       }}>
-        {([
-          { id: "job_cards" as const, label: t.tabJobCards },
-          { id: "dashboard" as const, label: t.tabDashboard },
-        ]).map(tb => (
-          <button key={tb.id} type="button" onClick={() => setTab(tb.id)}
-            style={{
-              flex: "0 0 auto", minWidth: 160, padding: "11px 16px",
-              border: "none", background: "none", fontSize: 13, fontWeight: 700,
-              cursor: "pointer", fontFamily: "inherit",
-              color: tab === tb.id ? "var(--clay)" : "var(--ink-soft)",
-              borderBottom: tab === tb.id
-                ? "3px solid var(--clay)"
-                : "3px solid transparent",
-            }}>
-            {tb.label}
-          </button>
-        ))}
-
-        {/* Language toggle — shown for operator role */}
-        {isOperator && (
-          <div style={{ marginLeft: "auto", padding: "0 12px", display: "flex", alignItems: "center", gap: 6 }}>
-            <button
-              type="button"
-              onClick={() => setLang(l => l === "en" ? "hi" : "en")}
-              aria-label={t.langAriaLabel}
-              style={{
-                fontSize: 12, fontWeight: 700, padding: "5px 12px", borderRadius: 14,
-                border: "1px solid var(--clay)", background: "var(--clay-soft, #fff8f3)",
-                color: "var(--clay)", cursor: "pointer", whiteSpace: "nowrap",
-              }}
-            >
-              🌐 {t.langLabel}
-            </button>
+        <div>
+          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>{t.pageTitle}</h3>
+          <div className="field-hint" style={{ marginTop: 2 }}>
+            {activeFactory?.name ?? "Dombivli A-20"} · {t.pageHint}
           </div>
+        </div>
+
+        {/* Language toggle — operator role only */}
+        {isOperator && (
+          <button
+            type="button"
+            onClick={() => setLang(l => l === "en" ? "hi" : "en")}
+            aria-label={t.langAriaLabel}
+            style={{
+              fontSize: 12, fontWeight: 700, padding: "5px 12px", borderRadius: 14,
+              border: "1px solid var(--clay)", background: "var(--clay-soft, #fff8f3)",
+              color: "var(--clay)", cursor: "pointer", whiteSpace: "nowrap",
+            }}
+          >
+            🌐 {t.langLabel}
+          </button>
         )}
       </div>
 
-      {/* ── Production Job Card tab ─────────────────────────────────────── */}
-      {tab === "job_cards" && (
-        <>
-          <div className="card" style={{ marginBottom: 12 }}>
-            <h3 style={{ margin: 0 }}>{t.pageTitle}</h3>
-            <div className="field-hint" style={{ marginTop: 4 }}>
-              {activeFactory?.name ?? "Dombivli A-20"} · {t.pageHint}
-            </div>
-          </div>
-
-          {loadingProducts ? (
-            <div className="empty">{t.loadingProducts}</div>
-          ) : products.length === 0 ? (
-            <div className="empty" style={{ color: "var(--warn)" }}>
-              {t.noProducts}
-            </div>
-          ) : (
-            <>
-              {/* Tile grid */}
-              <div style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
-                gap: 14, marginBottom: 24,
-              }}>
-                {products.map(p => (
-                  <ProductTile
-                    key={p.id}
-                    product={p}
-                    recentCount={recentCounts[p.id] ?? 0}
-                    onOpen={() => openForm(p, null)}
-                    lang={lang}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-        </>
-      )}
-
-      {/* ── Dashboard tab ──────────────────────────────────────────────── */}
-      {tab === "dashboard" && (
-        <>
-          <div className="card" style={{ marginBottom: 12 }}>
-            <h3 style={{ margin: 0 }}>{t.dashTitle}</h3>
-            <div className="field-hint" style={{ marginTop: 4 }}>
-              {activeFactory?.name ?? "Dombivli A-20"} · {t.dashHint}
-            </div>
-          </div>
-
-          {loadingProducts ? (
-            <div className="empty">{t.loadingDash}</div>
-          ) : activeFactory ? (
-            <Dashboard
-              products={products}
-              factoryId={activeFactory.id}
-              refreshKey={refreshKey}
-              onEdit={(prod, cardId) => openForm(prod, cardId)}
-              onNew={prod => openForm(prod, null)}
+      {/* ── Product tile grid ───────────────────────────────────────────── */}
+      {loadingProducts ? (
+        <div className="empty">{t.loadingProducts}</div>
+      ) : products.length === 0 ? (
+        <div className="empty" style={{ color: "var(--warn)" }}>
+          {t.noProducts}
+        </div>
+      ) : (
+        <div style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
+          gap: 14,
+        }}>
+          {products.map(p => (
+            <ProductTile
+              key={p.id}
+              product={p}
+              recentCount={recentCounts[p.id] ?? 0}
+              onOpen={() => openForm(p, null)}
+              lang={lang}
             />
-          ) : null}
-        </>
+          ))}
+        </div>
       )}
     </div>
   );

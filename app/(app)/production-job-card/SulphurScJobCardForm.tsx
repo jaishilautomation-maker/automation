@@ -289,8 +289,13 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
   const phaseBHasQty    = !!snapshot?.outputs && wfStatus !== "draft" && wfStatus !== "phase_a_submitted";
   // Phase B appears once the chemist has calculated it (Case 1 has no quantities).
   const showPhaseB      = isLegacy || (phaseBHasQty && limitCase !== 1);
-  // Phase B actuals can only be entered once the operator has started Phase B.
-  const phaseBEditable  = wfStatus === "phase_b_started" || isLegacy;
+  // Phase B actuals unlock when the chemist has calculated Phase B (phase_b_ready,
+  // rejected_limit_exceeded) OR the operator has already started entering values
+  // (phase_b_started), OR for legacy records submitted before the calc workflow.
+  const phaseBEditable = wfStatus === "phase_b_started"
+    || wfStatus === "phase_b_ready"
+    || wfStatus === "rejected_limit_exceeded"
+    || isLegacy;
 
   // ── Derived ───────────────────────────────────────────────────────────────
   const bsKg           = parseFloat(batchSize) || REF_BATCH_KG;
@@ -560,8 +565,7 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
   const handleSave = async (statusVal: string | null) => {
     const nextStatus = isEdit ? (statusVal ?? wfStatus) : (statusVal ?? "draft");
     const err = nextStatus === "phase_a_submitted" ? validateForChemist() : validate();
-    if (err) { showToast(err, true); return; }
-    setSubmitting(true);
+    if (err) { showToast(err, true); return; }    setSubmitting(true);
     try {
       const batchKg = parseFloat(batchSize);
       const sulphurBagJson = sulphurBags.map((w, i) => ({
@@ -685,6 +689,90 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
         return t("toastUpdated");
       };
       showToast(workflowToast());
+      onDone();
+    } catch (e: unknown) {
+      showToast(t("toastNetworkError") + (e instanceof Error ? e.message : String(e)), true);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // ── Submit Phase B in one step ────────────────────────────────────────────
+  // Validates, saves Phase B actuals (status → phase_b_started to satisfy the
+  // DB trigger's required phase_b_ready → phase_b_started transition), then
+  // immediately advances to submitted — all in a single operator action.
+  const handleSubmitPhaseB = async () => {
+    if (submitting) return;                 // prevent double-click
+    const err = validate();
+    if (err) { showToast(err, true); return; }
+    setSubmitting(true);
+    try {
+      if (!isEdit || !editCardId) return;  // should never happen from Phase B page
+
+      // Build the full Phase B actuals payload (same as handleSave)
+      const batchKg = parseFloat(batchSize);
+      const sulphurBagJson = sulphurBags.map((w, i) => ({
+        bag_no: i + 1, weight_kg: w !== "" ? parseFloat(w) : null,
+      }));
+      const actuals = {
+        collected_slurry_phase_b_kg: slurryB ? parseFloat(slurryB) : null,
+        sulphur_added_kg:            sulphurAddedKg ? parseFloat(sulphurAddedKg) : null,
+        total_sc_collected_kg:       totalScKg ? parseFloat(totalScKg) : null,
+        total_sc_collected_l:        totalScL  ? parseFloat(totalScL)  : null,
+        checkpoint_cooling_tower:    cpCoolingTower || null,
+        checkpoint_mech_seal:        cpMechSeal     || null,
+        checkpoint_pipes:            cpPipes        || null,
+        qc_sulphur_content:          qcSulphurContent || null,
+        qc_suspensibility:           qcSuspensibility || null,
+        qc_density:                  qcDensity        || null,
+        qc_ph:                       qcPh             || null,
+        qc_viscosity_sec:            qcViscosity      || null,
+        sign_operator:               signOperator || null,
+        sign_chemist:                signChemist  || null,
+        sign_manager:                signManager  || null,
+        meter_reading_initial:       meterInitial ? parseFloat(meterInitial) : null,
+        meter_reading_final:         meterFinal   ? parseFloat(meterFinal)   : null,
+        extra_ingredient_rows:       serialiseExtraRows(extraRows),
+        sulphur_bag_weights:         sulphurBagJson,
+        batch_size_kg:               batchKg,
+      };
+
+      // Step 1: save actuals + move to phase_b_started (DB trigger requires this step)
+      const { error: err1 } = await supabase
+        .from("production_job_cards")
+        .update({ ...actuals, status: "phase_b_started" })
+        .eq("id", editCardId);
+      if (err1) { showToast(t("toastUpdateFailed") + err1.message, true); return; }
+
+      // Save Phase B item actuals
+      for (const r of rowsB) {
+        const itemActuals = {
+          added_qty_kg: r.addedQty ? parseFloat(r.addedQty) : null,
+          rm_batch_no:  r.rmBatchNo || null,
+          drum_bag_no:  r.drumBagNo || null,
+          remark:       r.tds       || null,
+        };
+        const { data: upd } = await supabase.from("production_job_card_items")
+          .update(itemActuals).eq("job_card_id", editCardId).eq("formula_item_id", r.formulaItemId)
+          .select("formula_item_id");
+        if (!upd || upd.length === 0) {
+          await supabase.from("production_job_card_items").insert({
+            job_card_id: editCardId, formula_item_id: r.formulaItemId,
+            instructed_qty_kg: r.instructedQty, ...itemActuals,
+          });
+        }
+      }
+
+      // Step 2: immediately submit to chemist (phase_b_started → submitted)
+      const { error: err2 } = await supabase
+        .from("production_job_cards")
+        .update({ status: "submitted" })
+        .eq("id", editCardId);
+      if (err2) { showToast(t("toastUpdateFailed") + err2.message, true); return; }
+
+      showToast(lang === "hi"
+        ? "फेज़ B सबमिट हुआ ✓ — केमिस्ट को भेजा गया"
+        : "Phase B submitted to the chemist ✓");
       onDone();
     } catch (e: unknown) {
       showToast(t("toastNetworkError") + (e instanceof Error ? e.message : String(e)), true);
@@ -937,24 +1025,31 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
       {/* ── 4. PHASE A OBSERVATIONS ───────────────────────────────────────── */}
       <div className="card">
         <SectionHeader title={t("secPhaseAObs")} />
+
+        {/* Pre-Mix */}
         <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>{t("preMix")}</div>
         <div className="row2">
           <div><label>{t("startTime")}</label><TimeField value={premixStart} onChange={setPremixStart} /></div>
           <div><label>{t("endTime")}</label><TimeField value={premixEnd} onChange={setPremixEnd} /></div>
         </div>
+
+        {/* Bead Mill */}
         <div style={{ fontWeight: 600, fontSize: 13, marginTop: 14, marginBottom: 8 }}>{t("beadMill")}</div>
+        {/* Row 1: Start Time + End Time */}
         <div className="row2">
           <div><label>{t("startTime")}</label><TimeField value={beadMillStart} onChange={setBeadMillStart} /></div>
-          <div><label>{t("flowRateSL")}</label><NumericInput allowDecimal={true} placeholder="0" value={flowRate} onChange={e => setFlowRate(e.target.value)} /></div>
-        </div>
-        <div className="row2" style={{ marginTop: 8 }}>
           <div><label>{t("endTime")}</label><TimeField value={beadMillEnd} onChange={setBeadMillEnd} /></div>
+        </div>
+        {/* Row 2: Flow Rate + Total Phase A Added */}
+        <div className="row2" style={{ marginTop: 8 }}>
+          <div><label>{t("flowRateSL")}</label><NumericInput allowDecimal={true} placeholder="0" value={flowRate} onChange={e => setFlowRate(e.target.value)} /></div>
           <div>
             <label>{t("totalPhaseAAddedCalc")}</label>
             <input type="number" readOnly value={phaseATotalAdded > 0 ? phaseATotalAdded.toFixed(2) : ""}
               style={{ background: "var(--surface)", color: "var(--ink-soft)" }} />
           </div>
         </div>
+        {/* Row 3: Collected Slurry Phase A */}
         <div className="row2" style={{ marginTop: 8 }}>
           <div><label>{t("collectedSlurryA")}</label>
             <NumericInput allowDecimal={true} placeholder="0" value={slurryA} onChange={e => setSlurryA(e.target.value)} /></div>
@@ -1074,7 +1169,9 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
           saving: t("saving"), saveChanges: t("saveChanges"), saveAsDraft: t("saveAsDraft"),
           submitJobCard: t("submitJobCard"), cancel: t("cancel"),
         }}
-        onSave={handleSave} onCancel={onDone}
+        onSave={handleSave}
+        onSubmitPhaseB={handleSubmitPhaseB}
+        onCancel={onDone}
       />
     </>
   );
