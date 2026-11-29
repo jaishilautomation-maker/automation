@@ -39,7 +39,12 @@ import {
   type ReportVariant,
   type ReportFieldMap,
 } from "@/lib/reports/template-map";
-import { paramsForParty } from "@/lib/reports/batch-analysis-params";
+import {
+  paramsForParty,
+  formatSpecLimits,
+  type PartySpecLimits,
+} from "@/lib/reports/batch-analysis-params";
+import { applySpecAliases } from "@/lib/coa/catalog";
 
 const BUCKET = "report-templates";
 
@@ -214,10 +219,22 @@ async function buildBatchAnalysisWorkbook(
   const params = paramsForParty(partyKeys);
   const isInprocess = variant === "inprocess";
 
+  // The in-process / Finish Goods Testing sheet carries the customer's
+  // SPECIFICATION next to each observation (5 columns). The Final Inspection
+  // record (JSCI/QC/16) keeps its controlled 4-column layout.
+  const COLS = isInprocess ? ["A", "B", "C", "D", "E"] : ["A", "B", "C", "D"];
+  const lastCol = COLS[COLS.length - 1];
+  const obsCol = isInprocess ? "D" : "C";
+  const specByKey = new Map(
+    ((record.__party_specs ?? []) as PartySpecLimits[]).map((s) => [s.parameter, s])
+  );
+
   const wb = new ExcelJS.Workbook();
   wb.creator = "JSCI Automation";
   const ws = wb.addWorksheet(isInprocess ? "Finish Goods Testing" : "Final Inspection");
-  ws.columns = [{ width: 8 }, { width: 40 }, { width: 18 }, { width: 28 }];
+  ws.columns = isInprocess
+    ? [{ width: 8 }, { width: 40 }, { width: 26 }, { width: 18 }, { width: 28 }]
+    : [{ width: 8 }, { width: 40 }, { width: 18 }, { width: 28 }];
 
   const thin = { style: "thin" as const };
   const medium = { style: "medium" as const };
@@ -234,13 +251,13 @@ async function buildBatchAnalysisWorkbook(
   };
 
   // Header band
-  ws.mergeCells("A1:D1");
+  ws.mergeCells(`A1:${lastCol}1`);
   ws.getCell("A1").value = "M/s JAISHIL SULPHUR & CHEMICAL INDUSTRIES";
   ws.getCell("A1").font = { bold: true, size: 14 }; centre("A1");
   ws.getRow(1).height = 22;
-  ws.mergeCells("A2:D2");
+  ws.mergeCells(`A2:${lastCol}2`);
   ws.getCell("A2").value = "Plot No-A-20/1 MIDC, Phase-I, DOMBIVALI"; centre("A2");
-  ws.mergeCells("A3:D3");
+  ws.mergeCells(`A3:${lastCol}3`);
   ws.getCell("A3").value = isInprocess
     ? "FINISH GOODS TESTING OF SULPHUR"
     : "FINAL INSPECTION RECORD";
@@ -248,14 +265,14 @@ async function buildBatchAnalysisWorkbook(
   ws.getRow(3).height = 20;
   // Header band fill + border box around the 3 title rows.
   for (const row of [1, 2, 3]) {
-    for (const c of ["A", "B", "C", "D"]) {
+    for (const c of COLS) {
       fill(`${c}${row}`, HEADER_FILL);
     }
   }
   ws.getCell("A1").border = { top: medium, left: medium, right: medium };
-  ws.getCell("D1").border = { top: medium, right: medium };
+  ws.getCell(`${lastCol}1`).border = { top: medium, right: medium };
   ws.getCell("A3").border = { left: medium, bottom: medium };
-  ws.getCell("D3").border = { right: medium, bottom: medium };
+  ws.getCell(`${lastCol}3`).border = { right: medium, bottom: medium };
 
   // Meta block — two-column label/value grid (Mfg + Analysis dates included).
   const meta: [string, string][] = [
@@ -274,10 +291,10 @@ async function buildBatchAnalysisWorkbook(
   for (const [label, value] of meta) {
     ws.getCell(`A${r}`).value = label; ws.getCell(`A${r}`).font = { bold: true };
     ws.getCell(`A${r}`).alignment = { vertical: "middle" };
-    ws.mergeCells(`B${r}:D${r}`);
+    ws.mergeCells(`B${r}:${lastCol}${r}`);
     ws.getCell(`B${r}`).value = value;
     ws.getCell(`B${r}`).alignment = { vertical: "middle" };
-    setBox(`A${r}`); setBox(`B${r}`); setBox(`C${r}`); setBox(`D${r}`);
+    for (const c of COLS) setBox(`${c}${r}`);
     r++;
   }
 
@@ -286,10 +303,11 @@ async function buildBatchAnalysisWorkbook(
   const H = r;
   ws.getCell(`A${H}`).value = "SR NO";
   ws.getCell(`B${H}`).value = "PARAMETER";
-  ws.getCell(`C${H}`).value = "OBSERVATION IN %";
-  ws.getCell(`D${H}`).value = "REMARKS";
+  if (isInprocess) ws.getCell(`C${H}`).value = "SPECIFICATION";
+  ws.getCell(`${obsCol}${H}`).value = "OBSERVATION IN %";
+  ws.getCell(`${lastCol}${H}`).value = "REMARKS";
   ws.getRow(H).height = 18;
-  for (const c of ["A", "B", "C", "D"]) {
+  for (const c of COLS) {
     ws.getCell(`${c}${H}`).font = { bold: true };
     fill(`${c}${H}`, TABLE_HEAD_FILL);
     ws.getCell(`${c}${H}`).alignment = { horizontal: "center", vertical: "middle", wrapText: true };
@@ -305,8 +323,12 @@ async function buildBatchAnalysisWorkbook(
       v !== undefined && v !== null && v !== "" ? String(v) : "";
     ws.getCell(`A${r}`).value = sr; centre(`A${r}`);
     ws.getCell(`B${r}`).value = p.unit ? `${p.label} (${p.unit})` : p.label;
-    ws.getCell(`C${r}`).value = display;
-    for (const c of ["A", "B", "C", "D"]) setBox(`${c}${r}`);
+    if (isInprocess) {
+      ws.getCell(`C${r}`).value = formatSpecLimits(specByKey.get(p.resultKey));
+      ws.getCell(`C${r}`).alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    }
+    ws.getCell(`${obsCol}${r}`).value = display;
+    for (const c of COLS) setBox(`${c}${r}`);
     r++; sr++;
   }
 
@@ -316,15 +338,15 @@ async function buildBatchAnalysisWorkbook(
     ws.getCell(`A${r}`).value = "Confirmation / Non-Confirmation of Finish Goods";
     ws.getCell(`A${r}`).font = { bold: true }; r++;
     ws.getCell(`A${r}`).value = "Rework Action:"; ws.getCell(`A${r}`).font = { bold: true };
-    ws.mergeCells(`B${r}:D${r}`);
+    ws.mergeCells(`B${r}:${lastCol}${r}`);
     ws.getCell(`B${r}`).value = str(record.rework_label); setBox(`B${r}`); r++;
     ws.getCell(`A${r}`).value = "Reasons / Reassigned Party:"; ws.getCell(`A${r}`).font = { bold: true };
-    ws.mergeCells(`B${r}:D${r}`);
+    ws.mergeCells(`B${r}:${lastCol}${r}`);
     ws.getCell(`B${r}`).value = str(record.remarks); setBox(`B${r}`); r++;
   } else {
     r++;
     ws.getCell(`A${r}`).value = "Remarks:"; ws.getCell(`A${r}`).font = { bold: true };
-    ws.mergeCells(`B${r}:D${r}`);
+    ws.mergeCells(`B${r}:${lastCol}${r}`);
     ws.getCell(`B${r}`).value = str(record.remarks); setBox(`B${r}`); r++;
   }
 
@@ -333,8 +355,8 @@ async function buildBatchAnalysisWorkbook(
   ws.getCell(`A${r}`).value = isInprocess
     ? "Doc. No. JSCI/QC (Finish Goods Testing)"
     : "Doc. No. JSCI/QC/16";
-  ws.getCell(`C${r}`).value = "Rev: 00";
-  ws.getCell(`D${r}`).value = "Authorised Sign.";
+  ws.getCell(`${obsCol}${r}`).value = "Rev: 00";
+  ws.getCell(`${lastCol}${r}`).value = "Authorised Sign.";
 
   const out = await wb.xlsx.writeBuffer();
   return Buffer.from(out as ArrayBuffer);
@@ -1070,9 +1092,11 @@ async function loadBatchAnalysis(
     d.rework_action === "downgrade_grade_b" ? "Downgrade to Grade B"
     : d.rework_action === "reroute_repackaging" ? "Reroute for repackaging"
     : null;
+  const partySpecRows = await getPartySpecRows(supabase, d.party_code as string);
   return flatten(d, {
     rework_label: reworkLabel,
     __party_result_keys: partyResultKeys,
+    __party_specs: partySpecRows,
     batch_no: batch?.batch_number ?? null,
     lot_no: batch?.lot_number ?? null,
     chemist_name: await getChemistName(supabase, d.chemist_id as string),
@@ -1239,6 +1263,28 @@ async function getPartySpecKeys(
     .eq("party_code", partyCode)
     .eq("is_active", true);
   return ((data ?? []) as { parameter: string }[]).map((r) => r.parameter);
+}
+
+/**
+ * The party's full spec rows (limits, not just the keys) so the in-process
+ * report can print the SPECIFICATION column. Same aliasing as the form / COA
+ * (a "moisture" spec is read from Heat Loss).
+ */
+async function getPartySpecRows(
+  supabase: SupabaseClient,
+  partyCode: string | null | undefined
+): Promise<PartySpecLimits[]> {
+  if (!partyCode) return [];
+  const { data, error } = await supabase
+    .from("coa_customer_specs")
+    .select("parameter, min_value, max_value, target_value, display_as_passing")
+    .eq("party_code", partyCode)
+    .eq("is_active", true);
+  if (error) {
+    console.error("[generate-report] party spec rows load error:", error.message);
+    return [];
+  }
+  return applySpecAliases((data ?? []) as PartySpecLimits[]);
 }
 
 /**

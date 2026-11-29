@@ -111,3 +111,41 @@ export function paramsForParty(
 export function paramByResultKey(key: string): BatchAnalysisParam | undefined {
   return BY_RESULT_KEY.get(key);
 }
+
+/** One customer spec row (coa_customer_specs) as the reports need it. */
+export interface PartySpecLimits {
+  parameter: string;
+  min_value: number | string | null;
+  max_value: number | string | null;
+  target_value: number | string | null;
+  display_as_passing?: boolean | null;
+}
+
+/**
+ * Human-readable specification for a report row, e.g. "Min 98", "Max 0.10",
+ * "113 – 121 (target 117)". Passing-basis rows (the observation is printed as
+ * % passing) are tagged so the spec is read on the same basis as the value.
+ * No spec row, or a row with no limits, prints "—".
+ */
+export function formatSpecLimits(s: PartySpecLimits | undefined): string {
+  if (!s) return "—";
+  const num = (v: unknown): number | null => {
+    if (v === null || v === undefined || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  const min = num(s.min_value);
+  const max = num(s.max_value);
+  const target = num(s.target_value);
+
+  let text: string;
+  if (min !== null && max !== null) text = `${min} – ${max}`;
+  else if (min !== null) text = `Min ${min}`;
+  else if (max !== null) text = `Max ${max}`;
+  else if (target !== null) return `Target ${target}`;
+  else return "—";
+
+  if (target !== null) text += ` (target ${target})`;
+  if (s.display_as_passing) text += " (% passing)";
+  return text;
+}
