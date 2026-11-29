@@ -23,7 +23,7 @@ import { useToast } from "@/lib/toast-context";
 import { useEffectiveRole } from "@/lib/use-effective-role";
 import { useFieldAudit } from "@/lib/use-field-audit";
 import NumericInput from "@/components/NumericInput";
-import { MAX_BATCHES_PER_COA, BATCH_WARN_THRESHOLD } from "@/lib/coa/catalog";
+import { MAX_BATCHES_PER_COA, BATCH_WARN_THRESHOLD, formatCoaValue } from "@/lib/coa/catalog";
 
 interface PartyOption { party_code: string; customer_name: string | null }
 
@@ -38,6 +38,7 @@ interface PreviewRow {
   hasSpec: boolean;
   needsVerification: boolean;
   decimals?: number;
+  passing?: boolean;
   rowStatus: "pass" | "fail" | "none";
   actuals: Array<{ batchNumber: string; value: number | null; status: "pass" | "fail" | "none" }>;
 }
@@ -54,8 +55,30 @@ interface CoaListRow {
   email_status: string | null;
 }
 
-// Test Method is fixed per parameter (lib/coa/catalog.ts), so only label + remarks are editable.
-interface RowEdit { label?: string; remarks?: string }
+// Review-step edits: every printed field. actuals is keyed by batch index.
+interface RowEdit {
+  label?: string;
+  method?: string;
+  remarks?: string;
+  min?: string;
+  max?: string;
+  actuals?: Record<number, string>;
+}
+
+/** Printed default for an actual: party COA decimals; passing-basis 100 prints "100". */
+function defActual(r: PreviewRow, a: PreviewRow["actuals"][number]): string {
+  return a.value == null ? "-" : formatCoaValue(a.value, r.decimals, r.passing);
+}
+
+/** Printed default for a spec limit ("99.0000" -> "99"; none -> "-"). */
+function defLimit(r: PreviewRow, v: number | null): string {
+  return r.hasSpec && v != null ? String(Number(v)) : "-";
+}
+
+/** Stable key for the field-audit log, e.g. "4b". */
+function rowKey(r: PreviewRow): string {
+  return `${r.sr}${r.sub ?? ""}`;
+}
 
 interface PreviewResult {
   ok: boolean;
@@ -273,15 +296,25 @@ export default function GenerateCoaPage() {
 
   const canSubmit = formValid && !!preview?.canGenerate && !blockingReason && !submitting;
 
-  // Only rows the chemist actually changed are sent; the server limits edits to
-  // label / method / remarks (actuals + spec limits always come from the data).
+  // Only values the chemist actually changed are sent (any printed field).
   const buildOverrides = () =>
     (preview?.rows ?? []).map((r, i) => {
       const e = rowEdits[i];
       if (!e) return null;
-      const o: RowEdit = {};
+      const o: {
+        label?: string; method?: string; remarks?: string;
+        min?: string; max?: string; actuals?: Array<string | null>;
+      } = {};
       if (e.label !== undefined && e.label !== r.label) o.label = e.label;
+      if (e.method !== undefined && e.method !== (r.method ?? "")) o.method = e.method;
       if (e.remarks !== undefined && e.remarks !== (r.remarks ?? "")) o.remarks = e.remarks;
+      if (e.min !== undefined && e.min !== defLimit(r, r.min)) o.min = e.min;
+      if (e.max !== undefined && e.max !== defLimit(r, r.max)) o.max = e.max;
+      const acts = r.actuals.map((a, b) => {
+        const v = e.actuals?.[b];
+        return v !== undefined && v !== defActual(r, a) ? v : null;
+      });
+      if (acts.some((v) => v !== null)) o.actuals = acts;
       return Object.keys(o).length ? o : null;
     });
 
@@ -648,20 +681,39 @@ export default function GenerateCoaPage() {
                           onChange={(ev) => setEdit({ label: ev.target.value })} />
                         {r.needsVerification && <span title="Spec needs verification" style={{ color: "var(--warn)", marginLeft: 4 }}>⚠</span>}
                       </td>
-                      {/* Actuals are read-only: they always come from the QC record.
-                          C10: no pass/fail colouring here - the COA carries none. */}
-                      {r.actuals.map((a) => (
+                      {/* Every cell is editable. Defaults = QC record at the party's
+                          COA decimals, party spec limits, party/standard method.
+                          C10: no pass/fail colouring - the COA carries none. */}
+                      {r.actuals.map((a, b) => (
                         <td key={a.batchNumber} style={td}>
-                          {a.value == null ? "-" : r.decimals != null ? a.value.toFixed(r.decimals) : a.value}
+                          <input type="text" style={{ ...cellInput, minWidth: 64, textAlign: "center" }}
+                            value={e.actuals?.[b] ?? defActual(r, a)}
+                            onChange={(ev) => setEdit({ actuals: { ...e.actuals, [b]: ev.target.value } })}
+                            onBlur={(ev) => audit.record(`coa_${rowKey(r)}_actual_${a.batchNumber}`, ev.target.value)} />
                         </td>
                       ))}
-                      <td style={td}>{r.hasSpec && r.min != null ? Number(r.min) : "-"}</td>
-                      <td style={td}>{r.hasSpec && r.max != null ? Number(r.max) : "-"}</td>
-                      {/* Test method is standardised per parameter (not editable) */}
-                      <td style={{ ...td, whiteSpace: "nowrap" }}>{r.method || "-"}</td>
+                      <td style={td}>
+                        <input type="text" style={{ ...cellInput, minWidth: 56, textAlign: "center" }}
+                          value={e.min ?? defLimit(r, r.min)}
+                          onChange={(ev) => setEdit({ min: ev.target.value })}
+                          onBlur={(ev) => audit.record(`coa_${rowKey(r)}_min`, ev.target.value)} />
+                      </td>
+                      <td style={td}>
+                        <input type="text" style={{ ...cellInput, minWidth: 56, textAlign: "center" }}
+                          value={e.max ?? defLimit(r, r.max)}
+                          onChange={(ev) => setEdit({ max: ev.target.value })}
+                          onBlur={(ev) => audit.record(`coa_${rowKey(r)}_max`, ev.target.value)} />
+                      </td>
+                      <td style={td}>
+                        <input type="text" style={{ ...cellInput, minWidth: 110 }}
+                          value={e.method ?? (r.method ?? "")}
+                          onChange={(ev) => setEdit({ method: ev.target.value })}
+                          onBlur={(ev) => audit.record(`coa_${rowKey(r)}_method`, ev.target.value)} />
+                      </td>
                       <td style={td}>
                         <input type="text" style={cellInput} value={e.remarks ?? (r.remarks ?? "")}
-                          onChange={(ev) => setEdit({ remarks: ev.target.value })} />
+                          onChange={(ev) => setEdit({ remarks: ev.target.value })}
+                          onBlur={(ev) => audit.record(`coa_${rowKey(r)}_remarks`, ev.target.value)} />
                       </td>
                     </tr>
                   );
@@ -673,8 +725,9 @@ export default function GenerateCoaPage() {
 
         {preview && preview.rows.length > 0 && (
           <div className="field-hint" style={{ marginTop: 8 }}>
-            Parameter names and Remarks above are editable. Test Method is standard for each parameter. Actual values and spec limits
-            come from the QC record and the party spec and cannot be changed here.
+            Every field above is editable. Values are pre-filled from the QC record (at this party&apos;s COA
+            decimals), the party spec and the standard test method. Edits are recorded, and an edited value
+            outside its min/max still blocks the COA.
           </div>
         )}
 

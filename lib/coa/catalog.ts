@@ -62,7 +62,116 @@ export interface CoaCatalogRow {
 // Standard methods exactly as printed on the certificates (en dash as in the doc).
 export const METHOD_IS_6655  = "IS \u2013 6655";
 export const METHOD_IS_7086  = "IS \u2013 7086";
+// Every certificate prints the 325-mesh method with a plain hyphen.
+export const METHOD_IS_7086_325 = "IS - 7086";
 export const METHOD_OIL      = "GTIC F \u2013 2405";
+
+// ─── Per-party decimals + test method (from the issued certificates) ───────
+//
+// Source: "COA OF MRF, CEAT, ETC. WITH DIFF ADDRESS" (27 issued COAs). For each
+// party the number of decimals printed for every parameter, and any test
+// method that differs from the standard one above, is taken from those COAs
+// (the most common form when a party's COAs disagree). Used by BOTH the Batch
+// Analysis form (the calculated answer) and the COA (preview + PDF), so the
+// chemist sees exactly what will be printed.
+//
+// A parameter not listed for a party falls back to the slot default in
+// COA_CATALOG; a party not listed at all (Apollo, JK, LANXESS, BKT ...) uses
+// the catalog defaults, which are themselves taken from the MRF COAs.
+export interface PartyFieldFormat {
+  decimals?: number;
+  method?: string;
+}
+
+// CEAT plants and the "A/C CEAT" resellers print mesh on the RESIDUE basis
+// (0.00 / 0.077 / 8.590), so mesh 200/325 carry 3 decimals.
+const CEAT_FORMAT: Record<string, PartyFieldFormat> = {
+  purity_percent:    { decimals: 2 },
+  acidity_percent:   { decimals: 4 },
+  ash_percent:       { decimals: 3 },
+  mesh100_pct:       { decimals: 2 },
+  mesh200_pct:       { decimals: 3 },
+  mesh325_pct:       { decimals: 3 },
+  oil_percent:       { decimals: 2 },
+  melting_point:     { decimals: 1 },
+  sg_value:          { decimals: 3 },
+  heat_loss_percent: { decimals: 3 },
+};
+
+// Bridgestone uses its own standard ZEN-Z-ZAI-551; method text exactly as on
+// its COAs (including their spacing).
+const BRIDGESTONE_FORMAT: Record<string, PartyFieldFormat> = {
+  mesh100_pct:           { decimals: 3, method: "ZEN-Z-ZAI-551-107.2, IS-7086" },
+  ash_percent:           { decimals: 3, method: "ZEN-Z-ZAI-551-106" },
+  heat_loss_percent:     { decimals: 3, method: "ZEN-Z-ZAI-551-105.2 ,IS-6655" },
+  free_acid_percent:     { decimals: 5, method: "ZEN-Z-ZAI-551-111.1,IS-6655" },
+  oil_percent:           { decimals: 2, method: "ZEN-Z-ZAI-551-110.1 GTIC F-2450" },
+  total_sulphur_percent: { decimals: 2, method: "ZEN-Z-ZAI-551-112.1" },
+  melting_point:         { decimals: 1 },
+  acetone_solubility:    { decimals: 2 },
+};
+
+export const PARTY_COA_FORMAT: Readonly<Record<string, Record<string, PartyFieldFormat>>> = {
+  // Oil method spelling differs per party on the certificates - kept exactly.
+  "Ceat R5299": { ...CEAT_FORMAT, oil_percent: { decimals: 2, method: "GTIC F 2405" } },
+  "Ceat 108":   { ...CEAT_FORMAT, oil_percent: { decimals: 2, method: "GTIC F - 2405" } },
+  // MRF prints mesh as % PASSING: 100 / 99.95 / 95.47.
+  M2615: {
+    purity_percent:    { decimals: 2 },
+    acidity_percent:   { decimals: 4 },
+    ash_percent:       { decimals: 3 },
+    mesh100_pct:       { decimals: 2 },
+    mesh200_pct:       { decimals: 2 },
+    mesh325_pct:       { decimals: 2 },
+    oil_percent:       { decimals: 2, method: "GTICF 2405" },
+    melting_point:     { decimals: 1 },
+    sg_value:          { decimals: 3 },
+    heat_loss_percent: { decimals: 3 },
+  },
+  // Dalmia / Birla (BT CODE CS01): 170 mesh is stored on the mesh200 key.
+  "BT-CS01": {
+    insolubility_toluene: { decimals: 3 },
+    acidity_percent:      { decimals: 4 },
+    ash_percent:          { decimals: 3 },
+    mesh200_pct:          { decimals: 2 },
+    oil_percent:          { decimals: 2, method: "GTIC F - 2405" },
+    heat_loss_percent:    { decimals: 2 },
+    bd_value:             { decimals: 0 },
+  },
+  "WE-10": BRIDGESTONE_FORMAT,
+  "WE-15": BRIDGESTONE_FORMAT,
+};
+
+/** Catalog default decimals/method for a batch_analysis field (slot or alternate). */
+function catalogFormatFor(field: string): PartyFieldFormat {
+  for (const slot of COA_CATALOG) {
+    if (slot.qcSourceField === field) return { decimals: slot.decimals, method: slot.method };
+    const alt = slot.altSourceFields?.find((a) => a.field === field);
+    if (alt) return { decimals: alt.decimals, method: alt.method };
+  }
+  return {};
+}
+
+/** Decimals for `field` as printed on `party`'s COA (party override, else catalog default). */
+export function coaDecimalsFor(party: string | null | undefined, field: string): number | undefined {
+  const p = party ? PARTY_COA_FORMAT[party]?.[field] : undefined;
+  return p?.decimals ?? catalogFormatFor(field).decimals;
+}
+
+/** Standard test method for `field` on `party`'s COA (party override, else catalog standard). */
+export function coaMethodFor(party: string | null | undefined, field: string): string | undefined {
+  const p = party ? PARTY_COA_FORMAT[party]?.[field] : undefined;
+  return p?.method ?? catalogFormatFor(field).method;
+}
+
+/**
+ * Format a COA actual. Passing-basis mesh rows that are exactly 100 print as
+ * "100" (as on every MRF certificate), never "100.00".
+ */
+export function formatCoaValue(value: number, decimals: number | undefined, passing = false): string {
+  const s = decimals != null ? value.toFixed(decimals) : String(value);
+  return passing && Number(s) === 100 ? "100" : s;
+}
 
 /**
  * Spec parameters that are the SAME measurement under another name.
@@ -102,12 +211,14 @@ export const COA_CATALOG: CoaCatalogRow[] = [
   // Sr 4 — Mesh size (three sub-rows). Defaults = MRF variant.
   { sr: 4, sub: "a", defaultLabel: "% passing on wet sieve (150µ) 100 mesh", qcSourceField: "mesh100_pct", method: METHOD_IS_7086 },
   { sr: 4, sub: "b", defaultLabel: "% passing on wet sieve (75µ) 200 mesh",  qcSourceField: "mesh200_pct", decimals: 2, method: METHOD_IS_7086 },
-  { sr: 4, sub: "c", defaultLabel: "% passing on wet sieve (45µ) 325 mesh",  qcSourceField: "mesh325_pct", decimals: 2, method: METHOD_IS_7086 },
+  { sr: 4, sub: "c", defaultLabel: "% passing on wet sieve (45µ) 325 mesh",  qcSourceField: "mesh325_pct", decimals: 2, method: METHOD_IS_7086_325 },
   { sr: 5,  defaultLabel: "% Oil content",                     qcSourceField: "oil_percent", decimals: 2, method: METHOD_OIL },
   { sr: 6,  defaultLabel: "Melting Point °C",                  qcSourceField: "melting_point", decimals: 1 },
   { sr: 7,  defaultLabel: "Sp. Gravity @25°C",                 qcSourceField: "sg_value", decimals: 3 },
   { sr: 8,  defaultLabel: "% Heat of loss at 70°C 2 hrs.",     qcSourceField: "heat_loss_percent", decimals: 3, method: METHOD_IS_6655 },
-  { sr: 9,  defaultLabel: "% Alkalinity (as NaOH)",            qcSourceField: "alkalinity_naoh", method: METHOD_IS_6655 },
+  { sr: 9,  defaultLabel: "% Alkalinity (as NaOH)",            qcSourceField: "alkalinity_naoh", method: METHOD_IS_6655,
+    // Dalmia prints Bulk Density (g/l) at Sr 9 instead of Alkalinity.
+    altSourceFields: [{ field: "bd_value", decimals: 0, method: METHOD_IS_6655 }] },
   { sr: 10, defaultLabel: "% Total Sulphur Content",           qcSourceField: "total_sulphur_percent" },
   { sr: 11, defaultLabel: "% Acetone Solubility",              qcSourceField: "acetone_solubility" },
   { sr: 12, defaultLabel: "Softening Point °C",                qcSourceField: "softening_point" },

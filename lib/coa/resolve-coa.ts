@@ -17,6 +17,7 @@ import {
   COA_CATALOG,
   BATCH_ANALYSIS_KEYS,
   BATCH_HEADER_KEYS,
+  PARTY_COA_FORMAT,
   applySpecAliases,
   type CoaCatalogRow,
 } from "./catalog";
@@ -79,6 +80,8 @@ export interface ResolvedRow {
   needsVerification: boolean;
   /** C11: decimals for the printed actual (undefined = as stored). */
   decimals?: number;
+  /** True when the actual is printed as % PASSING (100 - retained). */
+  passing?: boolean;
   /** Overall row status (fail if ANY batch fails). */
   rowStatus: RowStatus;
 }
@@ -146,7 +149,12 @@ function averageAtSourcePrecision(raws: unknown[]): string {
  * @param batches  resolved batches, in the order the user added them
  * @param specs    the selected party's coa_customer_specs rows
  */
-export function resolveCoa(batches: ResolvedBatch[], rawSpecs: CoaSpec[]): ResolveResult {
+export function resolveCoa(
+  batches: ResolvedBatch[],
+  rawSpecs: CoaSpec[],
+  /** The party being certified; selects its decimals + test methods (PARTY_COA_FORMAT). */
+  partyCode?: string | null,
+): ResolveResult {
   // A party spec for "moisture" is certified from Heat Loss (migration 073).
   const specs = applySpecAliases(rawSpecs);
   const missingBatches = batches.filter((b) => b.testResults == null).map((b) => b.batchNumber);
@@ -169,7 +177,7 @@ export function resolveCoa(batches: ResolvedBatch[], rawSpecs: CoaSpec[]): Resol
   const rows: ResolvedRow[] = [];
 
   for (const slot of COA_CATALOG) {
-    const row = resolveSlot(slot, batches, specByField);
+    const row = resolveSlot(slot, batches, specByField, partyCode ?? null);
     for (const a of row.actuals) {
       if (a.status === "fail" && a.value != null) {
         outOfSpec.push({ label: row.label, batchNumber: a.batchNumber, value: a.value });
@@ -204,6 +212,7 @@ function resolveSlot(
   slot: CoaCatalogRow,
   batches: ResolvedBatch[],
   specByField: Map<string, CoaSpec>,
+  partyCode: string | null,
 ): ResolvedRow {
   // Which spec applies to this slot? The spec whose parameter equals the slot's
   // qcSourceField wins; otherwise the first alternate the party specs (that is
@@ -222,10 +231,13 @@ function resolveSlot(
   const label  = spec?.parameter_label ?? slot.defaultLabel;
   const min    = spec?.min_value ?? null;
   const max    = spec?.max_value ?? null;
-  // Method is fixed per parameter (catalog) - never taken from the party spec
-  // row or typed by hand. A parameter with no standard method prints blank,
-  // exactly like the issued certificates (melting point, sp. gravity, ...).
-  const method = slotMethod ?? null;
+  // Decimals + test method: the party's own format from its issued COAs
+  // (PARTY_COA_FORMAT, e.g. Bridgestone's ZEN-Z-ZAI methods), else the slot
+  // standard. Never the free-text method stored on the party spec row. A
+  // parameter with no method prints blank, as on the certificates.
+  const partyFmt = partyCode && field ? PARTY_COA_FORMAT[partyCode]?.[field] : undefined;
+  const decimals = partyFmt?.decimals ?? slotDecimals;
+  const method = partyFmt?.method ?? slotMethod ?? null;
   const remarks = spec?.remarks ?? null;
   const hasSpec = !!spec;
   const needsVerification = spec?.needs_verification ?? false;
@@ -269,7 +281,8 @@ function resolveSlot(
     average: averageAtSourcePrecision(rawPerBatch),
     hasSpec,
     needsVerification,
-    decimals: slotDecimals,
+    decimals,
+    passing: asPassing,
     rowStatus,
   };
 }

@@ -32,7 +32,7 @@ import {
   type CoaSpec,
   type ResolvedBatch,
 } from "./resolve-coa";
-import { MAX_BATCHES_PER_COA } from "./catalog";
+import { MAX_BATCHES_PER_COA, formatCoaValue } from "./catalog";
 import { renderCoaPdf, type CoaSnapshot, type SnapshotRow } from "./render-coa-pdf";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -62,17 +62,62 @@ export interface GenerateCoaInput {
   /** C8: chemist-typed report number. Omitted = take the next sequence value. */
   testReportNo?: number;
   /**
-   * C9: text edits made in the review step, aligned by index to the resolved
-   * rows. ONLY label / method / remarks can change - actual values and spec
-   * limits always come from the QC record and the party spec, so an issued COA
-   * can never disagree with the data.
+   * C9: edits made in the review step, aligned by index to the resolved rows.
+   * Every printed field is editable (label, per-batch actuals, min, max, test
+   * method, remarks). The defaults come from the QC record, the party spec and
+   * the party's COA format. Edited values are still checked against the
+   * (edited) limits so a failing value can never be certified.
    */
-  rowOverrides?: Array<{ label?: string; remarks?: string } | null>;
+  rowOverrides?: Array<RowOverride | null>;
+}
+
+export interface RowOverride {
+  label?: string;
+  method?: string;
+  remarks?: string;
+  /** "" or "-" clears the limit; otherwise a number. */
+  min?: string;
+  max?: string;
+  /** Per-batch printed actual, aligned to batchNumbers; null/undefined = unchanged. */
+  actuals?: Array<string | null>;
 }
 
 const MAX_OVERRIDE_LEN = 200;
 const clean = (s: unknown): string | undefined =>
   typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, MAX_OVERRIDE_LEN) : undefined;
+
+/** Parse an edited limit: undefined = unchanged, null = cleared, NaN = invalid. */
+function parseLimit(s: unknown): number | null | undefined {
+  if (typeof s !== "string") return undefined;
+  const t = s.trim();
+  if (t === "" || t === "-") return null;
+  return Number(t);
+}
+
+/** Reject edits that cannot be printed (non-numeric limits). */
+function validateOverrides(overrides: GenerateCoaInput["rowOverrides"]): string | null {
+  for (const [i, o] of (overrides ?? []).entries()) {
+    if (!o) continue;
+    for (const k of ["min", "max"] as const) {
+      const v = parseLimit(o[k]);
+      if (typeof v === "number" && !Number.isFinite(v)) return `Row ${i + 1}: ${k} "${o[k]}" is not a number.`;
+    }
+  }
+  return null;
+}
+
+/** Any printed numeric actual outside its printed min/max (after edits)? */
+function editedOutOfSpec(rows: SnapshotRow[]): string | null {
+  const bad: string[] = [];
+  for (const r of rows) {
+    for (const a of r.actuals) {
+      const v = a == null ? NaN : Number(a);
+      if (!Number.isFinite(v)) continue;
+      if ((r.min != null && v < r.min) || (r.max != null && v > r.max)) bad.push(`${r.label} (${a})`);
+    }
+  }
+  return bad.length ? `Out of spec after edits - a COA cannot certify failing values: ${bad.join("; ")}.` : null;
+}
 
 export type GenerateCoaResult =
   | { ok: true; id: string; testReportNo: number; emailStatus: "sent" | "failed"; emailError?: string; duplicateInvoice: boolean }
@@ -147,8 +192,8 @@ function buildSnapshot(
   codeNumber: string | null,
   draft = false,
 ): CoaSnapshot {
-  // C11: print each actual at the decimals pinned for that parameter (catalog),
-  // falling back to whatever precision the form stored.
+  // C11: print each actual at the party's COA decimals (PARTY_COA_FORMAT /
+  // catalog), so the PDF matches the issued certificates digit for digit.
   const rows: SnapshotRow[] = resolved.rows.map((r) => ({
     sr: r.sr,
     sub: r.sub,
@@ -158,20 +203,27 @@ function buildSnapshot(
     method: r.method,
     remarks: r.remarks,
     hasSpec: r.hasSpec,
-    actuals: r.actuals.map((a) => {
-      if (a.value == null) return "-";
-      return r.decimals != null ? a.value.toFixed(r.decimals) : String(a.value);
-    }),
+    actuals: r.actuals.map((a) => (a.value == null ? "-" : formatCoaValue(a.value, r.decimals, r.passing))),
   }));
 
-  // C9: apply review-step text edits (label / method / remarks only).
+  // C9: apply review-step edits (every field is editable).
   (input.rowOverrides ?? []).forEach((o, i) => {
-    if (!o || !rows[i]) return;
+    const row = rows[i];
+    if (!o || !row) return;
     const label = clean(o.label);
-    // Method is deliberately NOT overridable: it is standard per parameter.
+    const method = clean(o.method);
     const remarks = clean(o.remarks);
-    if (label) rows[i].label = label;
-    if (remarks !== undefined) rows[i].remarks = remarks || null;
+    if (label) row.label = label;
+    if (method !== undefined) row.method = method || null;
+    if (remarks !== undefined) row.remarks = remarks || null;
+    const min = parseLimit(o.min);
+    const max = parseLimit(o.max);
+    if (min !== undefined) { row.min = min; row.hasSpec = true; }
+    if (max !== undefined) { row.max = max; row.hasSpec = true; }
+    (o.actuals ?? []).forEach((v, b) => {
+      const s = clean(v);
+      if (s !== undefined && b < row.actuals.length) row.actuals[b] = s || "-";
+    });
   });
 
   const lotNo = resolved.lotNos.join(", ") || "-";
@@ -230,7 +282,7 @@ export async function generateCoa(input: GenerateCoaInput): Promise<GenerateCoaR
     return { ok: false, code: "error", message: "Failed to load batch data.", detail: String(err) };
   }
 
-  const resolved = resolveCoa(batches, specs);
+  const resolved = resolveCoa(batches, specs, input.partyCode);
 
   // ── GUARDS (all block) ──────────────────────────────────────────────────
   if (resolved.anyMissing) {
@@ -252,6 +304,13 @@ export async function generateCoa(input: GenerateCoaInput): Promise<GenerateCoaR
     .eq("party_code", input.partyCode)
     .maybeSingle();
   const customerName = (party?.customer_name as string) || input.partyCode;
+
+  // Review-step edits: reject unprintable or failing values BEFORE a report
+  // number is claimed (a trial snapshot with no number is checked).
+  const badEdit = validateOverrides(input.rowOverrides);
+  if (badEdit) return { ok: false, code: "bad_input", message: badEdit };
+  const editFail = editedOutOfSpec(buildSnapshot(input, 0, customerName, resolved, null).rows);
+  if (editFail) return { ok: false, code: "out_of_spec", message: editFail };
 
   // Duplicate-invoice WARNING (does not block).
   const { data: dupRows } = await db
@@ -297,6 +356,8 @@ export async function generateCoa(input: GenerateCoaInput): Promise<GenerateCoaR
   }
 
   const snapshot = buildSnapshot(input, testReportNo, customerName, resolved, codeNumber);
+  // NOTE: edits were validated before the number was claimed (see the guard
+  // above the sequence claim), so a bad edit never burns a report number.
 
   // ── INSERT coa_documents (unique test_report_no → double-submit safe). ────
   const insertRow: Record<string, unknown> = {
@@ -490,7 +551,7 @@ export async function previewCoaPdf(input: GenerateCoaInput): Promise<PreviewPdf
     const specs = await loadSpecs(db, input.partyCode);
     if (specs.length === 0) return { ok: false, message: `No spec rows loaded for party ${input.partyCode}.` };
     const batches = await Promise.all(input.batchNumbers.map((bn) => loadBatch(db, input.factoryId, bn)));
-    const resolved = resolveCoa(batches, specs);
+    const resolved = resolveCoa(batches, specs, input.partyCode);
     if (resolved.anyMissing) return { ok: false, message: `No finalized QC found for batch ${resolved.missingBatches.join(", ")}.` };
     if (resolved.anyGap) return { ok: false, message: "A required parameter has no QC source field." };
     if (resolved.anyOutOfSpec) return { ok: false, message: "Out of spec - a COA cannot certify failing material." };
@@ -503,7 +564,11 @@ export async function previewCoaPdf(input: GenerateCoaInput): Promise<PreviewPdf
 
     // Show the number the COA WOULD get (typed one, else next due); not claimed.
     const shown = input.testReportNo ?? (await peekNextReportNo()) ?? 0;
+    const badEdit = validateOverrides(input.rowOverrides);
+    if (badEdit) return { ok: false, message: badEdit };
     const snapshot = buildSnapshot(input, shown, customerName, resolved, codeNumber, true);
+    const editFail = editedOutOfSpec(snapshot.rows);
+    if (editFail) return { ok: false, message: editFail };
     return { ok: true, pdf: await renderCoaPdf(snapshot), testReportNo: shown };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) };

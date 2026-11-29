@@ -39,6 +39,7 @@ export interface CoaPreviewResult {
     hasSpec: boolean;
     needsVerification: boolean;
     decimals?: number;
+    passing?: boolean;
     rowStatus: "pass" | "fail" | "none";
     actuals: Array<{ batchNumber: string; value: number | null; status: "pass" | "fail" | "none" }>;
   }>;
@@ -116,7 +117,7 @@ export async function resolveCoaPreview(
     client.from("party_ship_to_addresses").select("label, address").eq("party_code", partyCode).eq("is_active", true).order("sort_order"),
   ]);
 
-  const resolved = resolveCoa(batches, specs);
+  const resolved = resolveCoa(batches, specs, partyCode);
   const customerName = (party.data?.customer_name as string) || partyCode;
 
   // C7: separate query - tolerates parties.code_number not existing yet (075).
@@ -140,6 +141,7 @@ export async function resolveCoaPreview(
       hasSpec: r.hasSpec,
       needsVerification: r.needsVerification,
       decimals: r.decimals,
+      passing: r.passing,
       rowStatus: r.rowStatus,
       actuals: r.actuals,
     })),

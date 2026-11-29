@@ -30,15 +30,17 @@ import { notifyEvent } from "@/lib/notifications/notify-client";
 import { notifyReport } from "@/lib/reports/notify-report-client";
 import { buildBatchAnalysisEmail } from "@/lib/notifications/lab-qc-emails";
 import { paramsForParty } from "@/lib/reports/batch-analysis-params";
-import { applySpecAliases } from "@/lib/coa/catalog";
+import { applySpecAliases, coaDecimalsFor } from "@/lib/coa/catalog";
 
-// Decimal places for a calculated result. undefined = default (4 decimals).
-//   Bridgestone free acid: 5 (tiny %, e.g. 0.00035)
-//   Apollo oil content:    2
+// Decimal places for a calculated result = the digits printed on the selected
+// party's COA (lib/coa/catalog.ts PARTY_COA_FORMAT, taken from the issued
+// certificates; e.g. CEAT mesh 200 = 3, MRF = 2, Dalmia heat loss = 2,
+// Apollo oil = 2). Bridgestone free acid always keeps 5 (0.00035).
+// No party selected = the previous 4-decimal working precision.
 function resultDecimals(key: string, party: string): number | undefined {
-  if (key === "free_acid_percent") return 5;
-  if (key === "oil_percent" && party.toUpperCase().startsWith("APOLLO")) return 2;
-  return undefined;
+  if (key === "free_acid_percent") return coaDecimalsFor(party || null, key) ?? 5;
+  if (!party) return undefined;
+  return coaDecimalsFor(party, key);
 }
 import { useFieldAudit } from "@/lib/use-field-audit";
 import { flushPhotoUploads, PHOTO_UPLOAD_FAILED_MSG } from "@/lib/upload";
