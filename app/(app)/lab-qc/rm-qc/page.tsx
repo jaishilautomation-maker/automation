@@ -57,7 +57,7 @@ import { useFieldAudit } from "@/lib/use-field-audit";
 import { flushPhotoUploads, PHOTO_UPLOAD_FAILED_MSG } from "@/lib/upload";
 import { ANALYSIS_BY_OPTIONS, ANALYSIS_BY_KEY } from "@/lib/lab-qc/analysis-by";
 import {
-  LEGACY_A20_RM_CODES, evalSpec, sortMaterials, specHeaderLine, summariseSpecs,
+  LEGACY_A20_RM_CODES, RM_QC_REQUIRES_RECEIPT, evalSpec, sortMaterials, specHeaderLine, summariseSpecs,
 } from "@/lib/lab-qc/rm-spec";
 import { useProductAdder, ADD_NEW_VALUE, ADD_NEW_LABEL } from "@/lib/use-product-adder";
 
@@ -689,10 +689,45 @@ export default function RmQcPage() {
   const handleSubmit = async () => {
     if (!user || !activeFactory) { showToast("Session error — refresh.", true); return; }
     if (!materialId) { showToast("Select a material.", true); return; }
-    if (!batchId)    { showToast("Enter a valid batch number.", true); return; }
+    // A-20/1 (crude sulphur invoice) always needs its receipt. A-20 only while RM_QC_REQUIRES_RECEIPT.
+    if (!batchId && (isA20_1 || RM_QC_REQUIRES_RECEIPT)) { showToast("Enter a valid batch number.", true); return; }
+    if (!batchId && !batchNumber.trim()) { showToast("Enter a batch number.", true); return; }
 
     setSubmitting(true);
     try {
+      // Delinked from Raw Material Receipt: use the batch if it exists, else create it.
+      let effectiveBatchId = batchId;
+      const effectiveBatchNo = lookedUpBatch?.batch_number ?? batchNumber.trim().replace(/\s+/g, " ");
+      if (!effectiveBatchId) {
+        const existing = await supabase.from("batches").select("id")
+          .eq("factory_id", activeFactory.id).eq("batch_number", effectiveBatchNo).maybeSingle();
+        if (existing.data) {
+          effectiveBatchId = existing.data.id as string;
+        } else {
+          const ins = await supabase.from("batches").insert({
+            batch_number:    effectiveBatchNo,
+            factory_id:      activeFactory.id,
+            material_id:     materialId,
+            product_id:      null,
+            batch_type:      "rm",
+            production_date: testDate,
+            quantity:        null,
+            unit:            null,
+            source_batch_id: null,
+            created_by:      user.id,
+          }).select("id").single();
+          if (ins.error || !ins.data) {
+            // lost a race with another save of the same batch number: use theirs
+            const again = await supabase.from("batches").select("id")
+              .eq("factory_id", activeFactory.id).eq("batch_number", effectiveBatchNo).maybeSingle();
+            if (!again.data) { showToast("Could not save the batch: " + (ins.error?.message ?? "unknown"), true); return; }
+            effectiveBatchId = again.data.id as string;
+          } else {
+            effectiveBatchId = ins.data.id as string;
+          }
+        }
+      }
+
       const testResults: Record<string, number | string | boolean> = {};
       testDefs.forEach(d => {
         const raw = values[d.test_key];
@@ -719,7 +754,7 @@ export default function RmQcPage() {
       }
 
       const { data: newRow, error } = await supabase.from("rm_qc").insert({
-        batch_id:             batchId,
+        batch_id:             effectiveBatchId,
         factory_id:           activeFactory.id,
         material_id:          materialId,
         chemist_id:           user.id,
@@ -747,7 +782,7 @@ export default function RmQcPage() {
         sourceTable:   "rm_qc",
         sourceRecordId: newRow.id,
         factoryId:     activeFactory.id,
-        batchId:       batchId,
+        batchId:       effectiveBatchId,
         overallResult: "pending",
         testDate:      testDate,
         testResults:   testResults,
@@ -759,7 +794,7 @@ export default function RmQcPage() {
       const selectedBatch = lookedUpBatch;
       const { subject: rmqcSubj, html: rmqcHtml } = buildRmQcEmail({
         materialName:    selectedMaterial?.name ?? "Raw Material",
-        batchNumber:     selectedBatch?.batch_number,
+        batchNumber:     selectedBatch?.batch_number ?? effectiveBatchNo,
         testDate:        testDate,
         chemistName:     chemistName.trim() || null,
         grade:           isCrudeSulphur ? crudeGrade : null,
@@ -781,7 +816,7 @@ export default function RmQcPage() {
           values: [
             newRow.id,
             selectedMaterial?.name ?? "Raw Material",
-            selectedBatch?.batch_number ?? null,
+            selectedBatch?.batch_number ?? effectiveBatchNo,
             linkedReceipt?.id ?? null,
             testDate,
             chemistName.trim() || null,
@@ -1398,7 +1433,12 @@ export default function RmQcPage() {
             {batchLookupState === "searching" && (
               <div className="field-hint">Searching…</div>
             )}
-            {batchLookupState === "not_found" && batchNumber.trim() && (
+            {!RM_QC_REQUIRES_RECEIPT && batchNumber.trim() && batchLookupState !== "found" && batchLookupState !== "searching" && (
+              <div className="field-hint" style={{ color: "var(--ink-soft)" }}>
+                No receipt on file for batch &ldquo;{batchNumber.trim()}&rdquo;. It will be saved without a receipt.
+              </div>
+            )}
+            {RM_QC_REQUIRES_RECEIPT && batchLookupState === "not_found" && batchNumber.trim() && (
               <div className="field-hint" style={{ color: "var(--warn)" }}>
                 ✕ Batch &ldquo;{batchNumber.trim()}&rdquo; not found for {selectedMaterial?.name}.
                 {" "}<Link href="/lab-qc/rm-receipt" style={{ color: "var(--clay)" }}>
@@ -1415,7 +1455,7 @@ export default function RmQcPage() {
             )}
           </div>
 
-          {batchLookupState === "found" && (
+          {(batchLookupState === "found" || (!RM_QC_REQUIRES_RECEIPT && batchNumber.trim() !== "")) && (
             <>
               <div className="card">
                 <h3>Test Details</h3>

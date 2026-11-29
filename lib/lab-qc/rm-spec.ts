@@ -9,6 +9,15 @@ export const LEGACY_A20_RM_CODES = [
   "SULPHUR_POWDER", "ZINC_OXIDE", "CALCIUM_CHLORIDE", "TEBUCONAZOLE", "BORIC_POWDER", "K_GUM",
 ];
 
+/**
+ * TEMPORARY: Raw Material QC is delinked from Raw Material Receipt (A-20).
+ *   false = a batch number can be tested without a receipt. If no batch with that number
+ *           exists yet, QC creates it (batch_type rm) and saves the result against it.
+ *   true  = the previous rule: the batch must already exist from a Raw Material Receipt.
+ * Set back to true to relink. Nothing else needs to change.
+ */
+export const RM_QC_REQUIRES_RECEIPT = false;
+
 /** Sulphur Powder is made at A-20/1: it is looked up in RM QC, never received here. */
 export const SULPHUR_POWDER_CODE = "SULPHUR_POWDER";
 
