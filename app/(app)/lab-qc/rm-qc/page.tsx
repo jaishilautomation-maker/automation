@@ -29,7 +29,7 @@ import QcSectionHeader from "@/components/QcSectionHeader";
 
 // Decimal places for calculated results that must not use the default rounding.
 const RESULT_DECIMALS: Record<string, number> = {
-  heat_loss_percent: 4,
+  heat_loss_percent: 3,
   ash_percent: 3,
   // Acidity is typically < 0.01 %. At the default 2 d.p. it rounded to 0.00 and
   // was stored/emailed as 0, so the entered V1/V2/N/M never showed in the report.

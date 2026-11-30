@@ -205,10 +205,37 @@ async function populateWorkbook(
     writeNamedRange(workbook, namedRange, value);
   }
 
-  if (opts.rawMeasurementsOnNewPage) breakBeforeRawMeasurements(workbook);
+  if (opts.rawMeasurementsOnNewPage) {
+    applyIncomingSheetFixes(workbook, record);
+    breakBeforeRawMeasurements(workbook);
+  }
 
   const out = await workbook.xlsx.writeBuffer();
   return Buffer.from(out as ArrayBuffer);
+}
+
+/**
+ * Incoming-inspection sheet fixes applied in code (the .xlsx lives in Storage):
+ *  - "Lot No:" is replaced by "Source:" with the supplier name beside it.
+ *  - "Ash contain" is corrected to "Ash Content".
+ */
+function applyIncomingSheetFixes(workbook: ExcelJS.Workbook, record: FlatRecord): void {
+  const source = typeof record.source_of_material === "string" ? record.source_of_material : "";
+  workbook.eachSheet(sheet => {
+    const lotLabels: { row: number; col: number }[] = [];
+    sheet.eachRow({ includeEmpty: false }, (row, r) => {
+      row.eachCell({ includeEmpty: false }, (cell, c) => {
+        const v = cell.value;
+        if (typeof v !== "string") return;
+        if (/^\s*lot\s*no\.?\s*:?\s*$/i.test(v)) lotLabels.push({ row: r, col: c });
+        else if (/ash\s+contain\b/i.test(v)) cell.value = v.replace(/ash\s+contain\b/i, "Ash Content");
+      });
+    });
+    for (const { row, col } of lotLabels) {
+      sheet.getCell(row, col).value = "Source:";
+      sheet.getCell(row, col + 1).value = source;
+    }
+  });
 }
 
 /**
@@ -1058,6 +1085,42 @@ async function loadJobCard(
   });
 }
 
+/**
+ * Source (supplier) of the received material: the linked receipt, else the
+ * latest receipt on the same batch. Prefers the vendors master name, falls
+ * back to the free-text supplier_name. Returns null when nothing is found.
+ */
+async function getRmSource(
+  supabase: SupabaseClient,
+  qc: Record<string, unknown>
+): Promise<string | null> {
+  try {
+    const cols = "supplier_name, vendor_id";
+    type Rec = { supplier_name: string | null; vendor_id: string | null };
+    const byId = qc.receipt_id
+      ? ((await supabase.from("rm_receipts").select(cols)
+          .eq("id", qc.receipt_id as string).maybeSingle()).data as Rec | null)
+      : null;
+    const byBatch = !byId && qc.batch_id
+      ? ((await supabase.from("rm_receipts").select(cols)
+          .eq("batch_id", qc.batch_id as string)
+          .order("created_at", { ascending: false }).limit(1).maybeSingle()).data as Rec | null)
+      : null;
+    const rec: Rec | null = byId ?? byBatch;
+    if (!rec) return null;
+    if (rec.vendor_id) {
+      const { data: v } = await supabase.from("vendors").select("vendor_name")
+        .eq("id", rec.vendor_id).maybeSingle();
+      const name = (v as { vendor_name?: string } | null)?.vendor_name;
+      if (name) return name;
+    }
+    return rec.supplier_name || null;
+  } catch (e) {
+    console.error("[generate-report] source lookup failed:", e);
+    return null;
+  }
+}
+
 async function loadRmQc(
   supabase: SupabaseClient,
   id: string
@@ -1065,7 +1128,7 @@ async function loadRmQc(
   const { data, error } = await supabase
     .from("rm_qc")
     .select(
-      "id, factory_id, batch_id, material_id, chemist_id, test_date, appearance, remarks, test_results"
+      "id, factory_id, batch_id, material_id, chemist_id, test_date, appearance, remarks, test_results, receipt_id"
     )
     .eq("id", id)
     .maybeSingle();
@@ -1079,7 +1142,10 @@ async function loadRmQc(
   const material = await getMaterial(supabase, d.material_id as string);
   return flatten(d, {
     batch_no: batch?.batch_number ?? null,
-    lot_no: batch?.lot_number ?? null,
+    // Raw-material lot number is intentionally not reported on the incoming
+    // inspection record; the sheet shows the material's source instead.
+    lot_no: null,
+    source_of_material: await getRmSource(supabase, d),
     material_name: material?.name ?? null,
     chemist_name: await getChemistName(supabase, d.chemist_id as string),
     __product_code: material?.code ?? null,
