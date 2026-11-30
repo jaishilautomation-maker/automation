@@ -264,9 +264,16 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
     text(ctx, "B-" + snap.batchNumbers[i], bx + 2, headTop - 18, subLabelSize, reg);
     if (i > 0) vline(ctx, bx, headBot, headTop - 10, 0.5, faint);
   }
-  text(ctx, "PARTY'S SPEC", xMin + 2, headTop - 8, 6, bold);
-  text(ctx, "MIN", xMin + 8, headTop - 18, 6, bold);
-  text(ctx, "MAX", xMax + 8, headTop - 18, 6, bold);
+  // "PARTY'S SPEC" is centred over the Min + Max columns; the Min|Max divider
+  // starts below it (drawn after the body, see colXs handling) so the title is
+  // not cut by a full-height line.
+  const specTitle = "PARTY'S SPEC";
+  const specTitleW = bold.widthOfTextAtSize(specTitle, 6);
+  text(ctx, specTitle, xMin + (wMin + wMax - specTitleW) / 2, headTop - 8, 6, bold);
+  hline(ctx, xMin, xMethod, headTop - 11, 0.5, faint);
+  const minW = bold.widthOfTextAtSize("MIN", 6), maxW = bold.widthOfTextAtSize("MAX", 6);
+  text(ctx, "MIN", xMin + (wMin - minW) / 2, headTop - 19, 6, bold);
+  text(ctx, "MAX", xMax + (wMax - maxW) / 2, headTop - 19, 6, bold);
   text(ctx, "TEST", xMethod + 4, headTop - 8, 6, bold);
   text(ctx, "METHOD", xMethod + 2, headTop - 18, 6, bold);
   text(ctx, "REMARKS", xRemarks + 3, headTop - 13, 6, bold);
@@ -289,9 +296,13 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
     const srTxt = r.sub ? `${r.sr}${r.sub})` : String(r.sr);
     text(ctx, srTxt, xSr + 3, baseY, 7, reg);
 
+    // Sulphur purity (CS2 solubility) is the key result: bold the row.
+    const isPurity = /purity/i.test(r.label);
+    const rowFont = isPurity ? bold : reg;
+
     // Parameter label (wrapped)
     let ly = baseY;
-    for (const pl of paramLines) { text(ctx, pl, xParam + 4, ly, 7, reg); ly -= 9; }
+    for (const pl of paramLines) { text(ctx, pl, xParam + 4, ly, 7, rowFont); ly -= 9; }
 
     // Per-batch actuals (red if the row is a fail for that batch — but we only
     // store strings in the snapshot; failing rows never reach the PDF because
@@ -299,13 +310,13 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
     for (let i = 0; i < nB; i++) {
       const bx = xActual + i * wActualCol;
       const val = r.actuals[i] ?? "-";
-      fitText(ctx, val, bx + 1, baseY, wActualCol, actualSize);
+      fitText(ctx, val, bx + 1, baseY, wActualCol, actualSize, rowFont);
       if (i > 0) vline(ctx, bx, bot, top, 0.4, faint);
     }
 
     // Spec min/max
-    fitText(ctx, r.hasSpec ? fmtLimit(r.min) : "-", xMin + 2, baseY, wMin, 7);
-    fitText(ctx, r.hasSpec ? fmtLimit(r.max) : "-", xMax + 2, baseY, wMax, 7);
+    fitText(ctx, r.hasSpec ? fmtLimit(r.min) : "-", xMin + 2, baseY, wMin, 7, rowFont);
+    fitText(ctx, r.hasSpec ? fmtLimit(r.max) : "-", xMax + 2, baseY, wMax, 7, rowFont);
 
     // Method / remarks (wrapped, small)
     for (const [mx, mw, mtxt] of [
@@ -324,7 +335,10 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
   // outer vertical borders down the whole table
   const tableTop = headTop;
   const tableBot = ctx.y;
-  for (const cx of colXs) vline(ctx, cx, tableBot, tableTop, 0.8);
+  for (const cx of colXs) {
+    // The Min|Max divider starts below the "PARTY'S SPEC" title.
+    vline(ctx, cx, tableBot, cx === xMax ? tableTop - 11 : tableTop, 0.8);
+  }
 
   ctx.y -= 26;
 
