@@ -31,6 +31,9 @@ import QcSectionHeader from "@/components/QcSectionHeader";
 const RESULT_DECIMALS: Record<string, number> = {
   heat_loss_percent: 4,
   ash_percent: 3,
+  // Acidity is typically < 0.01 %. At the default 2 d.p. it rounded to 0.00 and
+  // was stored/emailed as 0, so the entered V1/V2/N/M never showed in the report.
+  acidity_percent: 3,
 };
 
 // Section a field belongs to: section_label (migration 079), else the label's

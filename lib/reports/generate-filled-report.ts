@@ -116,7 +116,10 @@ export async function generateAndEmailReport(
     if (!fieldMap) {
       return { ok: false, reason: `field map not found in bucket: ${jsonName}` };
     }
-    filled = await populateWorkbook(templateBuf, fieldMap, record);
+    filled = await populateWorkbook(templateBuf, fieldMap, record, {
+      // Incoming inspection: results on page 1, raw measurements on page 2.
+      rawMeasurementsOnNewPage: args.source === "rm_qc",
+    });
   }
   const filename = `${basename}_${safeRef(record)}.xlsx`;
 
@@ -184,7 +187,8 @@ async function loadFieldMap(
 async function populateWorkbook(
   templateBuf: Buffer,
   fieldMap: ReportFieldMap,
-  record: FlatRecord
+  record: FlatRecord,
+  opts: { rawMeasurementsOnNewPage?: boolean } = {}
 ): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
   // Pass a fresh ArrayBuffer slice — avoids a Node/exceljs Buffer type-nominal
@@ -201,8 +205,40 @@ async function populateWorkbook(
     writeNamedRange(workbook, namedRange, value);
   }
 
+  if (opts.rawMeasurementsOnNewPage) breakBeforeRawMeasurements(workbook);
+
   const out = await workbook.xlsx.writeBuffer();
   return Buffer.from(out as ArrayBuffer);
+}
+
+/**
+ * Insert a manual page break just above the "Raw Measurements" heading so the
+ * results table prints on page 1 and the raw measurements on page 2. Done in
+ * code because the .xlsx template lives in Storage. No-op when the heading is
+ * absent or already at the top of the sheet.
+ */
+function breakBeforeRawMeasurements(workbook: ExcelJS.Workbook): void {
+  workbook.eachSheet(sheet => {
+    let headingRow = 0;
+    sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+      if (headingRow) return;
+      row.eachCell({ includeEmpty: false }, cell => {
+        if (headingRow) return;
+        const v = cell.value;
+        if (typeof v === "string" && /^\s*raw\s+measurements?\b/i.test(v)) {
+          headingRow = rowNumber;
+        }
+      });
+    });
+    if (headingRow <= 1) return;
+    // A fit-to-one-page template would ignore the break; keep width fitted,
+    // let height flow onto as many pages as needed.
+    if (sheet.pageSetup?.fitToPage) {
+      sheet.pageSetup.fitToWidth = 1;
+      sheet.pageSetup.fitToHeight = 0;
+    }
+    sheet.getRow(headingRow - 1).addPageBreak();
+  });
 }
 
 // ---------------------------------------------------------------------------

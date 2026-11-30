@@ -77,6 +77,15 @@ const PHASE_AWARE_CODES = ["SULPHUR_SC", "ZINC_SC"];
 const DECISION_PRODUCT_CODES = ["SULPHUR_SC", "ZINC_SC", "LIQUID_BORON", "LIQUID_CALCIUM"];
 type Decision = "" | "approved" | "rejected";
 
+// Phase A of Sulphur SC / Zinc SC is only a calculation input (the chemist
+// reviews it and the system derives Phase B), so no Approved / Rejected
+// decision is taken there. The decision is taken in Phase B.
+function decisionRequired(code: string | undefined, phase: string): boolean {
+  const c = code ?? "";
+  if (!DECISION_PRODUCT_CODES.includes(c)) return false;
+  return !(PHASE_AWARE_CODES.includes(c) && phase === "A");
+}
+
 // Calculated fields that support "Enter manually" toggle
 const MANUAL_OVERRIDE_KEYS = new Set(["calcium_content", "boron_content"]);
 
@@ -488,7 +497,7 @@ export default function ProductQcPage() {
 
     // A11: decision gate. Required decision; Rejected -> reason required;
     // Approved while any parameter is red (out of spec) -> reason required too.
-    const needsDecision = DECISION_PRODUCT_CODES.includes(selectedProduct?.code ?? "");
+    const needsDecision = decisionRequired(selectedProduct?.code, phase);
     const redParams = specs.filter(s => statusFor(s.test_key, values[s.test_key] ?? "") === "fail");
     const reasonText = decisionReason.trim();
     if (needsDecision) {
@@ -1158,7 +1167,7 @@ export default function ProductQcPage() {
           })()}
 
           {/* A11: Product Approved / Rejected - required before Submit */}
-          {DECISION_PRODUCT_CODES.includes(selectedProduct?.code ?? "") && (() => {
+          {decisionRequired(selectedProduct?.code, phase) && (() => {
             const red = specs.filter(s => statusFor(s.test_key, values[s.test_key] ?? "") === "fail");
             const reasonRequired = decision === "rejected" || (decision === "approved" && red.length > 0);
             return (
