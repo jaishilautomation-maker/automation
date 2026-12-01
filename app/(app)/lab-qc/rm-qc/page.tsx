@@ -142,7 +142,7 @@ function SpecBadge({ specText, status, needsVerification }: {
 const isA20_1 = process.env.NEXT_PUBLIC_FACTORY_CODE === "A20_1";
 
 // A-20/1 QC type
-type QcRmType = "crude_sulphur" | "oil";
+type QcRmType = "crude_sulphur" | "oil" | "custom";
 
 
 export default function RmQcPage() {
@@ -313,6 +313,18 @@ export default function RmQcPage() {
   useEffect(() => {
     const sb = createClient();
     if (isA20_1) {
+      // For custom A-20/1 materials, load from materials table then fall through
+      // to the standard defs-driven form used by A-20.
+      if (qcRmType === "custom") {
+        const sb = createClient();
+        sb.from("materials").select("*")
+          .eq("is_a20_rm", true).eq("is_custom", true).eq("is_active", true).order("name")
+          .then(({ data }) => {
+            setMaterials((data ?? []) as Material[]);
+            setLoadingMats(false);
+          });
+        return;
+      }
       sb.from("materials").select("*").eq("code", "SULPHUR_CRUDE").eq("is_active", true)
         .maybeSingle()
         .then(({ data }) => {
@@ -324,7 +336,7 @@ export default function RmQcPage() {
       return () => clearTimeout(id);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [qcRmType]);
 
   // ---------------------------------------------------------------------------
   // A-20: debounced batch lookup — 400 ms after last keystroke.
@@ -890,7 +902,33 @@ export default function RmQcPage() {
             <select value={qcRmType} onChange={e => { setQcRmType(e.target.value as QcRmType); }}>
               <option value="crude_sulphur">Crude Sulphur</option>
               <option value="oil">Oil</option>
+              <option value="custom">Other / Custom</option>
             </select>
+
+            {/* Custom A-20/1 material: show picker + "+ Add new product" */}
+            {qcRmType === "custom" && (
+              <>
+                <label>Raw Material *</label>
+                {loadingMats ? (
+                  <div className="field-hint">Loading…</div>
+                ) : (
+                  <select value={materialId} onChange={e => {
+                    if (adder.intercept(e.target.value)) return;
+                    pickMaterial(e.target.value);
+                  }}>
+                    <option value="">— Select material —</option>
+                    {materials.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    <option value={ADD_NEW_VALUE}>{ADD_NEW_LABEL}</option>
+                  </select>
+                )}
+                {selectedMaterial?.is_custom && (
+                  <button type="button" className="btn btn-ghost" style={{ marginTop: 4, width: "auto" }}
+                    onClick={() => adder.openEdit({ id: selectedMaterial.id, code: selectedMaterial.code, name: selectedMaterial.name })}>
+                    Edit specs
+                  </button>
+                )}
+              </>
+            )}
           </>
         ) : (
           <>
@@ -1418,8 +1456,8 @@ export default function RmQcPage() {
         </div>
       )}
 
-      {/* ── Standard dynamic QC form for non-Sulphur-Powder materials (A-20 only) ── */}
-      {!isA20_1 && materialId && !isSulphurPowder && (
+      {/* ── Standard dynamic QC form — A-20, and A-20/1 custom materials ── */}
+      {(!isA20_1 && materialId && !isSulphurPowder) || (isA20_1 && qcRmType === "custom" && materialId) ? (
         <>
           {/* Batch — debounced typed lookup. Batch must already exist (created in RM Receipt). */}
           <div className="card">
@@ -1583,7 +1621,7 @@ export default function RmQcPage() {
             </>
           )}
         </>
-      )}
+      ) : null}
     </>
   );
 }

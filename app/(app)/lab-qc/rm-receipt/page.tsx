@@ -39,7 +39,7 @@ function nowLocalDatetime() {
 const isA20_1 = process.env.NEXT_PUBLIC_FACTORY_CODE === "A20_1";
 
 // A-20/1 RM types
-type RmType = "crude_sulphur" | "oil";
+type RmType = "crude_sulphur" | "oil" | "custom";
 
 // A-20 RM materials: every material flagged is_a20_rm (the 20 materials of the
 // raw material specification, migration 042), A-Z. SULPHUR_POWDER is excluded here:
@@ -138,6 +138,15 @@ export default function RmReceiptPage() {
     await loadMaterials();
     setMaterialId(item.id);
   });
+
+  // A-20/1 custom materials: items added via "+ Add new product" for this factory.
+  async function loadCustomA201Materials() {
+    const sb = createClient();
+    const { data } = await sb.from("materials").select("*")
+      .eq("is_a20_rm", true).eq("is_custom", true).eq("is_active", true).order("name");
+    setMaterials((data ?? []) as Material[]);
+    setLoadingMats(false);
+  }
 
   // Load materials for A-20; load crude sulphur vendors for A-20/1.
   useEffect(() => {
@@ -466,10 +475,40 @@ export default function RmReceiptPage() {
         {isA20_1 ? (
           <>
             <label>Material Type *</label>
-            <select value={rmType} onChange={e => { setRmType(e.target.value as RmType); reset(); }}>
+            <select value={rmType} onChange={e => {
+              const t = e.target.value as RmType;
+              setRmType(t);
+              reset();
+              if (t === "custom") { void loadCustomA201Materials(); }
+            }}>
               <option value="crude_sulphur">Crude Sulphur</option>
               <option value="oil">Oil</option>
+              <option value="custom">Other / Custom</option>
             </select>
+
+            {rmType === "custom" && (
+              <>
+                <label>Raw Material *</label>
+                {loadingMats ? (
+                  <div className="field-hint">Loading…</div>
+                ) : (
+                  <select value={materialId} onChange={e => {
+                    if (adder.intercept(e.target.value)) return;
+                    reset(false); setMaterialId(e.target.value);
+                  }}>
+                    <option value="">— Select material —</option>
+                    {materials.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    <option value={ADD_NEW_VALUE}>{ADD_NEW_LABEL}</option>
+                  </select>
+                )}
+                {selectedMaterial?.is_custom && (
+                  <button type="button" className="btn btn-ghost" style={{ marginTop: 4, width: "auto" }}
+                    onClick={() => adder.openEdit({ id: selectedMaterial.id, code: selectedMaterial.code, name: selectedMaterial.name })}>
+                    Edit specs
+                  </button>
+                )}
+              </>
+            )}
           </>
         ) : (
           <>
@@ -596,6 +635,34 @@ export default function RmReceiptPage() {
       )}
 
       {adder.modal}
+
+      {/* ── A-20/1 custom material form (same fields as A-20 generic) ── */}
+      {isA20_1 && rmType === "custom" && materialId && selectedMaterial && (
+        <div className="card">
+          <label>Batch Number *</label>
+          <input type="text" placeholder="e.g. BATCH-2024-001"
+            value={invoiceNumber} onChange={e => setInvoiceNumber(e.target.value)} />
+          <label>Quantity Received (MT) *</label>
+          <NumericInput allowDecimal={true} min="0" placeholder="0.000"
+            value={quantityMt} onChange={e => setQuantityMt(e.target.value)} />
+          <label>Appearance / Physical State</label>
+          <input type="text" placeholder="e.g. Yellow powder, free flowing"
+            value={appearance} onChange={e => setAppearance(e.target.value)} />
+          <label>Date Received</label>
+          <DateField value={receivedDate} onChange={setReceivedDate} />
+          {user && activeFactory && (
+            <div style={{ marginTop: 12 }}>
+              <PhotoUploader ref={photoRef} label="Receipt Photo" fieldKey="receipt_photo"
+                factoryCode={activeFactory.code} entityType="rm_receipt" entityId={null}
+                userId={user.id} factoryId={activeFactory.id} onUploaded={() => {}} />
+            </div>
+          )}
+          <button className="btn btn-primary" type="button" disabled={submitting}
+            onClick={handleSubmitA20} style={{ marginTop: 12 }}>
+            {submitting ? "Saving…" : "Save Receipt"}
+          </button>
+        </div>
+      )}
 
       {/* ── A-20 generic form ── */}
       {!isA20_1 && materialId && selectedMaterial && (
