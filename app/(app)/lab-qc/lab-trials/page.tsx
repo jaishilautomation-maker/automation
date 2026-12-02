@@ -340,7 +340,6 @@ export default function LabTrialsPage() {
         {/* Photos */}
         {user && activeFactory && (
           <>
-            <label style={{ marginTop: 8 }}>Product Photo</label>
             <PhotoUploader
               ref={productPhotoRef}
               label="Product Photo"
@@ -353,7 +352,6 @@ export default function LabTrialsPage() {
               onUploaded={() => {}}
             />
 
-            <label style={{ marginTop: 8 }}>Job Card Photo</label>
             <PhotoUploader
               ref={jobCardPhotoRef}
               label="Job Card Photo"
