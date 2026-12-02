@@ -365,6 +365,7 @@ export default function HourlyReadingPage() {
         <label>Analysis By</label>
         <AnalysisBySelect
           value={analysisBy}
+          factoryId={activeFactory?.id}
           onChange={v => { setAnalysisBy(v); audit.record(ANALYSIS_BY_KEY, v); }}
           onBlur={v => audit.record(ANALYSIS_BY_KEY, v)}
         />

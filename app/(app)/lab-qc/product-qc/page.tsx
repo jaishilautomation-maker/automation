@@ -976,6 +976,7 @@ export default function ProductQcPage() {
               <label>Analysed By</label>
               <AnalysisBySelect
                 value={analysisBy}
+                factoryId={activeFactory?.id}
                 onChange={v => setAnalysisBy(v)}
                 placeholder="— Select chemist —"
               />

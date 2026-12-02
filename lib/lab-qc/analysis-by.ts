@@ -6,11 +6,13 @@
 // which stays the authoritative identity. The selected name is stored in
 // test_results.analysis_by and in the field audit log.
 //
-// BUILT_IN names are always shown first. Users may add custom names through
-// the "+ Add new chemist" section on any Analysis By dropdown; those names
-// are stored in localStorage under CUSTOM_CHEMISTS_KEY and merged in at
-// runtime (they persist on the same device/browser).
+// BUILT_IN names are always shown first. Users may add extra names through
+// the "+ Add new chemist" section; those names are saved to the lab_chemists
+// table (migration 082) so they are shared across devices and both factories.
+// localStorage is used only as a fast-load cache.
 // =============================================================================
+
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const BUILT_IN_CHEMISTS = [
   "Mr. Narendra Mahajan",
@@ -19,7 +21,7 @@ export const BUILT_IN_CHEMISTS = [
   "Mr. Sagar Pawse",
 ] as const;
 
-/** @deprecated Use BUILT_IN_CHEMISTS — kept for the few callers that still use this name. */
+/** @deprecated Use BUILT_IN_CHEMISTS — kept for backwards compatibility. */
 export const ANALYSIS_BY_OPTIONS = BUILT_IN_CHEMISTS;
 
 export type BuiltInChemistName = (typeof BUILT_IN_CHEMISTS)[number];
@@ -27,42 +29,94 @@ export type BuiltInChemistName = (typeof BUILT_IN_CHEMISTS)[number];
 /** JSONB key the forms write the selected name into (within test_results). */
 export const ANALYSIS_BY_KEY = "analysis_by";
 
-/** localStorage key for user-added chemist names. */
-const CUSTOM_CHEMISTS_KEY = "jsci_custom_chemists";
+/** localStorage cache key (factory-scoped). */
+function cacheKey(factoryId: string) {
+  return `jsci_chemists_${factoryId}`;
+}
 
-/** Read the user-added names from localStorage. Safe in SSR (returns []). */
-export function getCustomChemists(): string[] {
+// ── Cache helpers (browser-only, safe in SSR) ────────────────────────────────
+
+function readCache(factoryId: string): string[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = window.localStorage.getItem(CUSTOM_CHEMISTS_KEY);
+    const raw = window.localStorage.getItem(cacheKey(factoryId));
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as unknown[]).filter(x => typeof x === "string") as string[] : [];
+    const p = JSON.parse(raw);
+    return Array.isArray(p) ? (p as unknown[]).filter(x => typeof x === "string") as string[] : [];
+  } catch { return []; }
+}
+
+function writeCache(factoryId: string, names: string[]): void {
+  if (typeof window === "undefined") return;
+  try { window.localStorage.setItem(cacheKey(factoryId), JSON.stringify(names)); }
+  catch { /* storage full or private mode */ }
+}
+
+// ── Database helpers ─────────────────────────────────────────────────────────
+
+/**
+ * Fetch user-added chemist names from the database for a given factory.
+ * Updates the localStorage cache on success.
+ * Returns an empty array on error so the form still renders.
+ */
+export async function fetchDbChemists(
+  supabase: SupabaseClient,
+  factoryId: string,
+): Promise<string[]> {
+  try {
+    const { data, error } = await supabase
+      .from("lab_chemists")
+      .select("name")
+      .eq("factory_id", factoryId)
+      .order("created_at", { ascending: true });
+    if (error) return readCache(factoryId); // fall back to cache on error
+    const names = (data ?? []).map(r => String(r.name));
+    writeCache(factoryId, names);
+    return names;
   } catch {
-    return [];
+    return readCache(factoryId);
   }
 }
 
 /**
- * Add a name to the custom list. Trims and de-duplicates (case-insensitive).
- * Returns the saved name on success, or null if the name is blank / already exists.
+ * Save a new chemist name via the API route.
+ * Returns the saved name on success, or an error string on failure.
  */
-export function addCustomChemist(name: string): string | null {
-  if (typeof window === "undefined") return null;
-  const trimmed = name.trim();
-  if (!trimmed) return null;
-  const existing = [...BUILT_IN_CHEMISTS as readonly string[], ...getCustomChemists()];
-  if (existing.some(n => n.toLowerCase() === trimmed.toLowerCase())) return null;
-  const updated = [...getCustomChemists(), trimmed];
+export async function saveChemistToDb(
+  name: string,
+  factoryId: string,
+): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
   try {
-    window.localStorage.setItem(CUSTOM_CHEMISTS_KEY, JSON.stringify(updated));
-    return trimmed;
+    const res = await fetch("/api/lab-chemist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: name.trim(), factoryId }),
+    });
+    const json = await res.json().catch(() => ({})) as Record<string, unknown>;
+    if (!res.ok) return { ok: false, error: (json.error as string) ?? "Could not save." };
+    const saved = (json.chemist as { name: string }).name;
+    // Update cache.
+    const existing = readCache(factoryId);
+    if (!existing.includes(saved)) writeCache(factoryId, [...existing, saved]);
+    return { ok: true, name: saved };
   } catch {
-    return null;
+    return { ok: false, error: "Network error. Try again." };
   }
 }
 
-/** Full list of chemists: built-in first, then user-added. */
-export function getAllChemists(): string[] {
-  return [...BUILT_IN_CHEMISTS, ...getCustomChemists()];
+/** Full list: built-in names first, then DB-sourced names. */
+export function mergeChemists(dbNames: string[]): string[] {
+  const builtIn = BUILT_IN_CHEMISTS as readonly string[];
+  // Filter out any db name that duplicates a built-in (shouldn't happen, but defensive).
+  const extra = dbNames.filter(n => !builtIn.some(b => b.toLowerCase() === n.toLowerCase()));
+  return [...builtIn, ...extra];
 }
+
+// ── Legacy localStorage helpers (kept for existing code that may still call them) ──
+
+/** @deprecated Use fetchDbChemists + mergeChemists. */
+export function getCustomChemists(): string[] { return []; }
+/** @deprecated Use saveChemistToDb. */
+export function addCustomChemist(_name: string): string | null { return null; }
+/** @deprecated Use mergeChemists([]). */
+export function getAllChemists(): string[] { return [...BUILT_IN_CHEMISTS]; }
