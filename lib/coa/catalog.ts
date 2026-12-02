@@ -68,78 +68,143 @@ export const METHOD_OIL      = "GTIC F \u2013 2405";
 
 // ─── Per-party decimals + test method (from the issued certificates) ───────
 //
-// Source: "COA OF MRF, CEAT, ETC. WITH DIFF ADDRESS" (27 issued COAs). For each
-// party the number of decimals printed for every parameter, and any test
-// method that differs from the standard one above, is taken from those COAs
-// (the most common form when a party's COAs disagree). Used by BOTH the Batch
-// Analysis form (the calculated answer) and the COA (preview + PDF), so the
-// chemist sees exactly what will be printed.
+// Source: "COA OF MRF, CEAT, ETC. WITH DIFF ADDRESS" (27 issued COAs) +
+// official raw material specification sheets from each customer.
+// For each party the number of decimals printed for every parameter, and the
+// test method that must appear on that party's COA, is taken from their spec
+// sheet. Used by BOTH the Batch Analysis form (the calculated answer) and the
+// COA (preview + PDF), so the chemist sees exactly what will be printed.
 //
 // A parameter not listed for a party falls back to the slot default in
-// COA_CATALOG; a party not listed at all (Apollo, JK, LANXESS, BKT ...) uses
-// the catalog defaults, which are themselves taken from the MRF COAs.
+// COA_CATALOG; a party not listed at all uses the catalog defaults.
 export interface PartyFieldFormat {
   decimals?: number;
   method?: string;
 }
 
-// CEAT plants and the "A/C CEAT" resellers print mesh on the RESIDUE basis
-// (0.00 / 0.077 / 8.590), so mesh 200/325 carry 3 decimals.
+// CEAT plants and the "A/C CEAT" resellers (R5299, R108).
+// Spec sheet Ref: CL/RM/R5299/06 and CL/RM/R108/06 (31.08.2021).
+// All parameters use ASTM methods as per spec sheet.
+// Mesh is on RESIDUE basis (0.00 / 0.077 / 8.590) → 3 decimals for 200/325.
 const CEAT_FORMAT: Record<string, PartyFieldFormat> = {
-  purity_percent:    { decimals: 2 },
-  acidity_percent:   { decimals: 4 },
-  ash_percent:       { decimals: 3 },
-  mesh100_pct:       { decimals: 2 },
-  mesh200_pct:       { decimals: 3 },
-  mesh325_pct:       { decimals: 3 },
-  oil_percent:       { decimals: 2 },
+  purity_percent:    { decimals: 2, method: "ASTM D4578" },
+  acidity_percent:   { decimals: 4, method: "ASTM D4569" },
+  ash_percent:       { decimals: 3, method: "ASTM D4574" },
+  mesh100_pct:       { decimals: 2, method: "ASTM D4572" },
+  mesh200_pct:       { decimals: 3, method: "ASTM D4572" },
+  mesh325_pct:       { decimals: 3, method: "ASTM D4572" },
+  oil_percent:       { decimals: 2, method: "ASTM D4573" },
   melting_point:     { decimals: 1, method: "IS:1618-1972" },
   sg_value:          { decimals: 3 },
-  heat_loss_percent: { decimals: 3 },
+  heat_loss_percent: { decimals: 3, method: "ASTM D4571" },
 };
 
-// Bridgestone uses its own standard ZEN-Z-ZAI-551; method text exactly as on
-// its COAs (including their spacing).
+// MRF M2615 — Spec sheet C-TC-RMSPEC-CHE-M2615 (19/10/2021).
+// ASTM methods from spec; mesh printed as % PASSING.
+const MRF_FORMAT: Record<string, PartyFieldFormat> = {
+  purity_percent:    { decimals: 2, method: "ASTM D4578" },
+  acidity_percent:   { decimals: 4, method: "ASTM D4569" },
+  ash_percent:       { decimals: 3, method: "ASTM D4574" },
+  mesh100_pct:       { decimals: 2, method: "ASTM D4572" },
+  mesh200_pct:       { decimals: 2, method: "ASTM D4572" },
+  mesh325_pct:       { decimals: 2, method: "ASTM D4572" },
+  oil_percent:       { decimals: 2, method: "GTICF 2405" },
+  melting_point:     { decimals: 1 },
+  sg_value:          { decimals: 3 },
+  heat_loss_percent: { decimals: 3, method: "ASTM D4571" },
+};
+
+// Apollo Tyres 160108 — Spec sheet code 160108 (01/07/2017).
+// All supplementary parameters use ASTM methods from spec sheet.
+const APOLLO_FORMAT: Record<string, PartyFieldFormat> = {
+  total_sulphur_percent:  { decimals: 2, method: "ASTM D4239" },
+  heat_loss_percent:      { decimals: 3, method: "ASTM D4571" },
+  ash_percent:            { decimals: 3, method: "ASTM D4574" },
+  mesh100_pct:            { decimals: 3, method: "ASTM D4572" },
+  mesh200_pct:            { decimals: 3, method: "ASTM D4572" },
+  acidity_percent:        { decimals: 4, method: "ASTM D4569" },
+  oil_percent:            { decimals: 3, method: "ASTM D4573" },
+  insolubility_toluene:   { decimals: 3, method: "ASTM D1766" },
+};
+
+// JK Tyre JKI-108 — Spec sheet KS41.01-FR.01 (01.08.2012).
+// Mandatory test: Wet sieve 100 mesh (D-4572) and 200 mesh (D-4572).
+// Other test: Sp.Gravity (D-1617), Oil content (D-4573), Acidity (D-4569),
+// Ash (D-4574), Heat loss (D-4571). Solubility in CS2: no ASTM on spec.
+const JK_FORMAT: Record<string, PartyFieldFormat> = {
+  mesh100_pct:       { decimals: 3, method: "ASTM D-4572" },
+  mesh200_pct:       { decimals: 3, method: "ASTM D-4572" },
+  purity_percent:    { decimals: 2 },
+  sg_value:          { decimals: 3, method: "ASTM D-1617" },
+  oil_percent:       { decimals: 2, method: "ASTM D-4573" },
+  acidity_percent:   { decimals: 4, method: "ASTM D-4569" },
+  ash_percent:       { decimals: 3, method: "ASTM D-4574" },
+  heat_loss_percent: { decimals: 3, method: "ASTM D-4571" },
+};
+
+// Birla Tyre BT-CS01 — Spec sheet DERL/Birla Tyre, Rev 01 (01.01.2016).
+// ASTM methods as per spec. Bulk density: MP/009/P.
+// 170-mesh stored on mesh200 key (structural limitation noted).
+const BIRLA_FORMAT: Record<string, PartyFieldFormat> = {
+  insolubility_toluene: { decimals: 3, method: "ASTM D 4578" },
+  ash_percent:          { decimals: 3, method: "ASTM D 4574" },
+  heat_loss_percent:    { decimals: 3, method: "ASTM D 4571" },
+  acidity_percent:      { decimals: 4, method: "ASTM D 4569" },
+  mesh200_pct:          { decimals: 2, method: "ASTM D 4572" },
+  oil_percent:          { decimals: 2, method: "ASTM D 4573" },
+  bd_value:             { decimals: 0, method: "MP/009/P" },
+};
+
+// BKT (Balkrishna Industries) — Spec sheet VPP/01/S031/2 (07.12.2021).
+// No test methods listed on spec sheet — all blank (reference information only).
+const BKT_FORMAT: Record<string, PartyFieldFormat> = {
+  heat_loss_percent: { decimals: 3 },
+  ash_percent:       { decimals: 3 },
+  melting_point:     { decimals: 1 },
+  purity_percent:    { decimals: 2 },
+  oil_percent:       { decimals: 2 },
+  sg_value:          { decimals: 3 },
+};
+
+// LANXESS — Spec sheet PROC-000057210 v3.0 (05/03/2025).
+// In-house methods: RCH-QA-PR-003 (assay/purity), RCH-QA-PR-006 (ash).
+// No standard method for melting point, sieve, or oil on spec.
+const LANXESS_FORMAT: Record<string, PartyFieldFormat> = {
+  purity_percent:    { decimals: 2, method: "RCH-QA-PR-003" },
+  ash_percent:       { decimals: 3, method: "RCH-QA-PR-006" },
+  melting_point:     { decimals: 1 },
+  mesh200_pct:       { decimals: 3 },
+  oil_percent:       { decimals: 2 },
+};
+
+// Bridgestone uses its own ZEN-Z-ZAI-551 standard; methods exactly as on
+// their spec sheets (WE-10: 4410-2013S00272 Issue 2; WE-15: code 115 BX).
 const BRIDGESTONE_FORMAT: Record<string, PartyFieldFormat> = {
-  mesh100_pct:           { decimals: 3, method: "ZEN-Z-ZAI-551-107.2, IS-7086" },
-  ash_percent:           { decimals: 3, method: "ZEN-Z-ZAI-551-106" },
-  heat_loss_percent:     { decimals: 3, method: "ZEN-Z-ZAI-551-105.2 ,IS-6655" },
-  free_acid_percent:     { decimals: 5, method: "ZEN-Z-ZAI-551-111.1,IS-6655" },
-  oil_percent:           { decimals: 2, method: "ZEN-Z-ZAI-551-110.1 GTIC F-2450" },
-  total_sulphur_percent: { decimals: 2, method: "ZEN-Z-ZAI-551-112.1" },
-  melting_point:         { decimals: 1 },
-  acetone_solubility:    { decimals: 2 },
+  total_sulphur_percent:  { decimals: 2, method: "ZEN-Z-ZAI-551-112.1" },
+  oil_percent:            { decimals: 2, method: "ZEN-Z-ZAI-551-110.1 GTIC F-2405" },
+  ash_percent:            { decimals: 3, method: "ZEN-Z-ZAI-551-106 IS-6655" },
+  heat_loss_percent:      { decimals: 3, method: "ZEN-Z-ZAI-551-105.2 IS-6655" },
+  free_acid_percent:      { decimals: 5, method: "ZEN-Z-ZAI-551-111.1 IS-6655" },
+  purity_percent:         { decimals: 3, method: "ZEN-Z-ZAI-551-109.1 IS-6655" },
+  mesh100_pct:            { decimals: 3, method: "ZEN-Z-ZAI-551-107.2 IS-7086" },
+  melting_point:          { decimals: 1 },
+  acetone_solubility:     { decimals: 2 },
 };
 
 export const PARTY_COA_FORMAT: Readonly<Record<string, Record<string, PartyFieldFormat>>> = {
-  // Oil method spelling differs per party on the certificates - kept exactly.
-  "Ceat R5299": { ...CEAT_FORMAT, oil_percent: { decimals: 2, method: "GTIC F 2405" } },
-  "Ceat 108":   { ...CEAT_FORMAT, oil_percent: { decimals: 2, method: "GTIC F - 2405" } },
-  // MRF prints mesh as % PASSING: 100 / 99.95 / 95.47.
-  M2615: {
-    purity_percent:    { decimals: 2 },
-    acidity_percent:   { decimals: 4 },
-    ash_percent:       { decimals: 3 },
-    mesh100_pct:       { decimals: 2 },
-    mesh200_pct:       { decimals: 2 },
-    mesh325_pct:       { decimals: 2 },
-    oil_percent:       { decimals: 2, method: "GTICF 2405" },
-    melting_point:     { decimals: 1 },
-    sg_value:          { decimals: 3 },
-    heat_loss_percent: { decimals: 3 },
-  },
-  // Dalmia / Birla (BT CODE CS01): 170 mesh is stored on the mesh200 key.
-  "BT-CS01": {
-    insolubility_toluene: { decimals: 3 },
-    acidity_percent:      { decimals: 4 },
-    ash_percent:          { decimals: 3 },
-    mesh200_pct:          { decimals: 2 },
-    oil_percent:          { decimals: 2, method: "GTIC F - 2405" },
-    heat_loss_percent:    { decimals: 2 },
-    bd_value:             { decimals: 0 },
-  },
-  "WE-10": BRIDGESTONE_FORMAT,
-  "WE-15": BRIDGESTONE_FORMAT,
+  // CEAT R5299 uses GTIC F 2405 for oil (without hyphen); R108 uses GTIC F - 2405.
+  "Ceat R5299":     { ...CEAT_FORMAT, oil_percent: { decimals: 2, method: "GTIC F 2405" } },
+  "Ceat 108":       { ...CEAT_FORMAT, oil_percent: { decimals: 2, method: "GTIC F - 2405" } },
+  M2615:            MRF_FORMAT,
+  "Apollo 160108":  APOLLO_FORMAT,
+  "JKI-108":        JK_FORMAT,
+  LANXESS:          LANXESS_FORMAT,
+  BKT:              BKT_FORMAT,
+  "BT-CS01":        BIRLA_FORMAT,
+  "WE-10":          BRIDGESTONE_FORMAT,
+  "WE-15":          BRIDGESTONE_FORMAT,
+  // Kremoint, Punjab Chem, UPL: no test methods on their spec sheets.
+  // Catalog defaults (IS – 6655 / IS – 7086) will apply.
 };
 
 /** Catalog default decimals/method for a batch_analysis field (slot or alternate). */
