@@ -8,8 +8,10 @@
 -- Design:
 --   • factory_id scopes entries to one factory (the factory the user is in
 --     when they add the name).
---   • name is unique per factory (case-insensitive via the CHECK + a unique
---     index on lower(name)).
+--   • name is unique per factory, case-insensitively, enforced by a unique
+--     index on (factory_id, lower(name)).  PostgreSQL does not allow expression
+--     columns inside a CONSTRAINT … UNIQUE clause, so the index is the sole
+--     uniqueness enforcer; there is no duplicate table-level constraint.
 --   • The built-in chemist list stays in code (BUILT_IN_CHEMISTS); this table
 --     holds only the extras added through the UI.
 --   • RLS: any authenticated user can read their factory's list; chemist and
@@ -22,18 +24,19 @@ CREATE TABLE IF NOT EXISTS public.lab_chemists (
   name        text        NOT NULL,
   created_by  uuid        REFERENCES auth.users(id),
   created_at  timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT lab_chemists_name_len CHECK (char_length(trim(name)) BETWEEN 2 AND 80),
-  CONSTRAINT lab_chemists_factory_name_uq UNIQUE (factory_id, lower(name))
+  CONSTRAINT lab_chemists_name_len CHECK (char_length(trim(name)) BETWEEN 2 AND 80)
 );
 
--- Lower-case index for fast case-insensitive duplicate checks.
+-- Case-insensitive uniqueness: one name per factory regardless of case.
+-- This is the sole unique constraint — expression columns cannot be used
+-- inside a CONSTRAINT … UNIQUE declaration in PostgreSQL.
 CREATE UNIQUE INDEX IF NOT EXISTS lab_chemists_factory_name_lower_uq
   ON public.lab_chemists (factory_id, lower(name));
 
 COMMENT ON TABLE  public.lab_chemists IS
   'User-added chemist names for the "Analysis By" dropdown, scoped per factory.';
 COMMENT ON COLUMN public.lab_chemists.name IS
-  'Display name as entered by the user (trimmed). Unique per factory (case-insensitive).';
+  'Display name as entered by the user (trimmed). Unique per factory (case-insensitive via index).';
 
 -- ── Row-Level Security ──────────────────────────────────────────────────────
 ALTER TABLE public.lab_chemists ENABLE ROW LEVEL SECURITY;
