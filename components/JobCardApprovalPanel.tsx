@@ -16,6 +16,9 @@ import { fmtDate, type ReviewRow } from "@/lib/job-card/review-queue";
 
 const ACCENT = "#1565c0";
 
+// Products where the chemist enters a sulphur content reading when approving Phase A.
+const SULPHUR_AC_CODES = new Set(["SULPHUR_SC_UPL", "SULPHUR_SC", "NUTRIZIN"]);
+
 interface Props {
   row: ReviewRow;
   onBack: () => void;
@@ -28,14 +31,16 @@ export default function JobCardApprovalPanel({ row, onBack, onDone }: Props) {
   const { showToast } = useToast();
   const supabase = createClient();
 
-  const [remarks, setRemarks] = useState("");
-  const [action, setAction]   = useState<"approve" | "reject" | null>(null);
-  const [busy, setBusy]       = useState(false);
-  const [error, setError]     = useState<string | null>(null);
+  const [remarks, setRemarks]             = useState("");
+  const [action, setAction]               = useState<"approve" | "reject" | null>(null);
+  const [sulphurContent, setSulphurContent] = useState("");
+  const [busy, setBusy]   = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const isPhaseA = row.status === "phase_a_pending";
   const phase: "A" | "B" = isPhaseA ? "A" : "B";
   const waiting = row.need === "approveA" || row.need === "approveB";
+  const showSulphurField = isPhaseA && SULPHUR_AC_CODES.has(row.product_code);
 
   async function submit() {
     if (!action || !user) return;
@@ -54,6 +59,10 @@ export default function JobCardApprovalPanel({ row, onBack, onDone }: Props) {
       patch.chemist_remarks_phase_a = remarks.trim() || null;
       patch.approved_by_phase_a     = user.id;
       patch.phase_a_reviewed_at     = now;
+      // For Sulphur-AC grades: save the sulphur content reading entered by the chemist.
+      if (showSulphurField && sulphurContent.trim()) {
+        patch.qc_sulphur_content = sulphurContent.trim();
+      }
     } else {
       patch.chemist_remarks_phase_b = remarks.trim() || null;
       patch.approved_by_phase_b     = user.id;
@@ -82,6 +91,24 @@ export default function JobCardApprovalPanel({ row, onBack, onDone }: Props) {
       ) : (
         <>
           <div style={{ fontWeight: 700, marginBottom: 8 }}>Decision for Phase {phase}</div>
+
+          {/* Sulphur content entry for Sulphur-AC grades (UPL, SC) */}
+          {showSulphurField && (
+            <div style={{ marginBottom: 14 }}>
+              <label style={{ fontSize: 13, fontWeight: 600, display: "block", marginBottom: 4 }}>
+                Sulphur Content % <span style={{ color: "var(--ink-soft)", fontWeight: 400 }}>(enter before approving)</span>
+              </label>
+              <input
+                type="number" inputMode="decimal" step="0.01"
+                value={sulphurContent}
+                onChange={e => setSulphurContent(e.target.value)}
+                placeholder="e.g. 55.21"
+                style={{ maxWidth: 180, padding: "8px 10px", fontSize: 13,
+                  borderRadius: 8, border: "1px solid var(--line)" }}
+              />
+            </div>
+          )}
+
           <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
             <button type="button" onClick={() => setAction("approve")} aria-pressed={action === "approve"}
               style={{

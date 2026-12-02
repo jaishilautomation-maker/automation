@@ -70,12 +70,12 @@ interface SpecRow {
   needs_verification: boolean;
 }
 
-// Products that have Phase A + B
+// Products that have Phase A + B (calculation flow: chemist reviews Phase A,
+// system calculates Phase B quantities). UPL uses approval flow, not calc flow.
 const PHASE_AWARE_CODES = ["SULPHUR_SC", "ZINC_SC"];
 
 // A11: products that need an explicit Approved / Rejected decision before save.
-// It also covers the non-spec checks (suspensibility, caking, hard sediment).
-const DECISION_PRODUCT_CODES = ["SULPHUR_SC", "ZINC_SC", "LIQUID_BORON", "LIQUID_CALCIUM"];
+const DECISION_PRODUCT_CODES = ["SULPHUR_SC", "SULPHUR_SC_UPL", "ZINC_SC", "LIQUID_BORON", "LIQUID_CALCIUM"];
 type Decision = "" | "approved" | "rejected";
 
 // Phase A of Sulphur SC / Zinc SC is only a calculation input (the chemist
@@ -195,7 +195,7 @@ export default function ProductQcPage() {
   const isPhaseAware    = PHASE_AWARE_CODES.includes(selectedProduct?.code ?? "");
   const isA20 = process.env.NEXT_PUBLIC_FACTORY_CODE === "A20";
 
-  const A20_PRODUCT_CODES = ["SULPHUR_SC", "ZINC_SC", "ZIDDI", "LIQUID_CALCIUM", "LIQUID_BORON"];
+  const A20_PRODUCT_CODES = ["SULPHUR_SC", "SULPHUR_SC_UPL", "ZINC_SC", "ZIDDI", "LIQUID_CALCIUM", "LIQUID_BORON"];
 
   // ── Load products ────────────────────────────────────────────────────────
   // A-20: the 5 standard products + every product users added with
