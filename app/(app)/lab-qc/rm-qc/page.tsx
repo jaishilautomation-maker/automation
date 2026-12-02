@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // =============================================================================
 // Lab QC — Raw Material QC
@@ -58,7 +58,8 @@ import { notifyReport } from "@/lib/reports/notify-report-client";
 import { buildRmQcEmail } from "@/lib/notifications/lab-qc-emails";
 import { useFieldAudit } from "@/lib/use-field-audit";
 import { flushPhotoUploads, PHOTO_UPLOAD_FAILED_MSG } from "@/lib/upload";
-import { ANALYSIS_BY_OPTIONS, ANALYSIS_BY_KEY } from "@/lib/lab-qc/analysis-by";
+import { ANALYSIS_BY_KEY } from "@/lib/lab-qc/analysis-by";
+import AnalysisBySelect from "@/components/AnalysisBySelect";
 import {
   LEGACY_A20_RM_CODES, RM_QC_REQUIRES_RECEIPT, evalSpec, sortMaterials, specHeaderLine, summariseSpecs,
 } from "@/lib/lab-qc/rm-spec";
@@ -1031,16 +1032,11 @@ export default function RmQcPage() {
                   </div>
                 </div>
                 <label>Analysis By</label>
-                <select
+                <AnalysisBySelect
                   value={analysisBy}
-                  onChange={e => setAnalysisBy(e.target.value)}
-                  onBlur={e => audit.record(ANALYSIS_BY_KEY, e.target.value)}
-                >
-                  <option value="">— Select —</option>
-                  {ANALYSIS_BY_OPTIONS.map(n => (
-                    <option key={n} value={n}>{n}</option>
-                  ))}
-                </select>
+                  onChange={v => { setAnalysisBy(v); audit.record(ANALYSIS_BY_KEY, v); }}
+                  onBlur={v => audit.record(ANALYSIS_BY_KEY, v)}
+                />
                 {crudeSpecs.length === 0 && (
                   <p className="field-hint" style={{ marginTop: 6, color: "var(--warn)" }}>
                     No IS-6655 specs on file — run migration 048 to enable the
@@ -1513,16 +1509,11 @@ export default function RmQcPage() {
                   </div>
                 </div>
                 <label>Analysis By</label>
-                <select
+                <AnalysisBySelect
                   value={analysisBy}
-                  onChange={e => setAnalysisBy(e.target.value)}
-                  onBlur={e => audit.record(ANALYSIS_BY_KEY, e.target.value)}
-                >
-                  <option value="">— Select —</option>
-                  {ANALYSIS_BY_OPTIONS.map(n => (
-                    <option key={n} value={n}>{n}</option>
-                  ))}
-                </select>
+                  onChange={v => { setAnalysisBy(v); audit.record(ANALYSIS_BY_KEY, v); }}
+                  onBlur={v => audit.record(ANALYSIS_BY_KEY, v)}
+                />
               </div>
 
               {loadingDefs ? (

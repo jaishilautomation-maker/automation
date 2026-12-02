@@ -26,7 +26,8 @@ import type { QcTestDefinition } from "@/lib/types";
 import { notifyEvent } from "@/lib/notifications/notify-client";
 import { buildHourlyReadingEmail } from "@/lib/notifications/lab-qc-emails";
 import { flushPhotoUploads, PHOTO_UPLOAD_FAILED_MSG } from "@/lib/upload";
-import { ANALYSIS_BY_OPTIONS, ANALYSIS_BY_KEY } from "@/lib/lab-qc/analysis-by";
+import { ANALYSIS_BY_KEY } from "@/lib/lab-qc/analysis-by";
+import AnalysisBySelect from "@/components/AnalysisBySelect";
 import { useFieldAudit } from "@/lib/use-field-audit";
 
 // ---------------------------------------------------------------------------
@@ -362,16 +363,11 @@ export default function HourlyReadingPage() {
         </select>
 
         <label>Analysis By</label>
-        <select
+        <AnalysisBySelect
           value={analysisBy}
-          onChange={e => setAnalysisBy(e.target.value)}
-          onBlur={e => audit.record(ANALYSIS_BY_KEY, e.target.value)}
-        >
-          <option value="">— Select —</option>
-          {ANALYSIS_BY_OPTIONS.map(n => (
-            <option key={n} value={n}>{n}</option>
-          ))}
-        </select>
+          onChange={v => { setAnalysisBy(v); audit.record(ANALYSIS_BY_KEY, v); }}
+          onBlur={v => audit.record(ANALYSIS_BY_KEY, v)}
+        />
 
         <label>Reading Time *</label>
         <input

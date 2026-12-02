@@ -48,7 +48,8 @@ import type { Product, QcTestDefinition, ProductQc, QcPhase } from "@/lib/types"
 import { notifyEvent } from "@/lib/notifications/notify-client";
 import { notifyReport } from "@/lib/reports/notify-report-client";
 import { buildProductQcEmail } from "@/lib/notifications/lab-qc-emails";
-import { ANALYSIS_BY_OPTIONS, ANALYSIS_BY_KEY } from "@/lib/lab-qc/analysis-by";
+import { ANALYSIS_BY_KEY } from "@/lib/lab-qc/analysis-by";
+import AnalysisBySelect from "@/components/AnalysisBySelect";
 import { normalizeLot } from "@/lib/job-card/phase-b-calc";
 import { useProductAdder, ADD_NEW_VALUE, ADD_NEW_LABEL } from "@/lib/use-product-adder";
 
@@ -973,15 +974,11 @@ export default function ProductQcPage() {
             </div>
             <div style={{ marginTop: 12 }}>
               <label>Analysed By</label>
-              <select
+              <AnalysisBySelect
                 value={analysisBy}
-                onChange={e => setAnalysisBy(e.target.value)}
-              >
-                <option value="">— Select chemist —</option>
-                {ANALYSIS_BY_OPTIONS.map(n => (
-                  <option key={n} value={n}>{n}</option>
-                ))}
-              </select>
+                onChange={v => setAnalysisBy(v)}
+                placeholder="— Select chemist —"
+              />
             </div>
           </div>
 

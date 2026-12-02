@@ -44,7 +44,8 @@ function resultDecimals(key: string, party: string): number | undefined {
 }
 import { useFieldAudit } from "@/lib/use-field-audit";
 import { flushPhotoUploads, PHOTO_UPLOAD_FAILED_MSG } from "@/lib/upload";
-import { ANALYSIS_BY_OPTIONS, ANALYSIS_BY_KEY } from "@/lib/lab-qc/analysis-by";
+import { ANALYSIS_BY_KEY } from "@/lib/lab-qc/analysis-by";
+import AnalysisBySelect from "@/components/AnalysisBySelect";
 
 interface PartyOption {
   party_code: string;
@@ -797,16 +798,11 @@ export default function BatchAnalysisPage() {
               </div>
             </div>
             <label>Analysis By</label>
-            <select
+            <AnalysisBySelect
               value={analysisBy}
-              onChange={e => setAnalysisBy(e.target.value)}
-              onBlur={e => audit.record(ANALYSIS_BY_KEY, e.target.value)}
-            >
-              <option value="">— Select —</option>
-              {ANALYSIS_BY_OPTIONS.map(n => (
-                <option key={n} value={n}>{n}</option>
-              ))}
-            </select>
+              onChange={v => { setAnalysisBy(v); audit.record(ANALYSIS_BY_KEY, v); }}
+              onBlur={v => audit.record(ANALYSIS_BY_KEY, v)}
+            />
             <div className="row2">
               <div>
                 <label>Manufacturing Date *</label>
