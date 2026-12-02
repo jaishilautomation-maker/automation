@@ -93,7 +93,7 @@ const CEAT_FORMAT: Record<string, PartyFieldFormat> = {
   mesh200_pct:       { decimals: 3 },
   mesh325_pct:       { decimals: 3 },
   oil_percent:       { decimals: 2 },
-  melting_point:     { decimals: 1 },
+  melting_point:     { decimals: 1, method: "IS:1618-1972" },
   sg_value:          { decimals: 3 },
   heat_loss_percent: { decimals: 3 },
 };

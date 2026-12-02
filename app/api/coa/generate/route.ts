@@ -131,6 +131,24 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, testReportNo: r.testReportNo, pdfBase64: r.pdf.toString("base64") });
     }
 
+    // ── Parties whose COA format is not yet implemented ───────────────────
+    // Bridgestone (WE-10 / WE-15) requires a completely different table layout
+    // (Class / Spec Center / Upper / Lower columns in ZEN-Z-ZAI format).
+    // Birla BT-CS01 requires a 170-mesh field that is not yet in the batch
+    // analysis form. Block both until their custom renderers are ready.
+    const BLOCKED_PARTIES: Record<string, string> = {
+      "WE-10":  "Bridgestone COA requires a custom ZEN-Z-ZAI format that is not yet implemented. Please issue the COA manually until the custom renderer is ready.",
+      "WE-15":  "Bridgestone COA requires a custom ZEN-Z-ZAI format that is not yet implemented. Please issue the COA manually until the custom renderer is ready.",
+      "BT-CS01":"Birla Tyre COA requires a 170-mesh (88µm) measurement field that is not yet in the batch analysis form. Please issue the COA manually until the 170-mesh field is added.",
+    };
+    if (input.partyCode in BLOCKED_PARTIES) {
+      return NextResponse.json({
+        ok: false,
+        code: "not_implemented",
+        message: BLOCKED_PARTIES[input.partyCode],
+      }, { status: 422 });
+    }
+
     const result = await generateCoa(input);
     const status = result.ok ? 200 : (result.code === "error" ? 500 : 409);
     return NextResponse.json(result, { status });
