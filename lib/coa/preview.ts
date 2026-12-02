@@ -30,7 +30,7 @@ function db(): DB {
 export interface CoaPreviewResult {
   rows: Array<{
     sr: number;
-    sub?: "a" | "b" | "c";
+    sub?: "a" | "b" | "c" | "d";
     label: string;
     min: number | null;
     max: number | null;

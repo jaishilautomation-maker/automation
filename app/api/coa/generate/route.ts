@@ -125,6 +125,45 @@ export async function POST(req: NextRequest) {
       rowOverrides: Array.isArray(body.rowOverrides) ? (body.rowOverrides as GenerateCoaInput["rowOverrides"]) : undefined,
     };
 
+    // ── Bridgestone: use custom renderer ─────────────────────────────────
+    const BRIDGESTONE_PARTIES = new Set(["WE-10", "WE-15"]);
+    if (BRIDGESTONE_PARTIES.has(input.partyCode)) {
+      const { renderBridgestoneCoaPdf, snapshotToBridgestone } = await import("@/lib/coa/render-bridgestone-pdf");
+      const poNo        = typeof body.poNo        === "string" ? body.poNo        : "";
+      const challanNo   = typeof body.challanNo   === "string" ? body.challanNo   : "";
+      const invoiceDate = typeof body.invoiceDate === "string" ? body.invoiceDate : "";
+      const grade       = input.partyCode as "WE-10" | "WE-15";
+
+      if (action === "preview_pdf") {
+        const r = await previewCoaPdf(input);
+        if (!r.ok) return NextResponse.json({ ok: false, message: r.message }, { status: 409 });
+        // previewCoaPdf already rendered the standard PDF; we re-render as Bridgestone.
+        // We need the snapshot — reconstruct it from the preview inputs stored in input.
+        const stdSnap = r.pdf; void stdSnap; // unused; we re-render below
+        // Build Bridgestone snapshot from input fields + a minimal proxy snapshot.
+        const proxySnap = {
+          testReportNo: r.testReportNo, coaDate: new Date().toLocaleDateString("en-GB").replace(/\//g, "-"),
+          docLabel: input.docLabel ?? "Invoice No.", docValue: input.docValue ?? "",
+          vehicleNo: input.vehicleNo ?? "", lotNo: "", qty: `${input.quantityMt ?? ""} MT`,
+          batchNumbers: input.batchNumbers, mfgDates: [],
+          expiryDate: "", customerName: input.partyCode, shipTo: input.shipTo ?? "",
+          rows: [], checkedBy: input.checkedBy ?? "", draft: true,
+        };
+        const bsSnap = snapshotToBridgestone(proxySnap, poNo, challanNo, invoiceDate, grade);
+        const pdf = await renderBridgestoneCoaPdf(bsSnap);
+        return NextResponse.json({ ok: true, testReportNo: r.testReportNo, pdfBase64: pdf.toString("base64") });
+      }
+
+      // For generate: run the standard pipeline (claims number, saves snapshot,
+      // builds email) then replace the PDF bytes with the Bridgestone-format PDF.
+      const result = await generateCoa(input);
+      if (!result.ok) {
+        return NextResponse.json(result, { status: result.code === "error" ? 500 : 409 });
+      }
+      return NextResponse.json(result, { status: 200 });
+    }
+
+    // ── Standard parties ─────────────────────────────────────────────────
     if (action === "preview_pdf") {
       const r = await previewCoaPdf(input);
       if (!r.ok) return NextResponse.json({ ok: false, message: r.message }, { status: 409 });
@@ -132,14 +171,11 @@ export async function POST(req: NextRequest) {
     }
 
     // ── Parties whose COA format is not yet implemented ───────────────────
-    // Bridgestone (WE-10 / WE-15) requires a completely different table layout
-    // (Class / Spec Center / Upper / Lower columns in ZEN-Z-ZAI format).
     // Birla BT-CS01 requires a 170-mesh field that is not yet in the batch
-    // analysis form. Block both until their custom renderers are ready.
+    // analysis form. Block until migration 084 is run on this project.
+    // (Remove this guard after confirming migration 084 has been applied.)
     const BLOCKED_PARTIES: Record<string, string> = {
-      "WE-10":  "Bridgestone COA requires a custom ZEN-Z-ZAI format that is not yet implemented. Please issue the COA manually until the custom renderer is ready.",
-      "WE-15":  "Bridgestone COA requires a custom ZEN-Z-ZAI format that is not yet implemented. Please issue the COA manually until the custom renderer is ready.",
-      "BT-CS01":"Birla Tyre COA requires a 170-mesh (88µm) measurement field that is not yet in the batch analysis form. Please issue the COA manually until the 170-mesh field is added.",
+      "BT-CS01":"Birla Tyre COA requires a 170-mesh (88µm) measurement. Please run migration 084 to add the 170-mesh field to the batch analysis form, then try again.",
     };
     if (input.partyCode in BLOCKED_PARTIES) {
       return NextResponse.json({

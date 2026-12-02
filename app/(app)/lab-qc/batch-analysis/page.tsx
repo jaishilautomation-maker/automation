@@ -465,7 +465,7 @@ export default function BatchAnalysisPage() {
     // ── Mesh input validation ──────────────────────────────────────────────
     // For every mesh row where both M and m are entered, enforce M > 0 and
     // 0 ≤ m ≤ M. Block the save otherwise (prevents nonsensical values).
-    const meshPairs = ["mesh100", "mesh200", "mesh325"];
+    const meshPairs = ["mesh100", "mesh170", "mesh200", "mesh325"];
     for (const prefix of meshPairs) {
       const mKey   = `${prefix}_m`;
       const mRetKey = `${prefix}_m_ret`;

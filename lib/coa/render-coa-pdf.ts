@@ -16,7 +16,7 @@ import { JAISHIL_LOGO_JPEG_BASE64, JAISHIL_LOGO_WIDTH, JAISHIL_LOGO_HEIGHT } fro
 
 export interface SnapshotRow {
   sr:      number;
-  sub?:    "a" | "b" | "c";
+  sub?:    "a" | "b" | "c" | "d";
   label:   string;
   min:     number | null;
   max:     number | null;

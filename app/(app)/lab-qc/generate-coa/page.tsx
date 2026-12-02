@@ -29,7 +29,7 @@ interface PartyOption { party_code: string; customer_name: string | null }
 
 interface PreviewRow {
   sr: number;
-  sub?: "a" | "b" | "c";
+  sub?: "a" | "b" | "c" | "d";
   label: string;
   min: number | null;
   max: number | null;

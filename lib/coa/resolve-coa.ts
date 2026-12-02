@@ -64,7 +64,7 @@ export interface ResolvedActual {
 
 export interface ResolvedRow {
   sr:        number;
-  sub?:      "a" | "b" | "c";
+  sub?:      "a" | "b" | "c" | "d";
   label:     string;
   qcSourceField: string | null;
   min:       number | null;
