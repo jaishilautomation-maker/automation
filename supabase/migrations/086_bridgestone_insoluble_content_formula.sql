@@ -20,6 +20,12 @@ DECLARE
 BEGIN
   SELECT id INTO mid FROM public.materials WHERE code = 'SULPHUR_POWDER';
   
+  -- Remove if already exist (safe to re-run)
+  DELETE FROM public.qc_test_definitions
+  WHERE material_id = mid
+    AND phase::text = 'B'
+    AND test_key IN ('insoluble_residual_mass', 'insoluble_original_mass', 'insoluble_pct_bridgestone');
+
   -- Add Bridgestone-only insoluble content input fields (2-input method)
   INSERT INTO public.qc_test_definitions (
     material_id, phase, test_key, label, unit, input_type, 
@@ -31,14 +37,7 @@ BEGIN
      NULL, false, 4, ARRAY['WE-10', 'WE-15'], 'Insoluble Content in Carbon Disulphide'),
     -- Result field - only for Bridgestone, calculated from 2 inputs
     (mid, 'B', 'insoluble_pct_bridgestone', 'Insoluble Content in Carbon Disulphide (%)', '%', 'number',
-     '(insoluble_residual_mass / insoluble_original_mass) * 100', true, 5, ARRAY['WE-10', 'WE-15'], 'Insoluble Content in Carbon Disulphide')
-  ON CONFLICT (material_id, phase, test_key) DO UPDATE SET
-    label = EXCLUDED.label,
-    formula = EXCLUDED.formula,
-    is_calculated = EXCLUDED.is_calculated,
-    sort_order = EXCLUDED.sort_order,
-    only_parties = EXCLUDED.only_parties,
-    section_label = EXCLUDED.section_label;
+     '(insoluble_residual_mass / insoluble_original_mass) * 100', true, 5, ARRAY['WE-10', 'WE-15'], 'Insoluble Content in Carbon Disulphide');
   
   -- Update purity_percent formula for Bridgestone to use the 2-input method
   -- For WE-10/WE-15: (residual_mass / original_mass) * 100
