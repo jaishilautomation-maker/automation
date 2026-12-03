@@ -320,6 +320,7 @@ export const BATCH_ANALYSIS_KEYS: ReadonlySet<string> = new Set([
   "softening_point",
   "acetone_solubility",
   "insoluble_pct_bridgestone",   // Bridgestone 2-input direct insoluble measurement
+  "colour_appearance",            // Appearance (Bridgestone: "Bright yellow powder")
 ]);
 
 /** Header fields the Batch Analysis page stuffs into test_results JSONB. */

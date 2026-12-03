@@ -147,7 +147,7 @@ export function snapshotToBridgestone(
     {
       sr: 6, name: "Appearance",
       method: "", cls: "R", center: "", upper: "Yellow Powder", lower: "",
-      actual: "Bright yellow powder",
+      actual: actual("appearance") || "Bright yellow powder",
     },
     {
       sr: 7, name: "Oil Content (%)",
