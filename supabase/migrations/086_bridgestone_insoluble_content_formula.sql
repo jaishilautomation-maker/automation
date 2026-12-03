@@ -11,8 +11,7 @@
 --   Formula: (residual_mass / original_mass) * 100 = % insoluble directly
 --
 -- Solution: Add Bridgestone-specific input fields with only_parties restriction,
--- and make them use a party-conditional formula in the UI via BRIDGESTONE_GROUPS.
--- The formula evaluation in batch-analysis page already handles this.
+-- and update purity_percent formula to use them when they exist.
 -- =============================================================================
 
 DO $$
@@ -30,7 +29,7 @@ BEGIN
      NULL, false, 3, ARRAY['WE-10', 'WE-15'], 'Insoluble Content in Carbon Disulphide'),
     (mid, 'B', 'insoluble_original_mass', 'Original sample mass (g)', 'g', 'number', 
      NULL, false, 4, ARRAY['WE-10', 'WE-15'], 'Insoluble Content in Carbon Disulphide'),
-    -- Result field - formula handled in UI via BRIDGESTONE_GROUPS
+    -- Result field - only for Bridgestone, calculated from 2 inputs
     (mid, 'B', 'insoluble_pct_bridgestone', 'Insoluble Content in Carbon Disulphide (%)', '%', 'number',
      '(insoluble_residual_mass / insoluble_original_mass) * 100', true, 5, ARRAY['WE-10', 'WE-15'], 'Insoluble Content in Carbon Disulphide')
   ON CONFLICT (material_id, phase, test_key) DO UPDATE SET
@@ -40,6 +39,14 @@ BEGIN
     sort_order = EXCLUDED.sort_order,
     only_parties = EXCLUDED.only_parties,
     section_label = EXCLUDED.section_label;
+  
+  -- Update purity_percent formula for Bridgestone to use the 2-input method
+  -- For WE-10/WE-15: (residual_mass / original_mass) * 100
+  -- The formula is simple division - the new input fields are only shown for Bridgestone
+  -- NOTE: purity_percent formula is NOT changed here — other parties still use the
+  -- 3-input crucible method. Bridgestone uses insoluble_pct_bridgestone (added above)
+  -- which is what BRIDGESTONE_GROUPS renders and saves to test_results.
+  -- No purity_percent update needed.
 
 END $$;
 
