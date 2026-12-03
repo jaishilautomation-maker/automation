@@ -337,8 +337,8 @@ export default function BatchAnalysisPage() {
     },
     {
       heading: "Insoluble Content in Carbon Disulphide (%)",
-      inputKeys: ["purity_e", "purity_w1", "purity_w2"],
-      resultKey: "purity_percent",
+      inputKeys: ["insoluble_residual_mass", "insoluble_original_mass"],
+      resultKey: "insoluble_pct_bridgestone",
     },
     {
       heading: "Ash Content (%)",
@@ -591,6 +591,7 @@ export default function BatchAnalysisPage() {
     "mesh200_pct": "Sieve Residue Jaishil 200µ (%)",
     "mesh100_pct": "Bridgestone 150µ (%)",
     "purity_percent": "Insoluble Content in Carbon Disulphide (%)",
+    "insoluble_pct_bridgestone": "Insoluble Content in Carbon Disulphide (%)",
   };
   const isBridgestone = partyCode === "WE-10" || partyCode === "WE-15";
   const isCeatR5299   = partyCode === "Ceat R5299";

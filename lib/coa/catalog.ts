@@ -262,8 +262,12 @@ export const COA_CATALOG: CoaCatalogRow[] = [
   { sr: 1,  defaultLabel: "% Purity solubility in CS2",        qcSourceField: "purity_percent", decimals: 2,
     // Sr 1 is "Insoluble in Toluene" for parties that spec that instead of CS2
     // purity (Apollo, Birla/Dalmia ...). The party's spec decides which field prints.
+    // Bridgestone uses a different 2-input formula for insoluble content (direct measurement).
     method: METHOD_IS_6655,
-    altSourceFields: [{ field: "insolubility_toluene", decimals: 3, method: METHOD_IS_6655 }] },
+    altSourceFields: [
+      { field: "insolubility_toluene", decimals: 3, method: METHOD_IS_6655 },
+      { field: "insoluble_pct_bridgestone", decimals: 3, method: "ZEN-Z-ZAI-551-109.1,IS-6655" }
+    ] },
   { sr: 2,  defaultLabel: "% Acidity as H2SO4",                qcSourceField: "acidity_percent", decimals: 4, method: METHOD_IS_6655,
     // Bridgestone (WE-10 / WE-15) specs "Free acid (as H2SO4)" measured by its
     // own method (mL x F x 0.00049 / W x 100); printed at stored precision.
@@ -315,6 +319,7 @@ export const BATCH_ANALYSIS_KEYS: ReadonlySet<string> = new Set([
   "insolubility_toluene",
   "softening_point",
   "acetone_solubility",
+  "insoluble_pct_bridgestone",   // Bridgestone 2-input direct insoluble measurement
 ]);
 
 /** Header fields the Batch Analysis page stuffs into test_results JSONB. */
