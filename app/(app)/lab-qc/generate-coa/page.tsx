@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 // =============================================================================
 // Generate COA (JSCI/QC/17) — Lab (chemist) only, Factory A-20/1.
@@ -67,8 +67,16 @@ interface RowEdit {
 }
 
 /** Printed default for an actual: party COA decimals; passing-basis 100 prints "100". */
-function defActual(r: PreviewRow, a: PreviewRow["actuals"][number]): string {
-  return a.value == null ? "-" : formatCoaValue(a.value, r.decimals, r.passing);
+function defActual(r: PreviewRow, a: PreviewRow["actuals"][number], party?: string): string {
+  if (a.value == null) return (a as {rawValue?: string}).rawValue ?? "-";
+  const formatted = formatCoaValue(a.value, r.decimals, r.passing);
+  // Bridgestone acetone solubility: show value%(insoluble%) format
+  const isBridgestone = party === "WE-10" || party === "WE-15";
+  if (isBridgestone && r.label.toLowerCase().includes("acetone")) {
+    const insoluble = (100 - a.value).toFixed(2);
+    return "${formatted}%(${insoluble} %insoluble)";
+  }
+  return formatted;
 }
 
 /** Printed default for a spec limit ("99.0000" -> "99"; none -> "-"). */
@@ -342,7 +350,7 @@ export default function GenerateCoaPage() {
       if (e.max !== undefined && e.max !== defLimit(r, r.max)) o.max = e.max;
       const acts = r.actuals.map((a, b) => {
         const v = e.actuals?.[b];
-        return v !== undefined && v !== defActual(r, a) ? v : null;
+        return v !== undefined && v !== defActual(r, a, partyCode) ? v : null;
       });
       if (acts.some((v) => v !== null)) o.actuals = acts;
       return Object.keys(o).length ? o : null;
@@ -751,7 +759,7 @@ export default function GenerateCoaPage() {
                       {r.actuals.map((a, b) => (
                         <td key={a.batchNumber} style={td}>
                           <input type="text" style={{ ...cellInput, minWidth: 64, textAlign: "center" }}
-                            value={e.actuals?.[b] ?? defActual(r, a)}
+                            value={e.actuals?.[b] ?? defActual(r, a, partyCode)}
                             onChange={(ev) => setEdit({ actuals: { ...e.actuals, [b]: ev.target.value } })}
                             onBlur={(ev) => audit.record(`coa_${rowKey(r)}_actual_${a.batchNumber}`, ev.target.value)} />
                         </td>

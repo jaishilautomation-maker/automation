@@ -59,6 +59,8 @@ export interface ResolvedActual {
   batchNumber: string;
   /** Raw numeric value, or null if the batch has no value for this field. */
   value:  number | null;
+  /** Original string from test_results — preserves ranges like "121-122" and text like "Napthenic Oil". */
+  rawValue?: string;
   status: RowStatus;
 }
 
@@ -327,7 +329,8 @@ function resolveSlot(
     const raw = field && b.testResults ? b.testResults[field] : undefined;
     const { value, rawForAvg } = toDisplay(raw);
     rawPerBatch.push(rawForAvg);
-    return { batchNumber: b.batchNumber, value, status: statusFor(value, min, max) };
+    const rawValue = raw != null && raw !== "" ? String(raw) : undefined;
+    return { batchNumber: b.batchNumber, value, rawValue, status: statusFor(value, min, max) };
   });
 
   const rowStatus: RowStatus = actuals.some((a) => a.status === "fail")

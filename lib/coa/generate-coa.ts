@@ -208,7 +208,11 @@ function buildSnapshot(
     method: r.method,
     remarks: r.remarks,
     hasSpec: r.hasSpec,
-    actuals: r.actuals.map((a) => (a.value == null ? "-" : formatCoaValue(a.value, r.decimals, r.passing))),
+    actuals: r.actuals.map((a) => {
+      // For text fields (softening point range, oil_type, etc.) use rawValue directly
+      if (a.value == null && a.rawValue) return a.rawValue;
+      return a.value == null ? "-" : formatCoaValue(a.value, r.decimals, r.passing);
+    }),
   }));
 
   // C9: apply review-step edits (every field is editable).
