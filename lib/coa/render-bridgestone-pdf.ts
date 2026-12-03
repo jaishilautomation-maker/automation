@@ -167,7 +167,14 @@ export function snapshotToBridgestone(
     {
       sr: 10, name: "Acetone solubility (%)",
       method: "", cls: "", center: "", upper: "", lower: "",
-      actual: actual("acetone"),
+      actual: (() => {
+        const v = actual("acetone");
+        if (!v || v === "-") return v;
+        const n = parseFloat(v);
+        if (isNaN(n)) return v;
+        const insoluble = (100 - n).toFixed(2);
+        return `${v}%(${insoluble} %insoluble)`;
+      })(),
     },
     {
       sr: 11, name: "Melting point \u00B0C",
