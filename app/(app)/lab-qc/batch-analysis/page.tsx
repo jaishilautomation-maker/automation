@@ -336,14 +336,50 @@ export default function BatchAnalysisPage() {
   // exception: a definition may carry only_parties / hide_parties. Used for
   // Bridgestone (WE-10 / WE-15), whose Free Acid uses its own method and
   // REPLACES the normal acidity fields (migration 078).
+  // Additionally, for Bridgestone only fields in the COA order list are shown
+  // (mesh170 and mesh325 are not in the Bridgestone COA and are excluded).
   const filteredDefs = testDefs.filter(d => {
     if (d.only_parties && d.only_parties.length > 0 && !d.only_parties.includes(partyCode)) return false;
     if (d.hide_parties && d.hide_parties.length > 0 && d.hide_parties.includes(partyCode)) return false;
+    // For Bridgestone, only show fields whose result key (or parent result key)
+    // appears in the party's COA order. This removes mesh170, mesh325, and
+    // their inputs (170 Mesh / 325 Mesh are not on the Bridgestone COA).
+    if (isBridgestone) {
+      const docOrder = PARTY_PARAM_ORDER[partyCode];
+      if (docOrder) {
+        const orderSet = new Set(docOrder);
+        // Check the field itself
+        if (orderSet.has(d.test_key)) return true;
+        // Check if it's an input for a result in the order (strip known suffixes)
+        const stripped = d.test_key
+          .replace(/_m_ret$/, "_pct")
+          .replace(/_m1$/, "_percent")
+          .replace(/_m$/, "_percent")
+          .replace(/_e$/, "_percent")
+          .replace(/_w[1-4]$/, "_percent")
+          .replace(/_v[12]$/, "_percent")
+          .replace(/_n$/, "_percent")
+          .replace(/_temp$/, "_percent")
+          .replace(/_crucible$/, "_percent")
+          .replace(/_m_before$/, "_percent")
+          .replace(/_w2$/, "_percent")
+          .replace(/_ml$/, "_percent")
+          .replace(/_f$/, "_percent");
+        if (orderSet.has(stripped)) return true;
+        // Also check _pct suffix directly for mesh result fields
+        const strippedPct = d.test_key
+          .replace(/_m_ret$/, "_pct")
+          .replace(/_m$/, "_pct");
+        if (orderSet.has(strippedPct)) return true;
+        return false;
+      }
+    }
     return true;
   });
 
   // When a party is selected and that party has a defined COA parameter order,
   // sort the visible definitions to match the document order exactly.
+  // For each calculated result field, its raw input fields must appear FIRST.
   // Fields whose test_key appears in the doc order come first (in that order);
   // any remaining fields (raw inputs, calculated fields not in the order list)
   // follow in their original sort_order sequence.
@@ -361,22 +397,53 @@ export default function BatchAnalysisPage() {
     // section_label or a known prefix pattern.
     // Simpler approach: use the rank of the nearest result key that shares
     // the same prefix (e.g. mesh100_m → mesh100_pct rank).
-    const getRank = (testKey: string): number => {
-      if (rank.has(testKey)) return rank.get(testKey)!;
+    // ADDED: for input fields, rank them BEFORE the calculated result by using
+    // rank * 10 + subrank (inputs get subrank 0-8, result gets subrank 9).
+    const getRank = (def: QcTestDefinition): number => {
+      const testKey = def.test_key;
+      if (rank.has(testKey)) {
+        // This is a calculated result field that appears in the COA order.
+        return rank.get(testKey)! * 10 + 9;  // e.g. rank 3 → 39
+      }
       // Try stripping known suffixes to find the parent result key.
       const stripped = testKey
         .replace(/_m_ret$/, "_pct")
-        .replace(/_m$/, "_pct")
+        .replace(/_m1$/, "_percent")
+        .replace(/_m$/, "_percent")
         .replace(/_e$/, "_percent")
         .replace(/_w[1-4]$/, "_percent")
         .replace(/_v[12]$/, "_percent")
-        .replace(/_n$/, "_percent");
-      if (rank.has(stripped)) return rank.get(stripped)!;
+        .replace(/_n$/, "_percent")
+        .replace(/_temp$/, "_percent")
+        .replace(/_crucible$/, "_percent")
+        .replace(/_m_before$/, "_percent")
+        .replace(/_w2$/, "_percent")
+        .replace(/_ml$/, "_percent")
+        .replace(/_f$/, "_percent");
+      if (rank.has(stripped)) {
+        // This is an input field for a calculated result in the COA order.
+        // Assign subrank based on typical input order:
+        //   ash: m1, m → 0, 1
+        //   heat_loss: crucible, m_before, w2, temp → 0, 1, 2, 3
+        //   free_acid: ml, f, m → 0, 1, 2
+        const subrank = (() => {
+          if (testKey.endsWith("_temp")) return 3;
+          if (testKey.endsWith("_crucible")) return 0;
+          if (testKey.endsWith("_m_before")) return 1;
+          if (testKey.endsWith("_w2")) return 2;
+          if (testKey.endsWith("_m1")) return 0;
+          if (testKey.endsWith("_m")) return 1;
+          if (testKey.endsWith("_ml")) return 0;
+          if (testKey.endsWith("_f")) return 1;
+          return 5; // other inputs
+        })();
+        return rank.get(stripped)! * 10 + subrank;  // e.g. rank 3, subrank 1 → 31
+      }
       // Not in doc order — append after the ranked fields.
-      return docOrder.length + (filteredDefs.findIndex(d => d.test_key === testKey) ?? 999);
+      return (docOrder.length * 10) + 1000 + (filteredDefs.findIndex(d => d.test_key === testKey) ?? 999);
     };
 
-    return [...filteredDefs].sort((a, b) => getRank(a.test_key) - getRank(b.test_key));
+    return [...filteredDefs].sort((a, b) => getRank(a) - getRank(b));
   })();
 
   // -------------------------------------------------------------------------
