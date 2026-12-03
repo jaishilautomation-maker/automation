@@ -386,6 +386,75 @@ export default function BatchAnalysisPage() {
       resultKey: "total_sulphur_percent",
     },
   ];
+  
+  // ── Ceat R5299: explicit field groups (heading + inputs + result) ───────
+  // Defined per the Ceat R5299 COA format (pages 3-13 of reference doc).
+  const CEAT_R5299_GROUPS: Array<{
+    heading: string;
+    inputKeys: string[];
+    resultKey: string;
+  }> = [
+    {
+      heading: "% Purity solubility in CS2, Insoluble in CS2, Insoluble in toluene",
+      inputKeys: ["purity_e", "purity_w1", "purity_w2"],
+      resultKey: "purity_percent",
+    },
+    {
+      heading: "% Acidity as H2SO4",
+      inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"],
+      resultKey: "acidity_percent",
+    },
+    {
+      heading: "% Ash content",
+      inputKeys: ["ash_m1", "ash_m"],
+      resultKey: "ash_percent",
+    },
+    {
+      heading: "Mesh size",
+      inputKeys: ["mesh100_m", "mesh100_m_ret", "mesh200_m", "mesh200_m_ret", "mesh325_m", "mesh325_m_ret"],
+      resultKey: "mesh_group", // Placeholder - we'll handle the 3 mesh results specially
+    },
+    {
+      heading: "% Oil content",
+      inputKeys: ["oil_mass_loss", "oil_original_mass"],
+      resultKey: "oil_percent",
+    },
+    {
+      heading: "Melting Point °C",
+      inputKeys: [],
+      resultKey: "melting_point",
+    },
+    {
+      heading: "Sp. Gravity @25°C",
+      inputKeys: ["sg_w1", "sg_w2", "sg_w3", "sg_w4", "sg_sl"],
+      resultKey: "sg_value",
+    },
+    {
+      heading: "% Heat of loss at 65°C/70°C/105°C 2 hrs.",
+      inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"],
+      resultKey: "heat_loss_percent",
+    },
+    {
+      heading: "% Alkalinity (As NaOH)",
+      inputKeys: [],
+      resultKey: "alkalinity_naoh",
+    },
+    {
+      heading: "% Total Sulphur Content",
+      inputKeys: [],
+      resultKey: "total_sulphur_percent",
+    },
+    {
+      heading: "% Acetone Solubility",
+      inputKeys: [],
+      resultKey: "acetone_solubility",
+    },
+    {
+      heading: "Softening point °C",
+      inputKeys: [],
+      resultKey: "softening_point",
+    },
+  ];
 
   // Bridgestone (WE-10 / WE-15) field label overrides: the COA prints these
   // exact labels for mesh and purity fields (not the generic test_def labels).
@@ -395,6 +464,7 @@ export default function BatchAnalysisPage() {
     "purity_percent": "Insoluble Content in Carbon Disulphide (%)",
   };
   const isBridgestone = partyCode === "WE-10" || partyCode === "WE-15";
+  const isCeatR5299   = partyCode === "Ceat R5299";
   const getLabelOverride = (testKey: string, defaultLabel: string): string => {
     return isBridgestone && BRIDGESTONE_LABEL_OVERRIDES[testKey]
       ? BRIDGESTONE_LABEL_OVERRIDES[testKey]
@@ -414,7 +484,7 @@ export default function BatchAnalysisPage() {
     // For Bridgestone, only show fields whose result key (or parent result key)
     // appears in the party's COA order. This removes mesh170, mesh325, and
     // their inputs (170 Mesh / 325 Mesh are not on the Bridgestone COA).
-    if (isBridgestone) {
+    if (isBridgestone || isCeatR5299) {
       const docOrder = PARTY_PARAM_ORDER[partyCode];
       if (docOrder) {
         const orderSet = new Set(docOrder);
@@ -1106,6 +1176,154 @@ export default function BatchAnalysisPage() {
                 );
               })}
             </div>
+          ) : isCeatR5299 ? (
+            /* ── Ceat R5299: grouped render (heading → inputs → outputs) ── */
+            <div className="card">
+              <h3>Test Results</h3>
+              <div className="field-hint" style={{ marginBottom: 12 }}>
+                Green fields are auto-calculated. Enter input values and they update automatically.
+              </div>
+              {CEAT_R5299_GROUPS.map((group) => {
+                const defByKey = new Map(filteredDefs.map(d => [d.test_key, d]));
+                
+                // Special handling for mesh size group (3 mesh results under one heading)
+                if (group.resultKey === "mesh_group") {
+                  const mesh100Def = defByKey.get("mesh100_pct");
+                  const mesh200Def = defByKey.get("mesh200_pct");
+                  const mesh325Def = defByKey.get("mesh325_pct");
+                  
+                  const mesh100InputDefs = ["mesh100_m", "mesh100_m_ret"].map(k => defByKey.get(k)).filter((d): d is QcTestDefinition => d !== undefined);
+                  const mesh200InputDefs = ["mesh200_m", "mesh200_m_ret"].map(k => defByKey.get(k)).filter((d): d is QcTestDefinition => d !== undefined);
+                  const mesh325InputDefs = ["mesh325_m", "mesh325_m_ret"].map(k => defByKey.get(k)).filter((d): d is QcTestDefinition => d !== undefined);
+
+                  const renderField = (def: QcTestDefinition) => (
+                    <QcFieldRenderer
+                      key={def.id}
+                      def={def}
+                      value={values[def.test_key] ?? ""}
+                      onChange={handleChange}
+                      onBlur={(key, val) => audit.record(key, val)}
+                      specBadge={partyCode ? buildSpecBadge(def.test_key) : null}
+                      photoUploadProps={(user && activeFactory) ? {
+                        factoryCode:  activeFactory.code,
+                        factoryId:    activeFactory.id,
+                        entityType:   "batch_analysis",
+                        entityId:     existingAnalysis?.id ?? null,
+                        userId:       user.id,
+                        onUploaded:   (key, path) => handleChange(key, path),
+                        uploaderRefs,
+                      } : undefined}
+                    />
+                  );
+
+                  return (
+                    <div key="mesh_group" style={{
+                      marginBottom: 20,
+                      paddingBottom: 16,
+                      borderBottom: "1px solid var(--line, #eee)",
+                    }}>
+                      {/* Bold heading */}
+                      <div style={{
+                        margin: "4px 0 10px",
+                        padding: "6px 12px",
+                        background: "var(--bg-soft, #f5f5f5)",
+                        borderLeft: "4px solid var(--accent, #2563eb)",
+                        borderRadius: "0 6px 6px 0",
+                      }}>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>
+                          {group.heading}
+                        </span>
+                      </div>
+                      {/* a) 100 mesh */}
+                      <div style={{ marginLeft: 16, marginTop: 8 }}>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-soft)", marginBottom: 4 }}>
+                          a) %-passing-in % residue on wet sieve(150µ )100 mesh
+                        </div>
+                        {mesh100InputDefs.map(d => renderField(d))}
+                        {mesh100Def && renderField(mesh100Def)}
+                      </div>
+                      {/* b) 200 mesh */}
+                      <div style={{ marginLeft: 16, marginTop: 12 }}>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-soft)", marginBottom: 4 }}>
+                          b) %-passing-in % residue on wet sieve(75µ )200 mesh
+                        </div>
+                        {mesh200InputDefs.map(d => renderField(d))}
+                        {mesh200Def && renderField(mesh200Def)}
+                      </div>
+                      {/* c) 325 mesh */}
+                      <div style={{ marginLeft: 16, marginTop: 12 }}>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-soft)", marginBottom: 4 }}>
+                          c) %-passing-in % residue on wet sieve(45µ )325 mesh
+                        </div>
+                        {mesh325InputDefs.map(d => renderField(d))}
+                        {mesh325Def && renderField(mesh325Def)}
+                      </div>
+                    </div>
+                  );
+                }
+
+                // Regular groups (not mesh)
+                const resultDef = defByKey.get(group.resultKey);
+                if (!resultDef) return null;
+
+                const inputDefs = group.inputKeys
+                  .map(k => defByKey.get(k))
+                  .filter((d): d is QcTestDefinition => d !== undefined);
+
+                const acetoneRaw = group.resultKey === "acetone_solubility" ? parseFloat(values[group.resultKey] ?? "") : NaN;
+                const acetoneNote = group.resultKey === "acetone_solubility" && !isNaN(acetoneRaw) ? (
+                  <div style={{ marginTop: -6, marginBottom: 12, fontSize: 13, color: "var(--ink-soft)" }}>
+                    ({(100 - acetoneRaw).toFixed(2)} % insoluble)
+                  </div>
+                ) : null;
+
+                const renderField = (def: QcTestDefinition) => (
+                  <QcFieldRenderer
+                    key={def.id}
+                    def={def}
+                    value={values[def.test_key] ?? ""}
+                    onChange={handleChange}
+                    onBlur={(key, val) => audit.record(key, val)}
+                    specBadge={partyCode ? buildSpecBadge(def.test_key) : null}
+                    photoUploadProps={(user && activeFactory) ? {
+                      factoryCode:  activeFactory.code,
+                      factoryId:    activeFactory.id,
+                      entityType:   "batch_analysis",
+                      entityId:     existingAnalysis?.id ?? null,
+                      userId:       user.id,
+                      onUploaded:   (key, path) => handleChange(key, path),
+                      uploaderRefs,
+                    } : undefined}
+                  />
+                );
+
+                return (
+                  <div key={group.resultKey} style={{
+                    marginBottom: 20,
+                    paddingBottom: 16,
+                    borderBottom: "1px solid var(--line, #eee)",
+                  }}>
+                    {/* Bold heading */}
+                    <div style={{
+                      margin: "4px 0 10px",
+                      padding: "6px 12px",
+                      background: "var(--bg-soft, #f5f5f5)",
+                      borderLeft: "4px solid var(--accent, #2563eb)",
+                      borderRadius: "0 6px 6px 0",
+                    }}>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>
+                        {group.heading}
+                      </span>
+                    </div>
+                    {/* Input fields first */}
+                    {inputDefs.map(d => renderField(d))}
+                    {/* Calculated output last */}
+                    {renderField(resultDef)}
+                    {acetoneNote}
+                  </div>
+                );
+              })}
+            </div>
           ) : (
             <div className="card">
               <h3>Test Results</h3>
@@ -1114,10 +1332,10 @@ export default function BatchAnalysisPage() {
               </div>
               {visibleDefs.map((def, idx) => {
                 // D2: section header whenever the section changes.
-                // Suppressed for Bridgestone (WE-10/WE-15) since fields are
+                // Suppressed for Bridgestone/R5299 since fields are
                 // reordered into a single COA-order list without sections.
                 const sectionHeader =
-                  !isBridgestone && def.section_label && def.section_label !== (visibleDefs[idx - 1]?.section_label ?? null) ? (
+                  !isBridgestone && !isCeatR5299 && def.section_label && def.section_label !== (visibleDefs[idx - 1]?.section_label ?? null) ? (
                     <div style={{
                       margin: "20px 0 10px", padding: "7px 12px",
                       background: "var(--bg-soft)", borderLeft: "4px solid var(--accent)",
