@@ -456,6 +456,135 @@ export default function BatchAnalysisPage() {
     },
   ];
 
+  // ── MRF M2615: explicit field groups (heading + inputs + result) ───────
+  const MRF_M2615_GROUPS: Array<{
+    heading: string;
+    inputKeys: string[];
+    resultKey: string;
+  }> = [
+    {
+      heading: "% Purity solubility in CS2, Insoluble in CS2, Insoluble in toluene",
+      inputKeys: ["purity_e", "purity_w1", "purity_w2"],
+      resultKey: "purity_percent",
+    },
+    {
+      heading: "% Acidity as H2SO4",
+      inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"],
+      resultKey: "acidity_percent",
+    },
+    {
+      heading: "% Ash content",
+      inputKeys: ["ash_m1", "ash_m"],
+      resultKey: "ash_percent",
+    },
+    {
+      heading: "Mesh size",
+      inputKeys: ["mesh100_m", "mesh100_m_ret", "mesh200_m", "mesh200_m_ret", "mesh325_m", "mesh325_m_ret"],
+      resultKey: "mesh_group", // Special handling for 3 mesh results
+    },
+    {
+      heading: "% Oil content",
+      inputKeys: ["oil_mass_loss", "oil_original_mass"],
+      resultKey: "oil_percent",
+    },
+    {
+      heading: "Melting Point °C",
+      inputKeys: [],
+      resultKey: "melting_point",
+    },
+    {
+      heading: "Sp. Gravity @25°C",
+      inputKeys: ["sg_w1", "sg_w2", "sg_w3", "sg_w4", "sg_sl"],
+      resultKey: "sg_value",
+    },
+    {
+      heading: "% Heat of loss at 65°C/70°C/105°C 2 hrs.",
+      inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"],
+      resultKey: "heat_loss_percent",
+    },
+  ];
+
+  // ── Dalmia BT-CS01: explicit field groups (heading + inputs + result) ──
+  const DALMIA_BT_CS01_GROUPS: Array<{
+    heading: string;
+    inputKeys: string[];
+    resultKey: string;
+  }> = [
+    {
+      heading: "% Purity solubility in CS2 (Heat loss at 65°C, purity row on this COA)",
+      inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"],
+      resultKey: "heat_loss_percent",
+    },
+    {
+      heading: "% Mineral Acidity as H2SO4",
+      inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"],
+      resultKey: "acidity_percent",
+    },
+    {
+      heading: "% Ash content @ 600°C, 20 min",
+      inputKeys: ["ash_m1", "ash_m"],
+      resultKey: "ash_percent",
+    },
+    {
+      heading: "Mesh size - % passing in % residue on wet sieve(88µ )170 mesh",
+      inputKeys: ["mesh170_m", "mesh170_m_ret"],
+      resultKey: "mesh170_pct",
+    },
+    {
+      heading: "% Oil content",
+      inputKeys: ["oil_mass_loss", "oil_original_mass"],
+      resultKey: "oil_percent",
+    },
+    {
+      heading: "Bulk Density g/l",
+      inputKeys: ["bd_mass", "bd_volume"],
+      resultKey: "bd_value",
+    },
+    {
+      heading: "Appearance",
+      inputKeys: [],
+      resultKey: "colour_appearance",
+    },
+  ];
+
+  // ── Ceat 108 (A/C CEAT): explicit field groups (heading + inputs + result) ──
+  const CEAT_108_GROUPS: Array<{
+    heading: string;
+    inputKeys: string[];
+    resultKey: string;
+  }> = [
+    {
+      heading: "% Purity solubility in CS2, Insoluble in CS2, Insoluble in toluene",
+      inputKeys: ["purity_e", "purity_w1", "purity_w2"],
+      resultKey: "purity_percent",
+    },
+    {
+      heading: "% Acidity as H2SO4",
+      inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"],
+      resultKey: "acidity_percent",
+    },
+    {
+      heading: "% Ash content",
+      inputKeys: ["ash_m1", "ash_m"],
+      resultKey: "ash_percent",
+    },
+    {
+      heading: "Mesh size",
+      inputKeys: ["mesh100_m", "mesh100_m_ret", "mesh200_m", "mesh200_m_ret"],
+      resultKey: "mesh_group_108", // Only 100 and 200 mesh for Ceat 108
+    },
+    {
+      heading: "Sp. Gravity @25°C",
+      inputKeys: ["sg_w1", "sg_w2", "sg_w3", "sg_w4", "sg_sl"],
+      resultKey: "sg_value",
+    },
+    {
+      heading: "% Heat of loss at 65°C/70°C/105°C 2 hrs.",
+      inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"],
+      resultKey: "heat_loss_percent",
+    },
+  ];
+
   // Bridgestone (WE-10 / WE-15) field label overrides: the COA prints these
   // exact labels for mesh and purity fields (not the generic test_def labels).
   const BRIDGESTONE_LABEL_OVERRIDES: Record<string, string> = {
@@ -465,6 +594,9 @@ export default function BatchAnalysisPage() {
   };
   const isBridgestone = partyCode === "WE-10" || partyCode === "WE-15";
   const isCeatR5299   = partyCode === "Ceat R5299";
+  const isMRF         = partyCode === "M2615";
+  const isDalmia      = partyCode === "BT-CS01";
+  const isCeat108     = partyCode === "Ceat 108";
   const getLabelOverride = (testKey: string, defaultLabel: string): string => {
     return isBridgestone && BRIDGESTONE_LABEL_OVERRIDES[testKey]
       ? BRIDGESTONE_LABEL_OVERRIDES[testKey]
@@ -481,10 +613,9 @@ export default function BatchAnalysisPage() {
   const filteredDefs = testDefs.filter(d => {
     if (d.only_parties && d.only_parties.length > 0 && !d.only_parties.includes(partyCode)) return false;
     if (d.hide_parties && d.hide_parties.length > 0 && d.hide_parties.includes(partyCode)) return false;
-    // For Bridgestone, only show fields whose result key (or parent result key)
-    // appears in the party's COA order. This removes mesh170, mesh325, and
-    // their inputs (170 Mesh / 325 Mesh are not on the Bridgestone COA).
-    if (isBridgestone || isCeatR5299) {
+    // For Bridgestone/R5299/MRF/Dalmia/Ceat108, only show fields whose result key
+    // (or parent result key) appears in the party's COA order.
+    if (isBridgestone || isCeatR5299 || isMRF || isDalmia || isCeat108) {
       const docOrder = PARTY_PARAM_ORDER[partyCode];
       if (docOrder) {
         const orderSet = new Set(docOrder);
@@ -1324,6 +1455,98 @@ export default function BatchAnalysisPage() {
                 );
               })}
             </div>
+          ) : isMRF || isDalmia || isCeat108 ? (
+            /* ── MRF / Dalmia / Ceat 108: grouped render (heading → inputs → output) ── */
+            (() => {
+              // Pick the right group definition for the active party
+              const activeGroups = isMRF ? MRF_M2615_GROUPS : isDalmia ? DALMIA_BT_CS01_GROUPS : CEAT_108_GROUPS;
+              const meshGroupKey  = isCeat108 ? "mesh_group_108" : "mesh_group";
+
+              const defByKey = new Map(filteredDefs.map(d => [d.test_key, d]));
+
+              const renderQcField = (def: QcTestDefinition) => (
+                <QcFieldRenderer
+                  key={def.id}
+                  def={def}
+                  value={values[def.test_key] ?? ""}
+                  onChange={handleChange}
+                  onBlur={(key, val) => audit.record(key, val)}
+                  specBadge={partyCode ? buildSpecBadge(def.test_key) : null}
+                  photoUploadProps={(user && activeFactory) ? {
+                    factoryCode:  activeFactory.code,
+                    factoryId:    activeFactory.id,
+                    entityType:   "batch_analysis",
+                    entityId:     existingAnalysis?.id ?? null,
+                    userId:       user.id,
+                    onUploaded:   (key, path) => handleChange(key, path),
+                    uploaderRefs,
+                  } : undefined}
+                />
+              );
+
+              // Shared mesh sub-label renderer
+              const renderMeshGroup = (meshKeys: Array<{ label: string; sampleKey: string; retKey: string; resultKey: string }>) => (
+                meshKeys.map(({ label, sampleKey, retKey, resultKey }) => {
+                  const rDef = defByKey.get(resultKey);
+                  const inputs = [sampleKey, retKey].map(k => defByKey.get(k)).filter((d): d is QcTestDefinition => d !== undefined);
+                  if (!rDef) return null;
+                  return (
+                    <div key={resultKey} style={{ marginLeft: 16, marginTop: 10 }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-soft)", marginBottom: 4 }}>{label}</div>
+                      {inputs.map(d => renderQcField(d))}
+                      {renderQcField(rDef)}
+                    </div>
+                  );
+                })
+              );
+
+              return (
+                <div className="card">
+                  <h3>Test Results</h3>
+                  <div className="field-hint" style={{ marginBottom: 12 }}>
+                    Green fields are auto-calculated. Enter input values and they update automatically.
+                  </div>
+                  {activeGroups.map((group) => {
+                    // ── Mesh group (special: multiple result fields) ──────
+                    if (group.resultKey === meshGroupKey) {
+                      const meshDefs = isCeat108
+                        ? [
+                            { label: "a) % residue on wet sieve(150µ) 100 mesh", sampleKey: "mesh100_m", retKey: "mesh100_m_ret", resultKey: "mesh100_pct" },
+                            { label: "b) % residue on wet sieve(75µ) 200 mesh",  sampleKey: "mesh200_m", retKey: "mesh200_m_ret", resultKey: "mesh200_pct" },
+                          ]
+                        : [
+                            { label: "a) % residue on wet sieve(150µ) 100 mesh", sampleKey: "mesh100_m", retKey: "mesh100_m_ret", resultKey: "mesh100_pct" },
+                            { label: "b) % residue on wet sieve(75µ) 200 mesh",  sampleKey: "mesh200_m", retKey: "mesh200_m_ret", resultKey: "mesh200_pct" },
+                            { label: "c) % residue on wet sieve(45µ) 325 mesh",  sampleKey: "mesh325_m", retKey: "mesh325_m_ret", resultKey: "mesh325_pct" },
+                          ];
+                      return (
+                        <div key={group.resultKey} style={{ marginBottom: 20, paddingBottom: 16, borderBottom: "1px solid var(--line, #eee)" }}>
+                          <div style={{ margin: "4px 0 10px", padding: "6px 12px", background: "var(--bg-soft, #f5f5f5)", borderLeft: "4px solid var(--accent, #2563eb)", borderRadius: "0 6px 6px 0" }}>
+                            <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>{group.heading}</span>
+                          </div>
+                          {renderMeshGroup(meshDefs)}
+                        </div>
+                      );
+                    }
+
+                    // ── Regular group ─────────────────────────────────────
+                    const resultDef = defByKey.get(group.resultKey);
+                    if (!resultDef) return null;
+                    const inputDefs = group.inputKeys.map(k => defByKey.get(k)).filter((d): d is QcTestDefinition => d !== undefined);
+
+                    return (
+                      <div key={group.resultKey} style={{ marginBottom: 20, paddingBottom: 16, borderBottom: "1px solid var(--line, #eee)" }}>
+                        <div style={{ margin: "4px 0 10px", padding: "6px 12px", background: "var(--bg-soft, #f5f5f5)", borderLeft: "4px solid var(--accent, #2563eb)", borderRadius: "0 6px 6px 0" }}>
+                          <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>{group.heading}</span>
+                        </div>
+                        {inputDefs.map(d => renderQcField(d))}
+                        {renderQcField(resultDef)}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()
           ) : (
             <div className="card">
               <h3>Test Results</h3>
@@ -1332,10 +1555,9 @@ export default function BatchAnalysisPage() {
               </div>
               {visibleDefs.map((def, idx) => {
                 // D2: section header whenever the section changes.
-                // Suppressed for Bridgestone/R5299 since fields are
-                // reordered into a single COA-order list without sections.
+                // Suppressed for parties with custom grouped layouts.
                 const sectionHeader =
-                  !isBridgestone && !isCeatR5299 && def.section_label && def.section_label !== (visibleDefs[idx - 1]?.section_label ?? null) ? (
+                  !isBridgestone && !isCeatR5299 && !isMRF && !isDalmia && !isCeat108 && def.section_label && def.section_label !== (visibleDefs[idx - 1]?.section_label ?? null) ? (
                     <div style={{
                       margin: "20px 0 10px", padding: "7px 12px",
                       background: "var(--bg-soft)", borderLeft: "4px solid var(--accent)",
