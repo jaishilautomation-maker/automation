@@ -317,6 +317,76 @@ export default function BatchAnalysisPage() {
     specs.filter(s => s.display_as_passing).map(s => s.parameter)
   );
 
+  // ── Bridgestone: explicit field groups (heading + inputs + result) ──────
+  // Defined here so the render section can iterate them directly in COA order.
+  // Each group shows: bold heading → input fields → calculated output field.
+  const BRIDGESTONE_GROUPS: Array<{
+    heading: string;
+    inputKeys: string[];
+    resultKey: string;
+  }> = [
+    {
+      heading: "Sieve Residue Jaishil 200µ (%)",
+      inputKeys: ["mesh200_m", "mesh200_m_ret"],
+      resultKey: "mesh200_pct",
+    },
+    {
+      heading: "Bridgestone 150µ (%)",
+      inputKeys: ["mesh100_m", "mesh100_m_ret"],
+      resultKey: "mesh100_pct",
+    },
+    {
+      heading: "Insoluble Content in Carbon Disulphide (%)",
+      inputKeys: ["purity_e", "purity_w1", "purity_w2"],
+      resultKey: "purity_percent",
+    },
+    {
+      heading: "Ash Content (%)",
+      inputKeys: ["ash_m1", "ash_m"],
+      resultKey: "ash_percent",
+    },
+    {
+      heading: "Moisture Content (Heat Loss %)",
+      inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"],
+      resultKey: "heat_loss_percent",
+    },
+    {
+      heading: "Free Acid Content (as H₂SO₄) (%)",
+      inputKeys: ["free_acid_ml", "free_acid_f", "free_acid_m"],
+      resultKey: "free_acid_percent",
+    },
+    {
+      heading: "Colour & Appearance",
+      inputKeys: [],
+      resultKey: "colour_appearance",
+    },
+    {
+      heading: "Oil Content (%)",
+      inputKeys: ["oil_mass_loss", "oil_original_mass"],
+      resultKey: "oil_percent",
+    },
+    {
+      heading: "Softening Point (°C)",
+      inputKeys: [],
+      resultKey: "softening_point",
+    },
+    {
+      heading: "Acetone Solubility (%)",
+      inputKeys: [],
+      resultKey: "acetone_solubility",
+    },
+    {
+      heading: "Melting Point (°C)",
+      inputKeys: [],
+      resultKey: "melting_point",
+    },
+    {
+      heading: "Total Sulphur Content (%)",
+      inputKeys: [],
+      resultKey: "total_sulphur_percent",
+    },
+  ];
+
   // Bridgestone (WE-10 / WE-15) field label overrides: the COA prints these
   // exact labels for mesh and purity fields (not the generic test_def labels).
   const BRIDGESTONE_LABEL_OVERRIDES: Record<string, string> = {
@@ -966,6 +1036,76 @@ export default function BatchAnalysisPage() {
           {/* Dynamic test fields */}
           {loadingDefs ? (
             <div className="card"><div className="empty">Loading test fields…</div></div>
+          ) : isBridgestone ? (
+            /* ── Bridgestone: grouped render (heading → inputs → output) ── */
+            <div className="card">
+              <h3>Test Results</h3>
+              <div className="field-hint" style={{ marginBottom: 12 }}>
+                Green fields are auto-calculated. Enter input values and they update automatically.
+              </div>
+              {BRIDGESTONE_GROUPS.map((group) => {
+                const defByKey = new Map(filteredDefs.map(d => [d.test_key, d]));
+                const resultDef = defByKey.get(group.resultKey);
+                if (!resultDef) return null;
+
+                const inputDefs = group.inputKeys
+                  .map(k => defByKey.get(k))
+                  .filter((d): d is QcTestDefinition => d !== undefined);
+
+                const acetoneRaw = group.resultKey === "acetone_solubility" ? parseFloat(values[group.resultKey] ?? "") : NaN;
+                const acetoneNote = group.resultKey === "acetone_solubility" && !isNaN(acetoneRaw) ? (
+                  <div style={{ marginTop: -6, marginBottom: 12, fontSize: 13, color: "var(--ink-soft)" }}>
+                    ({(100 - acetoneRaw).toFixed(2)} % insoluble)
+                  </div>
+                ) : null;
+
+                const renderField = (def: QcTestDefinition) => (
+                  <QcFieldRenderer
+                    key={def.id}
+                    def={{ ...def, label: getLabelOverride(def.test_key, def.label) }}
+                    value={values[def.test_key] ?? ""}
+                    onChange={handleChange}
+                    onBlur={(key, val) => audit.record(key, val)}
+                    specBadge={partyCode ? buildSpecBadge(def.test_key) : null}
+                    photoUploadProps={(user && activeFactory) ? {
+                      factoryCode:  activeFactory.code,
+                      factoryId:    activeFactory.id,
+                      entityType:   "batch_analysis",
+                      entityId:     existingAnalysis?.id ?? null,
+                      userId:       user.id,
+                      onUploaded:   (key, path) => handleChange(key, path),
+                      uploaderRefs,
+                    } : undefined}
+                  />
+                );
+
+                return (
+                  <div key={group.resultKey} style={{
+                    marginBottom: 20,
+                    paddingBottom: 16,
+                    borderBottom: "1px solid var(--line, #eee)",
+                  }}>
+                    {/* Bold heading for each test */}
+                    <div style={{
+                      margin: "4px 0 10px",
+                      padding: "6px 12px",
+                      background: "var(--bg-soft, #f5f5f5)",
+                      borderLeft: "4px solid var(--accent, #2563eb)",
+                      borderRadius: "0 6px 6px 0",
+                    }}>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>
+                        {group.heading}
+                      </span>
+                    </div>
+                    {/* Input fields first */}
+                    {inputDefs.map(d => renderField(d))}
+                    {/* Calculated output last */}
+                    {renderField(resultDef)}
+                    {acetoneNote}
+                  </div>
+                );
+              })}
+            </div>
           ) : (
             <div className="card">
               <h3>Test Results</h3>
