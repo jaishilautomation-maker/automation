@@ -187,9 +187,13 @@ export function resolveCoa(
     allRows.push(row);
   }
 
+  // Filter to only rows the party actually specs (hasSpec = true)
+  // This removes unnecessary parameters not in the party's document
+  const specedRows = allRows.filter(r => r.hasSpec);
+
   // Sort rows according to party's document order (from batch-analysis-params.ts)
   // This ensures the COA PDF matches the batch analysis form order exactly.
-  const rows = sortRowsByPartyOrder(allRows, partyCode ?? null);
+  const rows = sortRowsByPartyOrder(specedRows, partyCode ?? null);
 
   const lotNos = Array.from(
     new Set(batches.map((b) => b.lotNo).filter((x): x is string => !!x && x.trim() !== "")),

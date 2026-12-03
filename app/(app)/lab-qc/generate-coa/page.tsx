@@ -140,6 +140,12 @@ export default function GenerateCoaPage() {
   const [quantityMt, setQuantityMt] = useState("");
   // Bridgestone-only: PO No. field (blank for other parties, never sent)
   const [poNo, setPoNo] = useState("");
+  // COA Date (defaults to today, editable)
+  const [coaDate, setCoaDate] = useState(() => {
+    const d = new Date();
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  });
 
   const [parties, setParties] = useState<PartyOption[]>([]);
   const [partyCode, setPartyCode] = useState("");
@@ -268,16 +274,36 @@ export default function GenerateCoaPage() {
     return () => clearTimeout(t);
   }, [docValue, activeFactory, supabase]);
 
+  // Bridgestone-specific addresses (hardcoded per party, like label overrides)
+  const BRIDGESTONE_ADDRESSES = useMemo(() => {
+    if (partyCode !== "WE-10" && partyCode !== "WE-15") return [];
+    return [
+      {
+        label: "Bridgestone Pithampur",
+        address: "M/s. Bridgestone India Pvt. Ltd., Plot No. 12, Kheda Growth Centre, Pithampur, Post Sagore-454 774 Dist. Dhar, Madya Pradesh",
+      },
+      {
+        label: "Bridgestone Pune/Chakan",
+        address: "M/s. Bridgestone India Pvt. Ltd., Plot No. A/43 Chakan Industrial Area, Phase –II, Post-Khalumbre, Dist- Pune -410 501",
+      },
+    ];
+  }, [partyCode]);
+
+  // Merge Bridgestone-specific addresses with DB addresses (Bridgestone overrides DB)
+  const effectiveShipToOptions = useMemo(() => {
+    return BRIDGESTONE_ADDRESSES.length > 0 ? BRIDGESTONE_ADDRESSES : (preview?.shipToOptions ?? []);
+  }, [BRIDGESTONE_ADDRESSES, preview?.shipToOptions]);
+
   // ── resolved ship-to text ─────────────────────────────────────────────────
   const resolvedShipTo = useMemo(() => {
     if (shipToSel === "__manual__") return shipToManual.trim();
     if (shipToSel) {
-      const opt = preview?.shipToOptions.find((o) => o.label === shipToSel);
+      const opt = effectiveShipToOptions.find((o) => o.label === shipToSel);
       return opt?.address ?? "";
     }
     // nothing picked yet — fall back to party default if present
     return preview?.defaultShipTo?.trim() ?? "";
-  }, [shipToSel, shipToManual, preview]);
+  }, [shipToSel, shipToManual, effectiveShipToOptions, preview]);
 
   // ── guard / enable logic ──────────────────────────────────────────────────
   const blockingReason = useMemo(() => {
@@ -334,6 +360,7 @@ export default function GenerateCoaPage() {
     batchNumbers: batches,
     checkedBy: profile?.full_name ?? "",
     codeNumber: codeNumber.trim(),
+    coaDate: coaDate || undefined,
     ...(partyCode === "WE-10" || partyCode === "WE-15" ? { poNo: poNo.trim() } : {}),
     testReportNo: reportNoInput.trim() === "" ? undefined : Number(reportNoInput),
     rowOverrides: buildOverrides(),
@@ -447,6 +474,10 @@ export default function GenerateCoaPage() {
   // (typical for repeat dispatches) - only the per-dispatch fields are cleared.
   const resetForm = useCallback((keepParty = false) => {
     setDocValue(""); setVehicleNo(""); setBatchInput(""); setBatches([]); setQuantityMt(""); setPoNo("");
+    // Reset COA date back to today
+    const d = new Date();
+    const p = (n: number) => String(n).padStart(2, "0");
+    setCoaDate(`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`);
     if (!keepParty) { setPartyCode(""); setShipToSel(""); setShipToManual(""); }
     setPreview(null); setDupInvoice(false);
     setCodeNumber(""); setCodeTouched(false); setReportNoInput(""); setRowEdits({}); setDraftUrl(null);
@@ -570,6 +601,12 @@ export default function GenerateCoaPage() {
               onChange={(e) => setQuantityMt(e.target.value)}
               onBlur={() => audit.record("quantity_mt", quantityMt)} />
           </div>
+          <div>
+            <label>COA Date</label>
+            <input type="date" value={coaDate}
+              onChange={(e) => setCoaDate(e.target.value)}
+              onBlur={() => audit.record("coa_date", coaDate)} />
+          </div>
 
           <div>
             {/* C7: Code No. OR GRADE (Bridgestone-specific) — printed above the table */}
@@ -643,7 +680,7 @@ export default function GenerateCoaPage() {
             <label>Ship-to</label>
             <select value={shipToSel} onChange={(e) => setShipToSel(e.target.value)}>
               <option value="">{preview?.defaultShipTo ? "Party default" : "— select —"}</option>
-              {(preview?.shipToOptions ?? []).map((o) => (
+              {effectiveShipToOptions.map((o) => (
                 <option key={o.label} value={o.label}>{o.label}</option>
               ))}
               <option value="__manual__">Enter manually…</option>
@@ -664,7 +701,7 @@ export default function GenerateCoaPage() {
         {/* ── Derived read-only preview strip ── */}
         {preview && (
           <div style={{ marginTop: 12, fontSize: 12, color: "var(--ink-soft)" }}>
-            <strong>COA Date:</strong> today &nbsp;·&nbsp;
+            <strong>COA Date:</strong> {coaDate} &nbsp;·&nbsp;
             <strong>Lot No:</strong> {preview.lotNos.join(", ") || "-"} &nbsp;·&nbsp;
             <strong>Mfg Date(s):</strong> {preview.mfgDates.join(", ") || "-"} &nbsp;·&nbsp;
             <strong>Expiry:</strong> {preview.expiryDate || "-"} <span style={{ color: "var(--ink-soft)" }}>(mfg + 2 yrs)</span>

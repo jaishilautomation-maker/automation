@@ -121,7 +121,9 @@ export async function POST(req: NextRequest) {
       createdBy:    user.id,
       checkedBy:    String(body.checkedBy ?? ""),
       codeNumber:   typeof body.codeNumber === "string" ? body.codeNumber : undefined,
+      poNo:         typeof body.poNo === "string" ? body.poNo : undefined,
       testReportNo: typedNo,
+      coaDate:      typeof body.coaDate === "string" ? body.coaDate : undefined,
       rowOverrides: Array.isArray(body.rowOverrides) ? (body.rowOverrides as GenerateCoaInput["rowOverrides"]) : undefined,
     };
 
@@ -141,8 +143,15 @@ export async function POST(req: NextRequest) {
         // We need the snapshot — reconstruct it from the preview inputs stored in input.
         const stdSnap = r.pdf; void stdSnap; // unused; we re-render below
         // Build Bridgestone snapshot from input fields + a minimal proxy snapshot.
+        // Convert ISO date (yyyy-mm-dd) to dd-mm-yyyy for printing
+        const coaDateDdMmYyyy = input.coaDate 
+          ? (() => {
+              const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(input.coaDate);
+              return m ? `${m[3]}-${m[2]}-${m[1]}` : new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
+            })()
+          : new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
         const proxySnap = {
-          testReportNo: r.testReportNo, coaDate: new Date().toLocaleDateString("en-GB").replace(/\//g, "-"),
+          testReportNo: r.testReportNo, coaDate: coaDateDdMmYyyy,
           docLabel: input.docLabel ?? "Invoice No.", docValue: input.docValue ?? "",
           vehicleNo: input.vehicleNo ?? "", lotNo: "", qty: `${input.quantityMt ?? ""} MT`,
           batchNumbers: input.batchNumbers, mfgDates: [],

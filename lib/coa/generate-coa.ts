@@ -64,6 +64,8 @@ export interface GenerateCoaInput {
   poNo?:        string;
   /** C8: chemist-typed report number. Omitted = take the next sequence value. */
   testReportNo?: number;
+  /** COA Date (ISO yyyy-mm-dd). Omitted = today. Printed on the certificate. */
+  coaDate?:     string;
   /**
    * C9: edits made in the review step, aligned by index to the resolved rows.
    * Every printed field is editable (label, per-batch actuals, min, max, test
@@ -232,7 +234,7 @@ function buildSnapshot(
   const lotNo = resolved.lotNos.join(", ") || "-";
   return {
     testReportNo,
-    coaDate: todayDdMmYyyy(),
+    coaDate: input.coaDate ? toDdMmYyyy(input.coaDate) : todayDdMmYyyy(),
     docLabel: input.docLabel,
     docValue: input.docValue,
     vehicleNo: input.vehicleNo,
