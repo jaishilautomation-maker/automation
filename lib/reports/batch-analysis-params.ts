@@ -116,7 +116,7 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
   // Bridgestone's table has 13 rows; the ones mapped to batch_analysis keys:
   //   1. Sieve Residue Jaishil 200m (%)     → mesh200_pct
   //   2. Bridgestone (150m) (%)             → mesh100_pct
-  //   3. Insoluble Content in CS2           → purity_percent (reported as insolubility)
+  //   3. Insoluble Content in CS2           → insoluble_pct_bridgestone (2-input Bridgestone method)
   //   4. Ash Content                        → ash_percent
   //   5. Moisture Content (Heat Loss)       → heat_loss_percent
   //   6. Free Acid (as H2SO4)              → free_acid_percent
@@ -131,7 +131,7 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
   "WE-10": [
     "mesh200_pct",
     "mesh100_pct",
-    "purity_percent",
+    "insoluble_pct_bridgestone",
     "ash_percent",
     "heat_loss_percent",
     "free_acid_percent",
@@ -145,7 +145,7 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
   "WE-15": [
     "mesh200_pct",
     "mesh100_pct",
-    "purity_percent",
+    "insoluble_pct_bridgestone",
     "ash_percent",
     "heat_loss_percent",
     "free_acid_percent",
