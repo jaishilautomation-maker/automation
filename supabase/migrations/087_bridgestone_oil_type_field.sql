@@ -1,4 +1,4 @@
--- =============================================================================
+﻿-- =============================================================================
 -- Add oil_type dropdown field for Bridgestone (WE-10 / WE-15)
 -- Sr 13 on the Bridgestone COA: "Oil type (Oil used in Product)" = "Napthenic Oil"
 -- This is a select (dropdown) field with options: Napthenic Oil.
@@ -22,7 +22,7 @@ BEGIN
   INSERT INTO public.qc_test_definitions
     (material_id, phase, test_key, label, unit, input_type, options, formula, is_calculated, sort_order, only_parties, section_label)
   VALUES
-    (mid, 'B', 'oil_type', 'Oil type (Oil used in Product)', NULL, 'select', ARRAY['Napthenic Oil'], NULL, false, 99, ARRAY['WE-10', 'WE-15'], 'Oil');
+    (mid, 'B', 'oil_type', 'Oil type (Oil used in Product)', NULL, 'select', '["Napthenic Oil"]'::jsonb, NULL, false, 99, ARRAY['WE-10', 'WE-15'], 'Oil');
 
   RAISE NOTICE 'Inserted oil_type for material_id = %', mid;
 END $$;
