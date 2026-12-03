@@ -1268,6 +1268,7 @@ export interface StoresStockLedger {
   transaction_type: string;        // 'in' | 'out' | 'adjustment' | etc.
   transaction_source: string;      // 'manual' | 'oil_issue' | 'dispatch' | etc.
   reference_type: string | null;   // 'job_card' | 'prn' | 'slip' | 'stock_add' | 'stock_deduct' | etc.
+  reference_id: string | null;    // links a movement row to its logbook / source row
   quantity: number;
   qty_received: number;            // inbound qty for this row
   qty_issued: number;              // outbound (issue) qty for this row
@@ -1275,6 +1276,7 @@ export interface StoresStockLedger {
   closing_balance: number;
   reference_no: string | null;
   remark: string | null;
+  entered_by: string | null;       // user id of the person who entered the row
   created_by: string | null;
   created_at: string;
 }

@@ -10,6 +10,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useFormDraft, draftKey } from "@/lib/use-form-draft";
+import {
+ fetchCurrentStock,
+ isStockMovementRow,
+ rowNetMovement,
+} from "@/lib/stores/stock-balance";
 import { createClient } from "@/lib/supabase-browser";
 import DateField, { isoToDisplay } from "@/components/DateField";
 import NumericInput from '@/components/NumericInput';
@@ -151,6 +156,116 @@ const CODE_TO_ITEM_NAME_PATTERN: Record<string, string> = {
  "Magnesium Carbonate":    "Magnesium Carbonate",
  "Liquid Sulphur(Molten)": "Crude Sulphur",
 };
+
+// ---------------------------------------------------------------------------
+// Shared stock-movement helpers (Received / Supplied / edit flows)
+//
+// Every save writes TWO rows: a zero-qty logbook (audit) row and a genuine
+// movement row that carries the qty. The movement row is linked to its
+// logbook row via reference_id, so editing an entry updates the SAME
+// movement row in place instead of double-counting.
+// ---------------------------------------------------------------------------
+
+type StoresClient = ReturnType<typeof createClient>;
+
+interface StockItemLite {
+ id: string;
+ factory_id: string;
+ item_name: string;
+ item_code: string;
+ unit: string;
+ category: string;
+}
+
+// Resolve the stock item a Received / Supplied entry belongs to.
+// Priority: exact material_code > materials text ILIKE > code -> pattern map.
+async function resolveStockItem(
+ supabase: StoresClient,
+ materialCodeText: string,
+ materialsText: string,
+ code: string,
+): Promise<StockItemLite | null> {
+ if (materialCodeText) {
+  const { data } = await supabase
+   .from("stores_stock_items")
+   .select("id, factory_id, item_name, item_code, unit, category")
+   .eq("is_active", true)
+   .eq("item_code", materialCodeText)
+   .limit(1).maybeSingle();
+  if (data) return data as StockItemLite;
+ }
+ const pattern =
+  materialsText ||
+  (code ? CODE_TO_ITEM_NAME_PATTERN[code] ?? "" : "");
+ if (pattern) {
+  const { data } = await supabase
+   .from("stores_stock_items")
+   .select("id, factory_id, item_name, item_code, unit, category")
+   .eq("is_active", true)
+   .ilike("item_name", `%${pattern}%`)
+   .limit(1).maybeSingle();
+  if (data) return data as StockItemLite;
+ }
+ return null;
+}
+
+interface LinkedMovementRow {
+ id: string;
+ item_id: string;
+ factory_id: string;
+ qty_received: number;
+ qty_issued: number;
+}
+
+// Find the genuine movement row linked to a logbook row (post-fix rows).
+async function findLinkedMovementRow(
+ supabase: StoresClient,
+ logbookId: string,
+): Promise<LinkedMovementRow | null> {
+ const { data } = await supabase
+  .from("stores_stock_ledger")
+  .select("id, item_id, factory_id, qty_received, qty_issued")
+  .eq("reference_id", logbookId)
+  .in("reference_type", ["received_entry", "supplied_entry"])
+  .limit(10);
+ const rows = (data ?? []) as LinkedMovementRow[];
+ return (
+  rows.find(r => (r.qty_received ?? 0) > 0 || (r.qty_issued ?? 0) > 0) ?? null
+ );
+}
+
+// Adopt a legacy (pre-fix, unlinked) movement row for an edited logbook row.
+// The old code inserted the movement row a few seconds after the logbook row,
+// so we look for a same-type qty row created shortly afterwards. When the
+// logbook payload carries a material code / invoice no, the candidate's
+// remark must match it to avoid adopting the wrong row.
+async function findLegacyMovementRow(
+ supabase: StoresClient,
+ referenceType: "received_entry" | "supplied_entry",
+ logbookCreatedAt: string,
+ matchText: string,
+): Promise<LinkedMovementRow | null> {
+ const from = new Date(logbookCreatedAt).getTime();
+ const to = from + 5 * 60 * 1000; // 5-minute window
+ const { data } = await supabase
+  .from("stores_stock_ledger")
+  .select("id, item_id, factory_id, qty_received, qty_issued, remark, created_at")
+  .eq("reference_type", referenceType)
+  .is("reference_id", null)
+  .gte("created_at", new Date(from).toISOString())
+  .lte("created_at", new Date(to).toISOString())
+  .limit(50);
+ const rows = (data ?? []) as (LinkedMovementRow & { remark: string | null; created_at: string })[];
+ const withQty = rows.filter(r => (r.qty_received ?? 0) > 0 || (r.qty_issued ?? 0) > 0);
+ if (withQty.length === 0) return null;
+ if (matchText) {
+  const hit = withQty.find(r => {
+   try { return (r.remark ?? "").includes(matchText); } catch { return false; }
+  });
+  if (hit) return hit;
+ }
+ return withQty[0] ?? null;
+}
 
 // ---------------------------------------------------------------------------
 // Main page
@@ -297,13 +412,10 @@ function JobCardsSection({ onGoToTab, onCreateSlip }: {
   setSelectedOilItemId(itemId);
   setOilItemBalance(null);
   if (!itemId) return;
-  const { data } = await supabase
-   .from("stores_stock_ledger")
-   .select("closing_balance")
-   .eq("item_id", itemId)
-   .order("created_at", { ascending: false })
-   .limit(1).maybeSingle();
-  setOilItemBalance((data as { closing_balance: number } | null)?.closing_balance ?? 0);
+  // Live balance = sum of all genuine movement rows (received/issued) for
+  // this oil item -- never the closing_balance of the latest (possibly
+  // zero-qty logbook) row.
+  setOilItemBalance(await fetchCurrentStock(supabase, itemId));
  };
 
  // Open a card � load rejection history and bags-issued slips
@@ -336,32 +448,55 @@ function JobCardsSection({ onGoToTab, onCreateSlip }: {
 
   // Filter slip rows to those linked to this job card (used_for contains the
   // job number or batch number) and that are packaging materials (nos unit or
-  // bag weight present in name).
+  // bag weight present in name). Supports both the legacy single-material
+  // payload and the v2 multi-material payload.
   if (slipRows?.length) {
    const jobRef = jc.job_number ? `Job ${jc.job_number}` : null;
    const batchRef = jc.material_code ? jc.material_code : null;
    const rows: BagsIssuedRow[] = [];
    for (const row of slipRows as { remark: string | null; created_at: string }[]) {
     try {
-     const p = JSON.parse(row.remark ?? "{}") as Partial<SlipPayload>;
-     if (!p.material_description || !p.qty_issued) continue;
+     const p = JSON.parse(row.remark ?? "{}") as Partial<SlipPayload> & Partial<SlipPayloadV2>;
+     // Collect the material entries from this slip row (v2 list, or the
+     // legacy single top-level material).
+     const entries: {
+      material_description: string; unit: string; qty_issued: number;
+     }[] = Array.isArray((p as Partial<SlipPayloadV2>).materials)
+      ? ((p as Partial<SlipPayloadV2>).materials!.map(m => ({
+         material_description: m.material_description,
+         unit: m.unit,
+         qty_issued: m.qty_issued,
+        })))
+      : ((p as Partial<SlipPayload>).material_description
+        ? [{
+           material_description: (p as Partial<SlipPayload>).material_description!,
+           unit: (p as Partial<SlipPayload>).unit ?? "kg",
+           qty_issued: (p as Partial<SlipPayload>).qty_issued ?? 0,
+          }]
+        : []);
+     if (entries.length === 0) continue;
      // Match to this job card
-     const usedFor = p.used_for ?? "";
+     const usedFor = (p as Partial<SlipPayloadV2>).used_for
+      ?? (p as Partial<SlipPayload>).used_for
+      ?? "";
      const matched =
       (jobRef && usedFor.includes(jobRef)) ||
       (batchRef && usedFor.includes(batchRef));
      if (!matched) continue;
-     // Only packaging material slips (unit is nos, or bag weight in name)
-     const isPacking =
-      p.unit === "nos" ||
-      p.unit === "bags" ||
-      parseBagWeight(p.material_description) != null;
-     if (!isPacking) continue;
-     rows.push({
-      bagType: p.material_description,
-      qtyIssued: p.qty_issued,
-      issuedAt: row.created_at,
-     });
+     for (const e of entries) {
+      if (!e.material_description || !e.qty_issued) continue;
+      // Only packaging material slips (unit is nos, or bag weight in name)
+      const isPacking =
+       e.unit === "nos" ||
+       e.unit === "bags" ||
+       parseBagWeight(e.material_description) != null;
+      if (!isPacking) continue;
+      rows.push({
+       bagType: e.material_description,
+       qtyIssued: e.qty_issued,
+       issuedAt: row.created_at,
+      });
+     }
     } catch { /* skip malformed */ }
    }
    setBagsIssued(rows);
@@ -403,6 +538,19 @@ function JobCardsSection({ onGoToTab, onCreateSlip }: {
   }
   setSubmitting(true);
   try {
+   // Fresh stock check BEFORE the card is updated: issue must not exceed
+   // the live available oil stock (sum of all genuine movements).
+   if (selectedOilItemId && n > 0) {
+    const liveBal = await fetchCurrentStock(supabase, selectedOilItemId);
+    if (liveBal < n) {
+     showToast(
+      "Insufficient oil stock: available " + liveBal.toFixed(3) +
+      " kg, requested " + n + " kg. Issue blocked.", true);
+     setOilItemBalance(liveBal);
+     return;
+    }
+   }
+
    const { data, error } = await supabase
     .from("pulveriser_job_cards")
     .update({
@@ -422,7 +570,7 @@ function JobCardsSection({ onGoToTab, onCreateSlip }: {
    // Deduct issued oil from stock ledger (only if oil item selected AND qty > 0)
    if (selectedOilItemId && n > 0) {
     const selectedOilItem = oilItems.find(i => i.id === selectedOilItemId);
-    const prevBal = oilItemBalance ?? 0;
+    const prevBal = await fetchCurrentStock(supabase, selectedOilItemId);
     const newBal  = prevBal - n;
     await supabase.from("stores_stock_ledger").insert({
      item_id:            selectedOilItemId,
@@ -1737,7 +1885,7 @@ function ReceivedSection() {
  }
 
  const handleUpdate = async () => {
-  if (!editId) return;
+  if (!editId || submitting) return;
   if (!entry.date) { showToast("Enter a date.", true); return; }
   if (!entry.particular.trim() && !entry.materials.trim()) {
    showToast("Enter at least Particular / Supplier Name or Materials.", true); return;
@@ -1746,11 +1894,125 @@ function ReceivedSection() {
   setSubmitting(true);
   try {
    const payload = buildPayload(true);
+
+   // ── Resolve the stock item + the linked movement row ─────────────────
+   const receivedQty      = parseQty(entry.f_wt);
+   const materialCodeText = entry.material_code.trim();
+   const materialsText    = entry.materials.trim();
+   const stockItem        = await resolveStockItem(supabase, materialCodeText, materialsText, entry.code);
+
+   const { data: logRow } = await supabase
+    .from("stores_stock_ledger")
+    .select("id, created_at")
+    .eq("id", editId)
+    .maybeSingle();
+   let linked = logRow
+    ? await findLinkedMovementRow(supabase, editId)
+    : null;
+   if (!linked && logRow) {
+    // Pre-fix entries have no reference_id link. Adopt the movement row
+    // that was inserted alongside the logbook row so we update it instead
+    // of adding a second, double-counted row.
+    linked = await findLegacyMovementRow(
+     supabase, "received_entry", logRow.created_at,
+     materialCodeText || entry.inv_chl_no.trim(),
+    );
+   }
+   const oldQty = linked ? (linked.qty_received ?? 0) : 0;
+
+   // ── 1. Update the logbook row ────────────────────────────────────────
    const { error } = await supabase
     .from("stores_stock_ledger")
     .update({ transaction_date: entry.date, remark: JSON.stringify(payload) })
     .eq("id", editId);
    if (error) { showToast("Update failed: " + error.message, true); return; }
+
+   // ── 2. Update the linked stock movement row (no double count) ────────
+   // The balance is the SUM of genuine movement rows, so changing this
+   // row's qty in place recalculates the balance correctly, whether the
+   // qty, the material, or both changed.
+   if (stockItem && receivedQty != null && receivedQty > 0) {
+    const prevBal  = await fetchCurrentStock(supabase, stockItem.id);
+    const sameItem = linked ? linked.item_id === stockItem.id : true;
+    const newBal   = prevBal - (linked && sameItem ? oldQty : 0) + receivedQty;
+    if (newBal < 0) {
+     showToast("Cannot update: new stock balance would be negative (" + newBal.toFixed(3) + " " + displayUnit(stockItem.unit, stockItem.category) + ").", true);
+     return;
+    }
+    const remarkJson = JSON.stringify({
+     source: "Received Entry Book (edited)",
+     material: materialsText || null,
+     material_code: materialCodeText || null,
+     code: entry.code || null,
+     inv_chl_no: payload.inv_chl_no || null,
+     vehicle_no: payload.vehicle_no || null,
+     remark: payload.remarks || null,
+     po_no: payload.po_no || null,
+    });
+    if (linked) {
+     const { error: updErr } = await supabase
+      .from("stores_stock_ledger")
+      .update({
+       item_id:          stockItem.id,
+       qty_received:     receivedQty,
+       qty_issued:       0,
+       transaction_date: entry.date,
+       closing_balance:  newBal,
+       reference_id:      editId,
+       remark:           remarkJson,
+      })
+      .eq("id", linked.id);
+     if (updErr) {
+      // Update blocked (e.g. another user's row) -- apply the DIFFERENCE as
+      // a fresh movement row so the balance stays correct either way.
+      const delta = receivedQty - oldQty;
+      if (delta !== 0) {
+       const { error: deltaErr } = await supabase.from("stores_stock_ledger").insert({
+        item_id: stockItem.id, factory_id: stockItem.factory_id,
+        transaction_date: entry.date, transaction_source: "manual",
+        qty_received: delta > 0 ? delta : 0,
+        qty_issued: delta < 0 ? -delta : 0,
+        dispatch_qty: 0,
+        closing_balance: newBal,
+        reference_type: "received_entry", reference_id: editId,
+        remark: remarkJson, entered_by: user.id,
+       });
+       if (deltaErr) showToast("Stock correction failed: " + deltaErr.message, true);
+      }
+     }
+    } else {
+     const { error: insErr } = await supabase.from("stores_stock_ledger").insert({
+      item_id: stockItem.id, factory_id: stockItem.factory_id,
+      transaction_date: entry.date, transaction_source: "manual",
+      qty_received: receivedQty, qty_issued: 0, dispatch_qty: 0,
+      closing_balance: newBal,
+      reference_type: "received_entry", reference_id: editId,
+      remark: remarkJson, entered_by: user.id,
+     });
+     if (insErr) showToast("Stock update failed: " + insErr.message, true);
+    }
+   } else if (linked) {
+    // Qty removed or material no longer matched -- neutralise the movement.
+    const curBal = await fetchCurrentStock(supabase, linked.item_id);
+    const newBal = curBal - oldQty;
+    const { error: updErr } = await supabase
+     .from("stores_stock_ledger")
+     .update({ qty_received: 0, closing_balance: Math.max(newBal, 0) })
+     .eq("id", linked.id);
+    if (updErr && oldQty > 0) {
+     await supabase.from("stores_stock_ledger").insert({
+      item_id: linked.item_id,
+      factory_id: linked.factory_id,
+      transaction_date: entry.date, transaction_source: "manual",
+      qty_received: 0, qty_issued: oldQty, dispatch_qty: 0,
+      closing_balance: newBal,
+      reference_type: "received_entry", reference_id: editId,
+      remark: JSON.stringify({ source: "Received Entry Book (edit reversal)" }),
+      entered_by: user.id,
+     });
+    }
+   }
+
    showToast("Received entry updated.");
    setEditId(null);
    draft.clear();
@@ -1762,6 +2024,7 @@ function ReceivedSection() {
  };
 
  const handleSave = async () => {
+  if (submitting) return; // duplicate-submit guard
   if (!entry.date) { showToast("Enter a date.", true); return; }
   if (!entry.particular.trim() && !entry.materials.trim()) {
    showToast("Enter at least Particular / Supplier Name or Materials.", true); return;
@@ -1779,7 +2042,9 @@ function ReceivedSection() {
    const payload = buildPayload(false);
 
    // ── 1. Logbook row (audit record — qty all 0) ─────────────────────────
-   const { error } = await supabase.from("stores_stock_ledger").insert({
+   // Its id is captured so the genuine movement row (step 2) can reference
+   // it. Editing the entry later updates the SAME movement row.
+   const { data: logRow, error } = await supabase.from("stores_stock_ledger").insert({
     item_id:            itemData.id,
     factory_id:         itemData.factory_id,
     transaction_date:   entry.date,
@@ -1791,57 +2056,23 @@ function ReceivedSection() {
     reference_type:     "received_entry",
     remark:             JSON.stringify(payload),
     entered_by:         user.id,
-   });
+   }).select("id").single();
    if (error) { showToast("Save failed: " + error.message, true); return; }
 
-   // ── 2. Stock ledger update — credit received qty to matching item ──────
-   // Priority: material_code field > materials text ILIKE > code→pattern map
+   // ── 2. Stock ledger update — ADD received qty to the existing stock ──
+   // New Stock = Previous Stock + Received Quantity. The previous stock is
+   // summed from every earlier genuine movement (see stock-balance.ts), so
+   // nothing is overwritten and concurrent receivers cannot clobber each
+   // other with a stale value.
    const receivedQty       = parseQty(entry.f_wt);
    const materialsText     = entry.materials.trim();
    const materialCodeText  = entry.material_code.trim();
-   const codePattern       = entry.code ? CODE_TO_ITEM_NAME_PATTERN[entry.code] : null;
-   // Try exact item_code match first, then ILIKE on item_name, then code pattern
    if (receivedQty != null) {
-    let stockItem: { id: string; factory_id: string; item_name: string; unit: string; category: string } | null = null;
-
-    if (materialCodeText) {
-     const { data } = await supabase
-      .from("stores_stock_items")
-      .select("id, factory_id, item_name, unit, category")
-      .eq("is_active", true)
-      .eq("item_code", materialCodeText)
-      .limit(1).maybeSingle();
-     stockItem = data ?? null;
-    }
-    if (!stockItem && materialsText) {
-     const { data } = await supabase
-      .from("stores_stock_items")
-      .select("id, factory_id, item_name, unit, category")
-      .eq("is_active", true)
-      .ilike("item_name", `%${materialsText}%`)
-      .limit(1).maybeSingle();
-     stockItem = data ?? null;
-    }
-    if (!stockItem && codePattern) {
-     const { data } = await supabase
-      .from("stores_stock_items")
-      .select("id, factory_id, item_name, unit, category")
-      .eq("is_active", true)
-      .ilike("item_name", `%${codePattern}%`)
-      .limit(1).maybeSingle();
-     stockItem = data ?? null;
-    }
-
+    const stockItem = await resolveStockItem(supabase, materialCodeText, materialsText, entry.code);
     if (stockItem) {
-     const { data: lastRow } = await supabase
-      .from("stores_stock_ledger")
-      .select("closing_balance")
-      .eq("item_id", stockItem.id)
-      .order("created_at", { ascending: false })
-      .limit(1).maybeSingle();
-     const prevBal = (lastRow as { closing_balance: number } | null)?.closing_balance ?? 0;
+     const prevBal = await fetchCurrentStock(supabase, stockItem.id);
      const newBal  = prevBal + receivedQty;
-     await supabase.from("stores_stock_ledger").insert({
+     const { error: stockErr } = await supabase.from("stores_stock_ledger").insert({
       item_id:            stockItem.id,
       factory_id:         stockItem.factory_id,
       transaction_date:   entry.date,
@@ -1851,7 +2082,8 @@ function ReceivedSection() {
       dispatch_qty:       0,
       closing_balance:    newBal,
       reference_type:     "received_entry",
-      remark: JSON.stringify({
+      reference_id:       logRow.id,
+      remark:             JSON.stringify({
        source:        "Received Entry Book",
        material:      materialsText || null,
        material_code: materialCodeText || null,
@@ -1865,6 +2097,11 @@ function ReceivedSection() {
       }),
       entered_by: user.id,
      });
+     if (stockErr) {
+      showToast("Entry saved, but stock update failed: " + stockErr.message, true);
+     } else {
+      showToast("Stock updated: " + stockItem.item_name + " " + prevBal.toFixed(3) + " + " + receivedQty + " = " + newBal.toFixed(3) + " " + displayUnit(stockItem.unit, stockItem.category));
+     }
     }
    }
 
@@ -2450,7 +2687,7 @@ function SuppliedSection() {
  const histVisible = (showAll || needsExpand) ? histFiltered : histFiltered.slice(0, 10);
 
  const handleUpdate = async () => {
-  if (!editId) return;
+  if (!editId || submitting) return;
   if (!entry.date) { showToast("Enter a date.", true); return; }
   if (!entry.particular.trim() && !entry.materials.trim()) {
    showToast("Enter at least Particular or Materials.", true); return;
@@ -2477,6 +2714,109 @@ function SuppliedSection() {
     })
     .eq("id", editId);
    if (error) { showToast("Update failed: " + error.message, true); return; }
+
+   // ── Update the linked stock movement row (deduction) ─────────────────
+   // Balance is summed over genuine movement rows, so changing this row's
+   // issued qty in place recalculates the stock correctly.
+   const suppliedQty   = parseQty(entry.f_wt);
+   const materialsText = entry.materials.trim();
+   const stockItem     = await resolveStockItem(supabase, "", materialsText, entry.code);
+   const { data: logRow } = await supabase
+    .from("stores_stock_ledger")
+    .select("id, created_at")
+    .eq("id", editId)
+    .maybeSingle();
+   let linked = logRow
+    ? await findLinkedMovementRow(supabase, editId)
+    : null;
+   if (!linked && logRow) {
+    linked = await findLegacyMovementRow(
+     supabase, "supplied_entry", logRow.created_at,
+     entry.inv_chl_no.trim() || entry.code,
+    );
+   }
+   const oldIssued = linked ? (linked.qty_issued ?? 0) : 0;
+
+   if (stockItem && suppliedQty != null && suppliedQty > 0) {
+    const curBal   = await fetchCurrentStock(supabase, stockItem.id);
+    const sameItem = linked ? linked.item_id === stockItem.id : true;
+    const newBal   = curBal + (linked && sameItem ? oldIssued : 0) - suppliedQty;
+    if (newBal < 0) {
+     showToast(
+      "Cannot update: issued qty " + suppliedQty + " exceeds available stock " +
+      (curBal + (linked && sameItem ? oldIssued : 0)).toFixed(3) + " " +
+      displayUnit(stockItem.unit, stockItem.category) + ".", true);
+     return;
+    }
+    const remarkJson = JSON.stringify({
+     source: "Supplied Entry Book (edited)",
+     material: materialsText || null,
+     code: entry.code || null,
+     inv_chl_no: payload.inv_chl_no || null,
+     vehicle_no: payload.vehicle_no || null,
+     remark: payload.remarks || null,
+    });
+    if (linked) {
+     const { error: updErr } = await supabase
+      .from("stores_stock_ledger")
+      .update({
+       item_id: stockItem.id,
+       qty_received: 0,
+       qty_issued: suppliedQty,
+       transaction_date: entry.date,
+       closing_balance: newBal,
+       reference_id: editId,
+       remark: remarkJson,
+      })
+      .eq("id", linked.id);
+     if (updErr) {
+      // Update blocked -- apply the DIFFERENCE as a fresh movement row.
+      const reduce = oldIssued - suppliedQty; // >0 stock back in, <0 extra issue
+      if (reduce !== 0) {
+       const { error: deltaErr } = await supabase.from("stores_stock_ledger").insert({
+        item_id: stockItem.id, factory_id: stockItem.factory_id,
+        transaction_date: entry.date, transaction_source: "manual",
+        qty_received: reduce > 0 ? reduce : 0,
+        qty_issued: reduce < 0 ? -reduce : 0,
+        dispatch_qty: 0, closing_balance: newBal,
+        reference_type: "supplied_entry", reference_id: editId,
+        remark: remarkJson, entered_by: user.id,
+       });
+       if (deltaErr) showToast("Stock correction failed: " + deltaErr.message, true);
+      }
+     }
+    } else {
+     const { error: insErr } = await supabase.from("stores_stock_ledger").insert({
+      item_id: stockItem.id, factory_id: stockItem.factory_id,
+      transaction_date: entry.date, transaction_source: "manual",
+      qty_received: 0, qty_issued: suppliedQty, dispatch_qty: 0,
+      closing_balance: newBal,
+      reference_type: "supplied_entry", reference_id: editId,
+      remark: remarkJson, entered_by: user.id,
+     });
+     if (insErr) showToast("Stock update failed: " + insErr.message, true);
+    }
+   } else if (linked) {
+    // Qty removed or material no longer matched -- neutralise the deduction.
+    const curBal = await fetchCurrentStock(supabase, linked.item_id);
+    const newBal = curBal + oldIssued;
+    const { error: updErr } = await supabase
+     .from("stores_stock_ledger")
+     .update({ qty_issued: 0, closing_balance: newBal })
+     .eq("id", linked.id);
+    if (updErr && oldIssued > 0) {
+     await supabase.from("stores_stock_ledger").insert({
+      item_id: linked.item_id, factory_id: linked.factory_id,
+      transaction_date: entry.date, transaction_source: "manual",
+      qty_received: oldIssued, qty_issued: 0, dispatch_qty: 0,
+      closing_balance: newBal,
+      reference_type: "supplied_entry", reference_id: editId,
+      remark: JSON.stringify({ source: "Supplied Entry Book (edit reversal)" }),
+      entered_by: user.id,
+     });
+    }
+   }
+
    showToast("Supplied entry updated.");
    setEditId(null);
    draft.clear();
@@ -2488,6 +2828,7 @@ function SuppliedSection() {
  };
 
  const handleSave = async () => {
+  if (submitting) return; // duplicate-submit guard
   if (!entry.date) { showToast("Enter a date.", true); return; }
   if (!entry.particular.trim() && !entry.materials.trim()) {
    showToast("Enter at least Particular or Materials.", true); return;
@@ -2512,41 +2853,35 @@ function SuppliedSection() {
     material_type: entry.material_type,
     material_type_other: entry.material_type_other.trim(),
    };
-   // -- 1. Logbook row (always saved, qty all 0 � audit record) ----------
-   const { error } = await supabase.from("stores_stock_ledger").insert({
+   // -- 1. Logbook row (audit record, qty all 0) --------------------------
+   // Capture the logbook row id so the movement row can back-reference it.
+   const { data: logRow, error } = await supabase.from("stores_stock_ledger").insert({
     item_id: itemData.id, factory_id: itemData.factory_id,
     transaction_date: entry.date, transaction_source: "manual",
     qty_received: 0, qty_issued: 0, dispatch_qty: 0, closing_balance: 0,
     reference_type: "supplied_entry", remark: JSON.stringify(payload),
     entered_by: user.id,
-   });
+   }).select("id").single();
    if (error) { showToast("Save failed: " + error.message, true); return; }
 
-   // -- 2. Stock ledger update � deduct supplied qty from the matching item -
-   // Match by materials field first (direct ILIKE against item_name),
-   // then fall back to the Code?pattern mapping if materials is empty.
-   const suppliedQty          = parseQty(entry.f_wt);
-   const suppliedMaterialsText = entry.materials.trim();
-   const suppliedCodePattern   = entry.code ? CODE_TO_ITEM_NAME_PATTERN[entry.code] : null;
-   const suppliedSearchPattern = suppliedMaterialsText || suppliedCodePattern;
-   if (suppliedSearchPattern && suppliedQty != null) {
-    const { data: stockItem } = await supabase
-     .from("stores_stock_items")
-     .select("id, factory_id, item_name, unit, category")
-     .eq("is_active", true)
-     .ilike("item_name", `%${suppliedSearchPattern}%`)
-     .limit(1)
-     .maybeSingle();
+   // -- 2. Stock ledger deduction -- New Stock = Previous Stock - Issued Qty
+   // prevBal is the sum of all genuine movement rows (never a stale
+   // snapshot), so concurrent supplies for the same material cannot
+   // corrupt each other.
+   const suppliedQty   = parseQty(entry.f_wt);
+   const materialsText = entry.materials.trim();
+   if (suppliedQty != null) {
+    const stockItem = await resolveStockItem(supabase, "", materialsText, entry.code);
     if (stockItem) {
-     const { data: lastRow } = await supabase
-      .from("stores_stock_ledger")
-      .select("closing_balance")
-      .eq("item_id", stockItem.id)
-      .order("created_at", { ascending: false })
-      .limit(1).maybeSingle();
-     const prevBal = (lastRow as { closing_balance: number } | null)?.closing_balance ?? 0;
+     const prevBal = await fetchCurrentStock(supabase, stockItem.id);
      const newBal  = prevBal - suppliedQty;
-     await supabase.from("stores_stock_ledger").insert({
+     if (newBal < 0) {
+      showToast(
+       "Warning: issued qty " + suppliedQty + " exceeds stock " + prevBal.toFixed(3) +
+       " " + displayUnit(stockItem.unit, stockItem.category) + ". Transaction saved with negative balance.",
+       true);
+     }
+     const { error: stockErr } = await supabase.from("stores_stock_ledger").insert({
       item_id:            stockItem.id,
       factory_id:         stockItem.factory_id,
       transaction_date:   entry.date,
@@ -2556,9 +2891,10 @@ function SuppliedSection() {
       dispatch_qty:       0,
       closing_balance:    newBal,
       reference_type:     "supplied_entry",
+      reference_id:       logRow.id,
       remark: JSON.stringify({
        source: "Supplied Entry Book",
-       material: suppliedMaterialsText || null,
+       material: materialsText || null,
        code: entry.code || null,
        particular: payload.particular || null,
        inv_chl_no: payload.inv_chl_no || null,
@@ -2567,6 +2903,9 @@ function SuppliedSection() {
       }),
       entered_by: user.id,
      });
+     if (stockErr) {
+      showToast("Entry saved, but stock deduction failed: " + stockErr.message, true);
+     }
     }
    }
 
@@ -7052,6 +7391,13 @@ function StockLedgerSection() {
  const [activeItem, setActiveItem] = useState<StoresStockItem | null>(null);
  const [ledger, setLedger]         = useState<StoresStockLedger[]>([]);
  const [ledgerLoading, setLedgerLoading] = useState(false);
+ // Job card metadata fetched once per opened item (reference_id -> card)
+ const [jobCards, setJobCards]     = useState<Record<string, { job_number: string | null; party_code: string | null; material_code: string | null }>>({});
+ // History filter / search state
+ const [histSearch, setHistSearch]       = useState("");
+ const [histTxType, setHistTxType]       = useState<"all" | "received" | "issued" | "returned" | "adjustment">("all");
+ const [histDateFrom, setHistDateFrom]   = useState("");
+ const [histDateTo, setHistDateTo]       = useState("");
  const [balances, setBalances]     = useState<Record<string, number>>({});
 
  // -- Stock update form state -----------------------------------------------
@@ -7080,14 +7426,17 @@ function StockLedgerSection() {
   const itemList = (data ?? []) as StoresStockItem[];
   setItems(itemList);
   if (itemList.length > 0) {
-   const { data: ld } = await supabase
-    .from("stores_stock_ledger")
-    .select("item_id, closing_balance, created_at")
-    .in("item_id", itemList.map(i => i.id))
-    .order("created_at", { ascending: false });
+   // Current balance per item = SUM of genuine movement rows (see
+   // stock-balance.ts). Zero-qty logbook rows and sheet-anchored rows are
+   // ignored, so the balance can never be replaced by an unrelated number.
    const bal: Record<string, number> = {};
-   for (const row of (ld ?? []) as { item_id: string; closing_balance: number }[]) {
-    if (!(row.item_id in bal)) bal[row.item_id] = row.closing_balance;
+   const ids = itemList.map(i => i.id);
+   for (let i = 0; i < ids.length; i += 6) {
+    const batch = ids.slice(i, i + 6);
+    const results = await Promise.all(
+     batch.map(id => fetchCurrentStock(supabase, id))
+    );
+    batch.forEach((id, idx) => { bal[id] = results[idx]; });
    }
    setBalances(bal);
   }
@@ -7101,21 +7450,52 @@ function StockLedgerSection() {
   setMode("view");
   setLedgerLoading(true);
   setUpdateQty(""); setUpdateDate(today()); setUpdateSource(""); setUpdateRemark("");
+  setHistSearch(""); setHistTxType("all"); setHistDateFrom(""); setHistDateTo("");
   const { data, error } = await supabase
    .from("stores_stock_ledger").select("*").eq("item_id", item.id)
-   .order("created_at", { ascending: false }).limit(100);
-  if (error) showToast("Ledger load failed: " + error.message, true);
-  else setLedger((data ?? []) as StoresStockLedger[]);
+   .order("created_at", { ascending: false }).limit(200);
+  if (error) { showToast("Ledger load failed: " + error.message, true); setLedgerLoading(false); return; }
+  const rows = (data ?? []) as StoresStockLedger[];
+  setLedger(rows);
+
+  // Fetch job card metadata for auto-deduction and oil-issue rows
+  // (reference_id = pulveriser_job_card id on those rows).
+  // Slip rows use reference_id to link to other slip rows (group id), not job cards.
+  const jcIds = [...new Set(
+   rows
+    .filter(r =>
+     r.reference_id &&
+     (r.transaction_source === "production_rm_oil" ||
+      r.transaction_source === "production_rm_sul" ||
+      r.reference_type    === "oil_issue")
+    )
+    .map(r => r.reference_id!)
+  )];
+  if (jcIds.length > 0) {
+   const { data: cards } = await supabase
+    .from("pulveriser_job_cards")
+    .select("id, job_number, party_code, material_code")
+    .in("id", jcIds.slice(0, 50));
+   const map: Record<string, { job_number: string | null; party_code: string | null; material_code: string | null }> = {};
+   for (const c of (cards ?? []) as { id: string; job_number: string | null; party_code: string | null; material_code: string | null }[]) {
+    map[c.id] = { job_number: c.job_number, party_code: c.party_code, material_code: c.material_code };
+   }
+   setJobCards(map);
+  } else {
+   setJobCards({});
+  }
   setLedgerLoading(false);
  };
 
  const closeItem = () => {
   setActiveItem(null); setLedger([]); setMode("view");
   setUpdateQty(""); setUpdateDate(today()); setUpdateSource(""); setUpdateRemark("");
+  setJobCards({});
+  setHistSearch(""); setHistTxType("all"); setHistDateFrom(""); setHistDateTo("");
  };
 
  const handleUpdate = async () => {
-  if (!activeItem || !user) return;
+  if (!activeItem || !user || submitting) return;
   const qty = Number(updateQty);
   if (!Number.isFinite(qty) || qty <= 0) {
    showToast("Enter a valid quantity greater than 0.", true); return;
@@ -7125,13 +7505,19 @@ function StockLedgerSection() {
 
   setSubmitting(true);
   try {
-   const { data: lastRow } = await supabase
-    .from("stores_stock_ledger").select("closing_balance")
-    .eq("item_id", activeItem.id)
-    .order("created_at", { ascending: false }).limit(1).maybeSingle();
-   const prevBal = (lastRow as { closing_balance: number } | null)?.closing_balance ?? 0;
+   // Previous stock = SUM of every genuine movement row (opening balance,
+   // receipts, issues, slips, auto deductions). Never a single row that
+   // may be a zero-qty logbook entry or a stale snapshot.
+   const prevBal = await fetchCurrentStock(supabase, activeItem.id);
    const isAdd   = mode === "add";
    const newBal  = isAdd ? prevBal + qty : prevBal - qty;
+
+   if (!isAdd && newBal < 0) {
+    showToast(
+     "Cannot deduct " + qty + " " + displayUnit(activeItem.unit, activeItem.category) +
+     " -- available stock is only " + prevBal.toFixed(3) + ".", true);
+    return;
+   }
 
    const { error } = await supabase.from("stores_stock_ledger").insert({
     item_id:            activeItem.id,
@@ -7163,11 +7549,133 @@ function StockLedgerSection() {
    setUpdateQty(""); setUpdateDate(today()); setUpdateSource(""); setUpdateRemark("");
    const { data: fresh } = await supabase
     .from("stores_stock_ledger").select("*").eq("item_id", activeItem.id)
-    .order("created_at", { ascending: false }).limit(100);
+    .order("created_at", { ascending: false }).limit(200);
    setLedger((fresh ?? []) as StoresStockLedger[]);
   } catch (e: unknown) {
    showToast("Error: " + (e instanceof Error ? e.message : String(e)), true);
   } finally { setSubmitting(false); }
+ };
+
+ // ---------------------------------------------------------------------------
+ // Ledger row enrichment helpers
+ // ---------------------------------------------------------------------------
+
+ // Classify a ledger row into one of the four displayed transaction types.
+ type TxType = "received" | "issued" | "returned" | "adjustment";
+ const txType = (row: StoresStockLedger): TxType => {
+  const rt = row.reference_type ?? "";
+  if (rt === "stock_add" || rt === "opening" || rt === "received_entry") return "received";
+  if (rt === "stock_deduct") return "adjustment";
+  if (rt === "dispatch") return "issued";
+  if (row.qty_received > 0 && row.qty_issued === 0) return "received";
+  if (row.qty_issued > 0 && row.qty_received === 0) {
+   // A reversal posted by an edit carries source="Issue Slip edit" with a note
+   try {
+    const p = JSON.parse(row.remark ?? "{}") as { note?: string };
+    if (p.note && p.note.includes("return")) return "returned";
+   } catch { /* ignore */ }
+   return "issued";
+  }
+  if (row.qty_received > 0) return "returned"; // partial reversal
+  return "adjustment";
+ };
+
+ // Extract all useful display fields from a ledger row's remark JSON.
+ interface RowMeta {
+  batchNo:    string;
+  jobCard:    string;
+  slipNo:     string;
+  remarkText: string;
+  source:     string;
+  material:   string;
+  invChlNo:   string;
+  partyCode:  string;
+ }
+ const parseMeta = (row: StoresStockLedger): RowMeta => {
+  const blank: RowMeta = {
+   batchNo: "", jobCard: "", slipNo: "", remarkText: "",
+   source: "", material: "", invChlNo: "", partyCode: "",
+  };
+  // Auto-deduction rows (production_rm_*) have a plain-text remark from the
+  // DB trigger, and reference_id = pulveriser_job_cards.id.
+  if (
+   row.transaction_source === "production_rm_oil" ||
+   row.transaction_source === "production_rm_sul"
+  ) {
+   const jc = row.reference_id ? jobCards[row.reference_id] : null;
+   return {
+    ...blank,
+    batchNo:    jc?.material_code ?? "",
+    jobCard:    jc ? (jc.job_number ?? jc.party_code ?? "") : "",
+    partyCode:  jc?.party_code ?? "",
+    source:     "Auto deduction",
+    remarkText: (() => {
+     const t = row.remark ?? "";
+     // Trim the verbose trigger string to the meaningful suffix.
+     const idx = t.indexOf("job card ");
+     return idx >= 0 ? t.slice(idx) : t;
+    })(),
+   };
+  }
+  let p: Record<string, unknown> = {};
+  try { p = JSON.parse(row.remark ?? "{}") as Record<string, unknown>; } catch { /* ignore */ }
+
+  if (row.reference_type === "slip") {
+   // v2 slip payload: used_for carries "Job JB-0451 / CEAT / Batch B-1024"
+   // v1 slip payload: used_for is the same string.
+   const usedFor = String(p.used_for ?? "");
+   // Parse batch and job number out of used_for (format "Job X / ... / Batch Y").
+   const batchMatch = usedFor.match(/Batch\s+([^\s/,]+)/i);
+   const jobMatch   = usedFor.match(/Job\s+([^\s/,]+)/i);
+   // Also try materials[0] for v2.
+   const mats = Array.isArray(p.materials)
+    ? (p.materials as { material_description?: string }[])
+    : [];
+   return {
+    ...blank,
+    batchNo:    batchMatch ? batchMatch[1] : "",
+    jobCard:    jobMatch   ? jobMatch[1]   : "",
+    slipNo:     String(p.slip_no ?? ""),
+    remarkText: String(p.remark ?? ""),
+    source:     "Issue Slip",
+    material:   mats.length > 0 ? (mats[0].material_description ?? "") : String(p.material_description ?? ""),
+   };
+  }
+  if (row.reference_type === "oil_issue") {
+   const jc = row.reference_id ? jobCards[row.reference_id] : null;
+   return {
+    ...blank,
+    batchNo:   jc?.material_code ?? "",
+    jobCard:   jc ? (jc.job_number ?? jc.party_code ?? "") : String(p.job_number ?? ""),
+    partyCode: jc?.party_code ?? String(p.party_code ?? ""),
+    source:    "Oil Issue",
+    remarkText: String(p.remark ?? ""),
+   };
+  }
+  if (row.reference_type === "received_entry") {
+   return {
+    ...blank,
+    source:     "Received",
+    material:   String(p.material ?? ""),
+    invChlNo:   String(p.inv_chl_no ?? ""),
+    remarkText: String(p.remark ?? ""),
+   };
+  }
+  if (row.reference_type === "supplied_entry") {
+   return {
+    ...blank,
+    source:     "Supplied",
+    material:   String(p.material ?? ""),
+    invChlNo:   String(p.inv_chl_no ?? ""),
+    remarkText: String(p.remark ?? ""),
+   };
+  }
+  // stock_add / stock_deduct / opening / dispatch / other
+  return {
+   ...blank,
+   source:     String(p.source ?? ""),
+   remarkText: String(p.remark ?? ""),
+  };
  };
 
  const sourceLabel = (row: StoresStockLedger): string => {
@@ -7199,6 +7707,19 @@ function StockLedgerSection() {
   const threshold = getEffectiveThreshold(activeItem);
   const below     = threshold != null && bal < threshold;
   const sources   = mode === "add" ? ADD_SOURCES : DEDUCT_SOURCES;
+
+  // Running balance per ledger row. Rows are stored newest-first, so walk
+  // them oldest -> newest and accumulate over GENUINE movement rows only
+  // (zero-qty logbook rows and sheet-anchored rows carry the previous
+  // balance forward instead of zeroing it).
+  const rowBalances: Record<string, number> = {};
+  {
+   let running = 0;
+   for (const row of [...ledger].reverse()) {
+    if (isStockMovementRow(row)) running += rowNetMovement(row);
+    rowBalances[row.id] = running;
+   }
+  }
 
   return (
    <>
@@ -7346,88 +7867,185 @@ function StockLedgerSection() {
 
     {/* Ledger history */}
     <div className="card">
-     <h3>Stock Movement History (last 100)</h3>
+     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+      <h3 style={{ margin: 0 }}>Stock Movement History</h3>
+      {/* Filter chips */}
+      <div style={{ display: "flex", gap: 8 }}>
+       <button type="button"
+        className={"chip" + (histTxType === "all" ? " selected" : "")}
+        onClick={() => setHistTxType("all")}
+        style={{ padding: "4px 10px", fontSize: 12 }}>
+        All
+       </button>
+       <button type="button"
+        className={"chip" + (histTxType === "received" ? " selected" : "")}
+        onClick={() => setHistTxType("received")}
+        style={{ padding: "4px 10px", fontSize: 12 }}>
+        Received
+       </button>
+       <button type="button"
+        className={"chip" + (histTxType === "issued" ? " selected" : "")}
+        onClick={() => setHistTxType("issued")}
+        style={{ padding: "4px 10px", fontSize: 12 }}>
+        Issued
+       </button>
+       <button type="button"
+        className={"chip" + (histTxType === "returned" ? " selected" : "")}
+        onClick={() => setHistTxType("returned")}
+        style={{ padding: "4px 10px", fontSize: 12 }}>
+        Returned
+       </button>
+       <button type="button"
+        className={"chip" + (histTxType === "adjustment" ? " selected" : "")}
+        onClick={() => setHistTxType("adjustment")}
+        style={{ padding: "4px 10px", fontSize: 12 }}>
+        Adjustment
+       </button>
+      </div>
+     </div>
+
+     {/* Search and date filters */}
+     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 150px 150px", gap: 10, marginBottom: 14 }}>
+      <input type="text"
+       placeholder="Search batch number, job card, slip no..."
+       value={histSearch}
+       onChange={e => setHistSearch(e.target.value)}
+       style={{ fontSize: 13 }} />
+      <div />
+      <div>
+       <label style={{ fontSize: 11, color: "var(--ink-soft)", marginBottom: 2 }}>From Date</label>
+       <DateField value={histDateFrom} onChange={setHistDateFrom} />
+      </div>
+      <div>
+       <label style={{ fontSize: 11, color: "var(--ink-soft)", marginBottom: 2 }}>To Date</label>
+       <DateField value={histDateTo} onChange={setHistDateTo} />
+      </div>
+     </div>
+
      {ledgerLoading
       ? <div className="empty">Loading...</div>
-      : ledger.length === 0
-       ? <div className="empty">No transactions yet.</div>
-       : (
-        <div style={{ overflowX: "auto" }}>
-         <table className="dash" style={{ minWidth: 660 }}>
-          <thead>
-           <tr>
-            <th>Date</th>
-            <th>Source / Reason</th>
-            <th style={{ textAlign: "right", color: "var(--ok)" }}>+ Received</th>
-            <th style={{ textAlign: "right", color: "var(--warn)" }}>- Issued</th>
-            <th style={{ textAlign: "right", color: "var(--clay)" }}>Dispatch</th>
-            <th style={{ textAlign: "right" }}>Balance</th>
-            <th>Remark</th>
-           </tr>
-          </thead>
-          <tbody>
-           {ledger.map(row => {
-            let remarkText = "";
-            try {
-             const p = JSON.parse(row.remark ?? "{}") as { remark?: string | null };
-             remarkText = p.remark ?? "";
-            } catch { remarkText = row.remark ?? ""; }
-            return (
-             <tr key={row.id} style={{
-              background:
-               row.reference_type === "stock_add"    ? "rgba(27,94,32,.05)"
-               : row.reference_type === "stock_deduct" ? "rgba(211,47,47,.04)"
-               : row.reference_type === "production_fg" ? "rgba(21,101,192,.04)"
-               : undefined,
-             }}>
-              <td style={{ whiteSpace: "nowrap" }}>{fmtDate(row.transaction_date)}</td>
-              <td>
-               <span style={{
-                display: "inline-block", padding: "1px 8px", borderRadius: 8,
-                fontSize: 11, fontWeight: 700,
-                background:
-                 row.reference_type === "stock_add"    ? "var(--ok-soft)"
-                 : row.reference_type === "stock_deduct" ? "var(--warn-soft)"
-                 : row.reference_type === "production_fg" ? "#e3f2fd"
-                 : row.transaction_source === "production_fg"      ? "#e3f2fd"
-                 : row.transaction_source.includes("production") ? "var(--clay-soft)"
-                 : "var(--line)",
-                color:
-                 row.reference_type === "stock_add"    ? "var(--ok)"
-                 : row.reference_type === "stock_deduct" ? "var(--warn)"
-                 : row.reference_type === "production_fg" ? "#1565c0"
-                 : row.transaction_source === "production_fg"      ? "#1565c0"
-                 : row.transaction_source.includes("production") ? "var(--clay)"
-                 : "var(--ink-soft)",
-               }}>
-                {sourceLabel(row)}
-               </span>
-              </td>
-              <td style={{ textAlign: "right", color: row.qty_received > 0 ? "var(--ok)" : undefined,
-               fontWeight: row.qty_received > 0 ? 700 : undefined }}>
-               {row.qty_received > 0 ? "+" + fmt(row.qty_received) : <span style={{ color: "var(--line)" }}>�</span>}
-              </td>
-              <td style={{ textAlign: "right", color: row.qty_issued > 0 ? "var(--warn)" : undefined,
-               fontWeight: row.qty_issued > 0 ? 700 : undefined }}>
-               {row.qty_issued > 0 ? "-" + fmt(row.qty_issued) : <span style={{ color: "var(--line)" }}>�</span>}
-              </td>
-              <td style={{ textAlign: "right", color: row.dispatch_qty > 0 ? "var(--clay)" : undefined }}>
-               {row.dispatch_qty > 0 ? fmt(row.dispatch_qty) : <span style={{ color: "var(--line)" }}>�</span>}
-              </td>
-              <td style={{ textAlign: "right", fontWeight: 700,
-               color: row.closing_balance < 0 ? "var(--warn)" : undefined }}>
-               {fmt(row.closing_balance, 3)}
-              </td>
-              <td style={{ fontSize: 11, color: "var(--ink-soft)", maxWidth: 160, whiteSpace: "normal" }}>
-               {remarkText || "�"}
-              </td>
-             </tr>
-            );
-           })}
-          </tbody>
-         </table>
-        </div>
-       )
+      : (() => {
+         // Filter ledger rows: skip zero-qty logbook rows, apply filters
+         const relevantRows = ledger.filter(row => {
+          // Hide zero-qty logbook rows (no actual movement)
+          if (row.qty_received === 0 && row.qty_issued === 0 && row.dispatch_qty === 0) return false;
+          // Transaction type filter
+          if (histTxType !== "all" && txType(row) !== histTxType) return false;
+          // Date range filter
+          if (histDateFrom && row.transaction_date < histDateFrom) return false;
+          if (histDateTo && row.transaction_date > histDateTo) return false;
+          // Search filter: batch number, job card, slip no
+          if (histSearch.trim()) {
+           const meta = parseMeta(row);
+           const needle = histSearch.trim().toLowerCase();
+           const haystack = [
+            meta.batchNo, meta.jobCard, meta.slipNo, meta.remarkText,
+            meta.material, meta.invChlNo, meta.partyCode,
+           ].join(" ").toLowerCase();
+           if (!haystack.includes(needle)) return false;
+          }
+          return true;
+         });
+
+         return relevantRows.length === 0
+          ? <div className="empty">
+            {histTxType !== "all" || histSearch || histDateFrom || histDateTo
+             ? "No matching transactions found."
+             : "No transactions yet."}
+           </div>
+          : (
+           <div style={{ overflowX: "auto" }}>
+            <table className="dash" style={{ minWidth: 900 }}>
+             <thead>
+              <tr>
+               <th>Date</th>
+               <th>Material Name</th>
+               <th>Material Code</th>
+               <th>Transaction Type</th>
+               <th style={{ textAlign: "right" }}>Quantity</th>
+               <th>Batch Number</th>
+               <th>Job Card</th>
+               <th>Issue Slip No.</th>
+               <th>Remarks</th>
+              </tr>
+             </thead>
+             <tbody>
+              {relevantRows.map(row => {
+               const meta = parseMeta(row);
+               const type = txType(row);
+               const qty = row.qty_received > 0 ? row.qty_received : (row.qty_issued > 0 ? row.qty_issued : row.dispatch_qty);
+               const unit = displayUnit(activeItem.unit, activeItem.category);
+               return (
+                <tr key={row.id} style={{
+                 background:
+                  type === "received"   ? "rgba(27,94,32,.05)"
+                  : type === "issued"   ? "rgba(211,47,47,.04)"
+                  : type === "returned" ? "rgba(255,152,0,.06)"
+                  : undefined,
+                }}>
+                 <td style={{ whiteSpace: "nowrap", fontSize: 13 }}>{fmtDate(row.transaction_date)}</td>
+                 <td style={{ fontWeight: 600, fontSize: 13, maxWidth: 180 }}>
+                  {activeItem.item_name}
+                 </td>
+                 <td style={{ fontSize: 12, color: "var(--ink-soft)" }}>
+                  {activeItem.item_code}
+                 </td>
+                 <td>
+                  <span style={{
+                   display: "inline-block", padding: "2px 9px", borderRadius: 10,
+                   fontSize: 11, fontWeight: 700, whiteSpace: "nowrap",
+                   background:
+                    type === "received"   ? "var(--ok-soft)"
+                    : type === "issued"   ? "var(--warn-soft)"
+                    : type === "returned" ? "rgba(255,152,0,.15)"
+                    : "var(--line)",
+                   color:
+                    type === "received"   ? "var(--ok)"
+                    : type === "issued"   ? "var(--warn)"
+                    : type === "returned" ? "#e65100"
+                    : "var(--ink-soft)",
+                  }}>
+                   {type === "received" ? "Received" : type === "issued" ? "Issued" : type === "returned" ? "Returned" : "Adjustment"}
+                  </span>
+                 </td>
+                 <td style={{
+                  textAlign: "right", fontSize: 14, fontWeight: 700,
+                  color: type === "received" ? "var(--ok)" : type === "issued" ? "var(--warn)" : "var(--clay)",
+                 }}>
+                  {type === "received" ? "+" : type === "issued" ? "-" : ""}{fmt(qty, 3)} {unit}
+                 </td>
+                 <td style={{ fontSize: 12, fontWeight: 600, color: meta.batchNo ? "var(--clay)" : "var(--ink-soft)" }}>
+                  {meta.batchNo || "—"}
+                 </td>
+                 <td style={{ fontSize: 12, fontWeight: 600, color: meta.jobCard ? "var(--clay)" : "var(--ink-soft)" }}>
+                  {meta.jobCard || "—"}
+                 </td>
+                 <td style={{ fontSize: 12, color: meta.slipNo ? "var(--ink)" : "var(--ink-soft)" }}>
+                  {meta.slipNo || "—"}
+                 </td>
+                 <td style={{ fontSize: 11, color: "var(--ink-soft)", maxWidth: 200, whiteSpace: "normal" }}>
+                  {meta.remarkText || (meta.invChlNo ? `Inv/Chl: ${meta.invChlNo}` : (meta.material ? meta.material : "—"))}
+                 </td>
+                </tr>
+               );
+              })}
+             </tbody>
+            </table>
+
+            {relevantRows.length < ledger.filter(r => r.qty_received > 0 || r.qty_issued > 0 || r.dispatch_qty > 0).length && (
+             <div style={{ fontSize: 12, color: "var(--ink-soft)", marginTop: 10, fontStyle: "italic" }}>
+              Showing {relevantRows.length} of {ledger.filter(r => r.qty_received > 0 || r.qty_issued > 0 || r.dispatch_qty > 0).length} total transactions (filtered by {
+               [
+                histTxType !== "all" ? "type" : null,
+                histSearch ? "search" : null,
+                histDateFrom || histDateTo ? "date range" : null,
+               ].filter(Boolean).join(", ")
+              })
+             </div>
+            )}
+           </div>
+          );
+        })()
      }
     </div>
    </>
@@ -7511,15 +8129,35 @@ function StockLedgerSection() {
 }
 
 // =============================================================================
-// TAB 4 -- ISSUE SLIP
+// TAB 4 -- ISSUE SLIP (multi-material)
 //
-// Fields matching the physical JSCI/STORE/02 form:
-//  No. | Plant | Date | Material Description | Unit |
-//  Quantity Required | Quantity Issued | Used For | Remaining | Remark
+// Fields matching the physical JSCI/STORE/02 form, extended so ONE slip can
+// carry MULTIPLE raw materials / oils for the same production / job card:
+//   No. | Plant | Date | Material Description (x N) | Unit |
+//   Quantity Required | Raw Material Issued | Used For | Remaining | Remark
 //
-// Remaining = current stock balance - Quantity Issued (computed live).
+// - Each material line selects an item from the existing material master
+//   (stores_stock_items: item_id + item_code) with its own qty.
+// - One Stock Ledger movement row is written per material, linked to the
+//   slip's group id (reference_id) so edits update the SAME rows.
+// - Editing a slip recalculates only the DIFFERENCE per material:
+//     Stock Adjustment = Initially Issued - Final Actual
+//     positive -> qty added back; negative -> additional qty deducted;
+//     zero -> no ledger change. The full final qty is never deducted again.
 // =============================================================================
 
+// One saved material line inside a slip (v2 payload).
+interface SlipMaterialSaved {
+ material_description: string;
+ item_id: string;
+ item_code: string;
+ unit: string;
+ qty_required: number;
+ qty_issued: number;
+}
+
+// Legacy (v1) payload -- a single material per slip. Kept so existing
+// history rows and the Job Card "bags issued" view keep parsing.
 interface SlipPayload {
  slip_no: string;
  plant: string;
@@ -7535,6 +8173,78 @@ interface SlipPayload {
  planned_production: number | null;
 }
 
+// v2 payload -- multiple materials per slip. Stored on every movement row
+// of the slip group.
+interface SlipPayloadV2 {
+ version: 2;
+ slip_no: string;
+ plant: string;
+ date: string;
+ used_for: string;
+ remark: string;
+ planned_production: number | null;
+ materials: SlipMaterialSaved[];
+}
+
+// One editable material line in the form.
+interface SlipMaterialLine {
+ item_id: string;
+ qty_required: string;
+ qty_issued: string;
+ row_id: string | null;   // existing ledger movement row when editing
+}
+
+// One history entry (a slip group).
+interface SlipHistoryEntry {
+ group_id: string;
+ date: string;
+ slip_no: string;
+ plant: string;
+ used_for: string;
+ remark: string;
+ planned_production: number | null;
+ materials: SlipMaterialSaved[];
+ row_count: number;
+}
+
+function blankSlipLine(): SlipMaterialLine {
+ return { item_id: "", qty_required: "", qty_issued: "", row_id: null };
+}
+
+// Parse one ledger row's remark (v2 or legacy) into history materials.
+function parseSlipRemark(row: { transaction_date: string; remark: string | null }): Omit<SlipHistoryEntry, "group_id" | "row_count"> | null {
+ try {
+  const p = JSON.parse(row.remark ?? "{}") as Partial<SlipPayload> & Partial<SlipPayloadV2>;
+  const base = {
+   date:     row.transaction_date,
+   slip_no:  p.slip_no ?? "",
+   plant:    p.plant ?? "",
+   used_for: (p as Partial<SlipPayloadV2>).used_for ?? (p as Partial<SlipPayload>).used_for ?? "",
+   remark:   p.remark ?? "",
+   planned_production: p.planned_production ?? null,
+  };
+  const v2 = p as Partial<SlipPayloadV2>;
+  if (Array.isArray(v2.materials) && v2.materials.length > 0) {
+   return { ...base, materials: v2.materials };
+  }
+  const legacy = p as Partial<SlipPayload>;
+  if (legacy.material_description) {
+   return {
+    ...base,
+    materials: [{
+     material_description: legacy.material_description,
+     item_id: legacy.item_id ?? "",
+     item_code: "",
+     unit: legacy.unit ?? "kg",
+     qty_required: legacy.qty_required ?? 0,
+     qty_issued: legacy.qty_issued ?? 0,
+    }],
+   };
+  }
+  return null;
+ } catch { return null; }
+}
+
 function IssueSlipSection({ prefill, onPrefillConsumed }: {
  prefill?: SlipPrefill | null;
  onPrefillConsumed?: () => void;
@@ -7543,24 +8253,32 @@ function IssueSlipSection({ prefill, onPrefillConsumed }: {
  const { showToast } = useToast();
  const supabase = createClient();
 
- const [items, setItems]          = useState<StoresStockItem[]>([]);
- const [loading, setLoading]        = useState(true);
- const [selectedItemId, setSelectedItemId] = useState("");
- const [currentBalance, setCurrentBalance] = useState<number | null>(null);
+ const [items, setItems]      = useState<StoresStockItem[]>([]);
+ const [loading, setLoading]   = useState(true);
 
- // Form fields
- const [slipNo, setSlipNo]      = useState("");
- const [plant, setPlant]       = useState("");
- const [slipDate, setSlipDate]    = useState(today());
- const [qtyRequired, setQtyRequired] = useState("");
- const [qtyIssued, setQtyIssued]   = useState("");
- const [usedFor, setUsedFor]     = useState("");
- const [remark, setRemark]      = useState("");
+ // Header fields (shared by all material lines)
+ const [slipNo, setSlipNo]   = useState("");
+ const [plant, setPlant]    = useState("");
+ const [slipDate, setSlipDate] = useState(today());
+ const [usedFor, setUsedFor]  = useState("");
+ const [remark, setRemark]   = useState("");
  const [plannedProduction, setPlannedProduction] = useState<number | null>(null);
- const [submitting, setSubmitting]  = useState(false);
+ const [submitting, setSubmitting] = useState(false);
+
+ // Material lines (at least one is always present)
+ const [lines, setLines] = useState<SlipMaterialLine[]>([blankSlipLine()]);
+ // Live stock per line index (null while loading)
+ const [lineBals, setLineBals] = useState<Record<number, number | null>>({});
+
+ // Edit state: group id of the slip being edited + per-item movement tracking
+ const [editGroupId, setEditGroupId] = useState<string | null>(null);
+ // item_id -> all movement row ids for that item in the group
+ const [editItemRows, setEditItemRows] = useState<Record<string, string[]>>({});
+ // item_id -> total issued qty across all group rows for that item
+ const [editItemTotals, setEditItemTotals] = useState<Record<string, number>>({});
 
  // History
- const [recentSlips, setRecentSlips] = useState<SlipPayload[]>([]);
+ const [recentSlips, setRecentSlips] = useState<SlipHistoryEntry[]>([]);
  const [histLoading, setHistLoading] = useState(true);
 
  const loadItems = useCallback(async () => {
@@ -7577,213 +8295,476 @@ function IssueSlipSection({ prefill, onPrefillConsumed }: {
   setHistLoading(true);
   const { data } = await supabase
    .from("stores_stock_ledger")
-   .select("remark")
+   .select("id, item_id, reference_id, transaction_date, remark, qty_issued, created_at")
    .eq("reference_type", "slip")
    .order("created_at", { ascending: false })
-   .limit(30);
-  if (data) {
-   const parsed: SlipPayload[] = [];
-   for (const row of data as { remark: string | null }[]) {
-    try {
-     const p = JSON.parse(row.remark ?? "{}") as Partial<SlipPayload>;
-     if (p.material_description) parsed.push(p as SlipPayload);
-    } catch { /* skip */ }
+   .limit(200);
+  const rows = (data ?? []) as {
+   id: string; item_id: string; reference_id: string | null;
+   transaction_date: string; remark: string | null; qty_issued: number;
+  }[];
+  // Group movement rows: rows of one slip share reference_id (= group id).
+  // Legacy rows have no reference_id and stand alone.
+  const counts = new Map<string, number>();
+  const entries = new Map<string, Omit<SlipHistoryEntry, "group_id" | "row_count">>();
+  const order: string[] = [];
+  for (const row of rows) {
+   const gid = row.reference_id ?? row.id;
+   counts.set(gid, (counts.get(gid) ?? 0) + 1);
+   if (!entries.has(gid)) {
+    const entry = parseSlipRemark(row);
+    if (entry) { entries.set(gid, entry); order.push(gid); }
    }
-   setRecentSlips(parsed);
   }
+  setRecentSlips(
+   order.map(gid => ({
+    group_id: gid,
+    ...entries.get(gid)!,
+    row_count: counts.get(gid) ?? 1,
+   })).slice(0, 30)
+  );
   setHistLoading(false);
  }, [supabase]);
 
  useEffect(() => { loadItems(); loadSlips(); }, [loadItems, loadSlips]);
 
- const handleItemChange = async (itemId: string) => {
-  setSelectedItemId(itemId);
-  setCurrentBalance(null);
+ // Selecting a material on a line: remember the item and load its live stock.
+ const handleLineItemChange = async (idx: number, itemId: string) => {
+  setLines(prev => prev.map((ln, i) =>
+   i === idx ? { ...ln, item_id: itemId, row_id: ln.row_id } : ln
+  ));
+  setLineBals(prev => ({ ...prev, [idx]: null }));
   if (!itemId) return;
-  const { data } = await supabase
-   .from("stores_stock_ledger")
-   .select("closing_balance")
-   .eq("item_id", itemId)
-   .order("created_at", { ascending: false })
-   .limit(1).maybeSingle();
-  setCurrentBalance((data as { closing_balance: number } | null)?.closing_balance ?? 0);
+  const bal = await fetchCurrentStock(supabase, itemId);
+  setLineBals(prev => ({ ...prev, [idx]: bal }));
  };
 
- // Apply a one-click prefill coming from a Job Card. Runs once items are loaded
- // so we can auto-select a matching stock item by name. Consumed immediately so
- // it doesn't re-apply while the user edits the form.
+ const addLine = () => setLines(prev => [...prev, blankSlipLine()]);
+ const removeLine = (idx: number) => {
+  if (lines.length <= 1) { setLines([blankSlipLine()]); setLineBals({}); return; }
+  setLines(prev => prev.filter((_, i) => i !== idx));
+  setLineBals(prev => {
+   const next: Record<number, number | null> = {};
+   Object.entries(prev).forEach(([k, v]) => {
+    const i = Number(k);
+    if (i < idx) next[i] = v;
+    else if (i > idx) next[i - 1] = v;
+   });
+   return next;
+  });
+ };
+
+ const setLineField = (idx: number, key: "qty_required" | "qty_issued", val: string) => {
+  setLines(prev => prev.map((ln, i) => i === idx ? { ...ln, [key]: val } : ln));
+ };
+
+ // Apply a one-click prefill coming from a Job Card. Runs once items are
+ // loaded so the first material line can be auto-selected by name.
  useEffect(() => {
   if (!prefill || loading) return;
-  // For raw materials, prefill the manual qty fields from the job card's oil required.
-  // For packing materials, qty_required is auto-calculated from planned production
-  // and qty_issued must always start empty (storekeeper fills it in manually).
-  if (prefill.qtyRequired != null) {
-   setQtyRequired(String(prefill.qtyRequired));
-  }
-  // qtyIssued intentionally NOT pre-filled � storekeeper must enter it manually
   if (prefill.usedFor) setUsedFor(prefill.usedFor);
   if (prefill.remark)  setRemark(prefill.remark);
   setPlannedProduction(prefill.plannedProduction ?? null);
+  if (prefill.qtyRequired != null) {
+   setLines(prev => prev.map((ln, i) =>
+    i === 0 ? { ...ln, qty_required: String(prefill.qtyRequired) } : ln
+   ));
+  }
   if (prefill.matchItemName) {
    const needle = prefill.matchItemName.trim().toLowerCase();
    const match = items.find(i =>
     i.item_name.toLowerCase().includes(needle) || needle.includes(i.item_name.toLowerCase())
    );
-   if (match) void handleItemChange(match.id);
+   if (match) void handleLineItemChange(0, match.id);
   }
   onPrefillConsumed?.();
   // eslint-disable-next-line react-hooks/exhaustive-deps
  }, [prefill, loading, items]);
 
- const selectedItem  = items.find(i => i.id === selectedItemId);
- const qtyIssuedNum  = Number(qtyIssued);
- const qtyRequiredNum = Number(qtyRequired);
- const remaining   = currentBalance != null && Number.isFinite(qtyIssuedNum) && qtyIssuedNum >= 0
-  ? currentBalance - qtyIssuedNum
-  : null;
-
- // Auto-calculate bags required for packing materials:
- //   Bags Required = Planned Production (kg) / Bag Weight (kg)
- const bagWeight = selectedItem?.category === "packaging_material"
-  ? parseBagWeight(selectedItem.item_name)
-  : null;
- const bagsQtyRequired: number | null =
-  bagWeight != null && plannedProduction != null
-   ? Math.ceil(plannedProduction / bagWeight)
-   : null;
-
  const reset = () => {
-  setSelectedItemId(""); setCurrentBalance(null);
+  setLines([blankSlipLine()]);
+  setLineBals({});
   setSlipNo(""); setPlant(""); setSlipDate(today());
-  setQtyRequired(""); setQtyIssued(""); setUsedFor(""); setRemark("");
-  setPlannedProduction(null);
+  setUsedFor(""); setRemark(""); setPlannedProduction(null);
+  setEditGroupId(null); setEditItemRows({}); setEditItemTotals({});
  };
 
+ // -- Edit an existing slip: load all its material lines back into the form
+ const startEdit = async (entry: SlipHistoryEntry) => {
+  const { data } = await supabase
+   .from("stores_stock_ledger")
+   .select("id, item_id, qty_issued")
+   .eq("reference_type", "slip")
+   .or(`id.eq.${entry.group_id},reference_id.eq.${entry.group_id}`);
+  const rows = ((data ?? []) as { id: string; item_id: string; qty_issued: number }[])
+   .filter(r => (r.qty_issued ?? 0) > 0);
+  const fallbackItemId = rows[0]?.item_id ?? "";   // legacy slips store the
+  // material's item_id on the ledger row even when the old remark lacks it.
+
+  // Per-material roll-up of the group's active movement rows. A material can
+  // have more than one live row when an earlier edit had to post a difference
+  // row (RLS-blocked update), so we track them all.
+  const itemRows: Record<string, string[]> = {};      // item_id -> row ids
+  const itemTotals: Record<string, number> = {};      // item_id -> total issued
+  for (const r of rows) {
+   (itemRows[r.item_id] ??= []).push(r.id);
+   itemTotals[r.item_id] = (itemTotals[r.item_id] ?? 0) + (r.qty_issued ?? 0);
+  }
+
+  const newLines: SlipMaterialLine[] = entry.materials.map(m => {
+   const itemId = m.item_id || fallbackItemId;
+   return {
+    item_id: itemId,
+    qty_required: m.qty_required > 0 ? String(m.qty_required) : "",
+    qty_issued: String(m.qty_issued),
+    row_id: itemRows[itemId]?.[0] ?? null,   // primary row of this material
+   };
+  });
+  if (newLines.length === 0) newLines.push(blankSlipLine());
+
+  setSlipNo(entry.slip_no ?? "");
+  setPlant(entry.plant ?? "");
+  setSlipDate(entry.date || today());
+  setUsedFor(entry.used_for ?? "");
+  setRemark(entry.remark ?? "");
+  setPlannedProduction(entry.planned_production ?? null);
+  setEditGroupId(entry.group_id);
+  setEditItemRows(itemRows);
+  setEditItemTotals(itemTotals);
+  setLines(newLines);
+  setLineBals({});
+  // Live stock for every line's material
+  const bals = await Promise.all(
+   newLines.map(ln => ln.item_id ? fetchCurrentStock(supabase, ln.item_id) : Promise.resolve(null))
+  );
+  const balMap: Record<number, number | null> = {};
+  bals.forEach((b, i) => { if (newLines[i].item_id) balMap[i] = b; });
+  setLineBals(balMap);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+ };
+
+ const cancelEdit = () => { reset(); loadSlips(); };
+
+ // -- Save / update the slip -----------------------------------------------
  const handleIssue = async () => {
-  if (!selectedItemId || !qtyIssued.trim() || !user) {
-   showToast("Select a material and enter Quantity Issued.", true); return;
+  if (!user || submitting) return;
+
+  // Validate: every filled line needs a material and a positive qty.
+  for (let i = 0; i < lines.length; i++) {
+   const ln = lines[i];
+   if (!ln.item_id && !ln.row_id) continue;                 // blank line, ignore
+   if (ln.item_id && !(Number(ln.qty_issued) > 0)) {
+    const it = items.find(x => x.id === ln.item_id);
+    showToast("Enter Raw Material Issued (greater than 0) for " + (it?.item_name ?? "material") + ".", true);
+    return;
+   }
   }
-  if (!Number.isFinite(qtyIssuedNum) || qtyIssuedNum <= 0) {
-   showToast("Enter a valid Quantity Issued (greater than 0).", true); return;
+  const hasMaterial = lines.some(ln => ln.item_id && Number(ln.qty_issued) > 0);
+  if (!hasMaterial) {
+   showToast("Select at least one material and enter its Raw Material Issued quantity.", true);
+   return;
   }
+
   setSubmitting(true);
   try {
-   const prevBal = currentBalance ?? 0;
-   const newBal = prevBal - qtyIssuedNum;
+   let groupId = editGroupId;
+   const touchedRowIds: string[] = [];
+   const finalMaterials: SlipMaterialSaved[] = [];
 
-   const payload: SlipPayload = {
-    slip_no:       slipNo.trim(),
-    plant:        plant,
-    date:         slipDate,
-    material_description: selectedItem?.item_name ?? selectedItemId,
-    unit:         displayUnit(selectedItem?.unit ?? "kg", selectedItem?.category),
-    qty_required:     bagsQtyRequired ?? (Number.isFinite(qtyRequiredNum) ? qtyRequiredNum : 0),
-    qty_issued:      qtyIssuedNum,
-    used_for:       usedFor.trim(),
-    remaining:      newBal,
-    remark:        remark.trim(),
-    item_id:       selectedItemId,
-    planned_production: plannedProduction,
+   // -- Pass 1: pre-validate every additional deduction against live stock --
+   // Aggregate the FINAL target qty per item_id across all lines (multiple
+   // lines for the same item are allowed and treated as one total).
+   const targetQtyByItem: Record<string, number> = {};
+   for (const ln of lines) {
+    if (!ln.item_id || !(Number(ln.qty_issued) > 0)) continue;
+    targetQtyByItem[ln.item_id] =
+     (targetQtyByItem[ln.item_id] ?? 0) + Number(ln.qty_issued);
+   }
+   const liveBal: Record<string, number> = {};
+   const runBal:  Record<string, number> = {};
+   for (const [itemId, finalQty] of Object.entries(targetQtyByItem)) {
+    const prevQty = editItemTotals[itemId] ?? 0;
+    const need = finalQty - prevQty;
+    if (need <= 0) continue;
+    const live = await fetchCurrentStock(supabase, itemId);
+    liveBal[itemId] = live;
+    runBal[itemId]  = live;
+    if (live < need) {
+     const it   = items.find(x => x.id === itemId);
+     const unit = it ? displayUnit(it.unit, it.category) : "kg";
+     showToast(
+      "Insufficient stock for " + (it?.item_name ?? "material") + ": available " +
+      live.toFixed(3) + " " + unit + ", additional requirement " + need + ".", true);
+     return;
+    }
+    runBal[itemId] -= need;
+   }
+
+   // Helper: get (or lazily fetch) the projected balance for an item.
+   const getBal = async (itemId: string): Promise<number> => {
+    if (runBal[itemId] != null) return runBal[itemId];
+    const live = liveBal[itemId] ?? await fetchCurrentStock(supabase, itemId);
+    liveBal[itemId] = live;
+    runBal[itemId]  = live;
+    return live;
    };
 
-   const { error } = await supabase.from("stores_stock_ledger").insert({
-    item_id:      selectedItemId,
-    factory_id:     selectedItem?.factory_id ?? null,
-    transaction_date:  slipDate,
-    transaction_source: "manual",
-    qty_received:    0,
-    qty_issued:     qtyIssuedNum,
-    dispatch_qty:    0,
-    closing_balance:  newBal,
-    reference_type:   "slip",
-    remark:       JSON.stringify(payload),
-    entered_by:     user.id,
-   });
+   // -- Pass 2: neutralise items that have been reduced or removed ----------
+   // For each item that was previously issued in this group, if its final
+   // target qty is less than the previous total, return the difference.
+   for (const [origItemId, origTotal] of Object.entries(editItemTotals)) {
+    const finalQty = targetQtyByItem[origItemId] ?? 0;
+    if (finalQty >= origTotal) continue;           // unchanged or increased
+    const reduction = origTotal - finalQty;
+    const bal = await getBal(origItemId);
+    const newBal = bal + reduction;
+    runBal[origItemId] = newBal;
+    const origRows = editItemRows[origItemId] ?? [];
+    for (const rid of origRows) {
+     const { error: updErr } = await supabase.from("stores_stock_ledger")
+      .update({ qty_issued: finalQty > 0 ? finalQty : 0, closing_balance: newBal })
+      .eq("id", rid);
+     if (updErr) {
+      const revFact = items.find(x => x.id === origItemId)?.factory_id
+        ?? (items[0]?.factory_id ?? null);
+      await supabase.from("stores_stock_ledger").insert({
+       item_id: origItemId, factory_id: revFact,
+       transaction_date: slipDate, transaction_source: "manual",
+       qty_received: reduction, qty_issued: 0, dispatch_qty: 0,
+       closing_balance: newBal,
+       reference_type: "slip", reference_id: rid,
+       remark: JSON.stringify({ source: "Issue Slip edit", note: "quantity reduced" }),
+       entered_by: user.id,
+      });
+     }
+     if (!touchedRowIds.includes(rid)) touchedRowIds.push(rid);
+    }
+   }
 
-   if (error) { showToast("Save failed: " + error.message, true); return; }
+   // -- Pass 3: apply each line's final qty ---------------------------------
+   for (let i = 0; i < lines.length; i++) {
+    const ln     = lines[i];
+    const item   = items.find(x => x.id === ln.item_id) ?? null;
+    if (!item || !(Number(ln.qty_issued) > 0)) continue;
+    const qty    = Number(ln.qty_issued);
+    const unit   = displayUnit(item.unit, item.category);
+    const qtyReq = Number(ln.qty_required) || 0;
 
+    const prevQty    = editItemTotals[item.id] ?? 0;
+    const existRows  = editItemRows[item.id] ?? [];
+    const alreadyIn  = finalMaterials.some(m => m.item_id === item.id);
+    if (alreadyIn) continue;   // aggregated below when multiple lines share one item
+
+    if (editGroupId && prevQty > 0 && existRows.length > 0) {
+     // Existing material: adjust the primary movement row's qty_issued.
+     const delta = qty - prevQty;
+     const newBal = (await getBal(item.id)) - (delta > 0 ? delta : 0)
+       + (delta < 0 ? -delta : 0);
+     runBal[item.id] = newBal;
+     const primary = existRows[0];
+     if (delta !== 0) {
+      const { error: updErr } = await supabase.from("stores_stock_ledger")
+       .update({ qty_issued: qty, closing_balance: newBal, transaction_date: slipDate })
+       .eq("id", primary);
+      if (updErr) {
+       const { error: dErr } = await supabase.from("stores_stock_ledger").insert({
+        item_id: item.id, factory_id: item.factory_id,
+        transaction_date: slipDate, transaction_source: "manual",
+        qty_received: delta < 0 ? -delta : 0,
+        qty_issued:   delta > 0 ?  delta : 0,
+        dispatch_qty: 0, closing_balance: newBal,
+        reference_type: "slip", reference_id: groupId as string,
+        remark: JSON.stringify({ source: "Issue Slip edit", item: item.item_name }),
+        entered_by: user.id,
+       });
+       if (dErr) showToast("Adjustment failed for " + item.item_name + ": " + dErr.message, true);
+      }
+     }
+     setLineBals(prev => ({ ...prev, [i]: newBal }));
+     existRows.forEach(rid => { if (!touchedRowIds.includes(rid)) touchedRowIds.push(rid); });
+    } else {
+     // New material for this group (or brand-new slip): deduct full qty.
+     const cur    = await getBal(item.id);
+     const newBal = cur - qty;
+     runBal[item.id] = newBal;
+     if (!groupId) {
+      const { data: firstRow, error: insErr } = await supabase.from("stores_stock_ledger").insert({
+       item_id: item.id, factory_id: item.factory_id,
+       transaction_date: slipDate, transaction_source: "manual",
+       qty_received: 0, qty_issued: qty, dispatch_qty: 0,
+       closing_balance: newBal,
+       reference_type: "slip", remark: "{}",
+       entered_by: user.id,
+      }).select("id").single();
+      if (insErr || !firstRow) {
+       showToast("Save failed: " + (insErr?.message ?? "unknown"), true); return;
+      }
+      groupId = firstRow.id;
+      await supabase.from("stores_stock_ledger")
+       .update({ reference_id: firstRow.id }).eq("id", firstRow.id);
+      touchedRowIds.push(firstRow.id);
+     } else {
+      const { error: insErr } = await supabase.from("stores_stock_ledger").insert({
+       item_id: item.id, factory_id: item.factory_id,
+       transaction_date: slipDate, transaction_source: "manual",
+       qty_received: 0, qty_issued: qty, dispatch_qty: 0,
+       closing_balance: newBal,
+       reference_type: "slip", reference_id: groupId as string,
+       remark: "{}", entered_by: user.id,
+      });
+      if (insErr) {
+       showToast("Could not issue " + item.item_name + ": " + insErr.message, true); return;
+      }
+     }
+     setLineBals(prev => ({ ...prev, [i]: newBal }));
+    }
+    finalMaterials.push({
+     material_description: item.item_name,
+     item_id: item.id, item_code: item.item_code, unit,
+     qty_required: qtyReq, qty_issued: qty,
+    });
+   }
+
+   // Handle case: multiple lines share the same item_id (combined qty).
+   // Insert one row per unique item (already handled above by alreadyIn guard
+   // which aggregates). But the form-level targetQtyByItem already sums them,
+   // so we also need to record split-line materials by distinct name in the payload.
+   // Collect any remaining lines not yet in finalMaterials (duplicates).
+   for (let i = 0; i < lines.length; i++) {
+    const ln   = lines[i];
+    const item = items.find(x => x.id === ln.item_id) ?? null;
+    if (!item || !(Number(ln.qty_issued) > 0)) continue;
+    const alreadyIn = finalMaterials.some(m => m.item_id === item.id);
+    if (alreadyIn) {
+     // Update the finalMaterials entry to use the aggregated qty.
+     const idx = finalMaterials.findIndex(m => m.item_id === item.id);
+     if (idx >= 0) {
+      finalMaterials[idx] = {
+       ...finalMaterials[idx],
+       qty_issued: targetQtyByItem[item.id] ?? finalMaterials[idx].qty_issued,
+      };
+     }
+    }
+   }
+
+   // Ensure legacy group rows get self-linked.
+   if (editGroupId && !touchedRowIds.includes(editGroupId)) {
+    await supabase.from("stores_stock_ledger")
+     .update({ reference_id: editGroupId }).eq("id", editGroupId);
+    touchedRowIds.push(editGroupId);
+   }
+
+   if (finalMaterials.length === 0) {
+    showToast("Nothing to issue: add a material with a Raw Material Issued quantity.", true);
+    return;
+   }
+
+   // Write the full v2 payload onto every row of the group.
+   const payload: SlipPayloadV2 = {
+    version: 2,
+    slip_no: slipNo.trim(),
+    plant,
+    date: slipDate,
+    used_for: usedFor.trim(),
+    remark: remark.trim(),
+    planned_production: plannedProduction,
+    materials: finalMaterials,
+   };
+   for (const rid of touchedRowIds) {
+    await supabase.from("stores_stock_ledger")
+     .update({ remark: JSON.stringify(payload), transaction_date: slipDate })
+     .eq("id", rid);
+   }
+
+   // Send notification email + sheet row per material.
    const nowISO = new Date().toISOString();
-   const { subject, html } = buildIssueSlipEmail({
-    slipNo: payload.slip_no || null, plant: payload.plant || null, date: payload.date,
-    materialDescription: payload.material_description, unit: payload.unit,
-    qtyRequired: payload.qty_required, qtyIssued: payload.qty_issued,
-    usedFor: payload.used_for || null, remaining: newBal,
-    remark: payload.remark || null, submittedByName: "Stores", submittedAt: nowISO,
-   });
-   void notifyEvent({
-    eventType: "stores_issue_slip", subject, html, factoryId: selectedItem?.factory_id ?? undefined,
-    sheetData: {
-     type: "append", target: "stores", tab: "Issue Slip",
-     values: [
-      payload.slip_no || null, payload.plant || null, payload.date,
-      payload.material_description, payload.unit, payload.qty_required,
-      payload.qty_issued, payload.used_for || null, newBal,
-      payload.remark || null, "Stores", nowISO,
-     ],
-    },
-   });
+   for (const m of finalMaterials) {
+    const { subject, html } = buildIssueSlipEmail({
+     slipNo: payload.slip_no || null, plant: payload.plant || null, date: payload.date,
+     materialDescription: m.material_description + (m.item_code ? " [" + m.item_code + "]" : ""),
+     unit: m.unit, qtyRequired: m.qty_required, qtyIssued: m.qty_issued,
+     usedFor: payload.used_for || null, remaining: 0,
+     remark: payload.remark || null, submittedByName: "Stores", submittedAt: nowISO,
+    });
+    const matItem = items.find(x => x.id === m.item_id);
+    void notifyEvent({
+     eventType: "stores_issue_slip", subject, html, factoryId: matItem?.factory_id ?? undefined,
+     sheetData: {
+      type: "append", target: "stores", tab: "Issue Slip",
+      values: [
+       payload.slip_no || null, payload.plant || null, payload.date,
+       m.material_description, m.unit, m.qty_required, m.qty_issued,
+       payload.used_for || null, null, payload.remark || null, "Stores", nowISO,
+      ],
+     },
+    });
+   }
 
    showToast(
-    "Issued -- " + payload.material_description +
-    " " + qtyIssuedNum + " " + payload.unit +
-    ". Remaining: " + newBal.toFixed(3)
-  );
+    (editGroupId ? "Issue slip updated" : "Materials issued") + " -- " +
+    finalMaterials.map(m => m.material_description + " " + m.qty_issued + " " + m.unit).join(", ")
+   );
    reset();
    loadSlips();
   } catch (e: unknown) {
-   showToast("Error: " + (e instanceof Error ? e.message : String), true);
+   showToast("Error: " + (e instanceof Error ? e.message : String(e)), true);
   } finally { setSubmitting(false); }
  };
+
+ const canSubmit = lines.some(ln => ln.item_id && Number(ln.qty_issued) > 0);
 
  return (
   <>
    <div className="card">
-    <h3>Material Issue Slip</h3>
+    <h3>{editGroupId ? "Edit Material Issue Slip" : "Material Issue Slip"}</h3>
 
-    {/* Row 1: Used For | Date */}
+    {editGroupId && (
+     <div style={{
+      background: "var(--warn-soft)", border: "1px solid var(--warn)",
+      borderRadius: 8, padding: "10px 14px", marginBottom: 12,
+      display: "flex", justifyContent: "space-between", alignItems: "center",
+     }}>
+      <span style={{ fontSize: 13, fontWeight: 700, color: "var(--warn)" }}>
+       Editing an existing slip. Changed quantities adjust the Stock Ledger by the
+       difference only (extra issued qty is deducted, unused qty is returned).
+      </span>
+      <button type="button" className="btn btn-ghost"
+       style={{ width: "auto", padding: "6px 14px", fontSize: 12, marginTop: 0 }}
+       onClick={cancelEdit}>
+       Cancel Edit
+      </button>
+     </div>
+    )}
+
+    {/* Row 1: Slip No. | Plant | Date */}
+    <div className="row3">
+     <div>
+      <label>Slip No.</label>
+      <input type="text" placeholder="e.g. IS-001"
+       value={slipNo} onChange={e => setSlipNo(e.target.value)} />
+     </div>
+     <div>
+      <label>Plant</label>
+      <select value={plant} onChange={e => setPlant(e.target.value)}>
+       <option value="">-- Select plant --</option>
+       {PLANT_OPTIONS.map(p => (
+        <option key={p} value={p}>{p}</option>
+       ))}
+      </select>
+     </div>
+     <div>
+      <label>Date</label>
+      <DateField value={slipDate} onChange={setSlipDate} />
+     </div>
+    </div>
+
+    {/* Row 2: Used For | Planned Production */}
     <div className="row2">
      <div>
       <label>Used For (Batch No.)</label>
       <input type="text" placeholder="e.g. Batch 348, Job 301"
        value={usedFor} onChange={e => setUsedFor(e.target.value)} />
      </div>
-     <div>
-      <label>Date</label>
-      <DateField value={slipDate}
-       onChange={setSlipDate} />
-     </div>
-    </div>
-
-    {/* Row 2: Material Description | Unit */}
-    <div className="row2">
-     <div>
-      <label>Material Description *</label>
-      {loading
-       ? <div className="field-hint">Loading...</div>
-       : (
-        <select value={selectedItemId} onChange={e => handleItemChange(e.target.value)}>
-         <option value="">-- Select material --</option>
-         {(["raw_material", "packaging_material"] as StockItemCategory[]).map(cat => (
-          <optgroup key={cat} label={CATEGORY_LABEL[cat]}>
-           {items.filter(i => i.category === cat).map(item => (
-            <option key={item.id} value={item.id}>{item.item_name}</option>
-          ))}
-          </optgroup>
-        ))}
-        </select>
-      )
-      }
-     </div>
-     <div>
-      <label>Unit</label>
-      <input type="text" disabled
-       value={selectedItem ? displayUnit(selectedItem.unit, selectedItem.category) : "N/A"}
-       placeholder="kg / nos / L..." />
-     </div>
-    </div>
-
-    {/* Row 3: Planned Production (auto) | Bags Qty Required (auto-calc) | Bags Qty Issued */}
-    <div className="row3">
      <div>
       <label>Planned Production (kg)</label>
       <input type="text" disabled
@@ -7794,62 +8775,133 @@ function IssueSlipSection({ prefill, onPrefillConsumed }: {
        }} />
       <div className="field-hint">Auto-filled from Job Card</div>
      </div>
-     <div>
-      <label>Bags Quantity Required</label>
-      {!selectedItemId ? (
-       // No material selected yet � blank placeholder
-       <input type="text" disabled value="" placeholder="Select a material first" />
-      ) : bagsQtyRequired != null ? (
-       // Packing material with known bag weight � auto-calculated, read-only
-       <>
-        <input type="text" disabled
-         value={bagsQtyRequired + " nos"}
-         style={{ fontWeight: 700, color: "var(--clay)" }} />
-        <div className="field-hint">
-         {plannedProduction} kg � {bagWeight} kg/bag = {bagsQtyRequired} bags
-        </div>
-       </>
-      ) : (
-       // Raw material or bag without a weight in the name � editable
-       <NumericInput allowDecimal={true} min="0" placeholder="0"
-        value={qtyRequired} onChange={e => setQtyRequired(e.target.value)} />
-      )}
-     </div>
-     <div>
-      <label>Bags Quantity Issued *</label>
-      <NumericInput allowDecimal={false} min="0.001" placeholder="0"
-       value={qtyIssued} onChange={e => setQtyIssued(e.target.value)} />
-     </div>
     </div>
 
-    {/* Row 4: Remaining (computed) | Remark */}
-    <div className="row2">
-     <div>
-      <label>Remaining</label>
-      <input type="text" disabled
-       value={remaining != null ? remaining.toFixed(3) : "N/A"}
-       style={{
-        fontWeight: 700,
-        color: remaining != null && remaining < 0 ? "var(--warn)" : "var(--ok)",
-       }} />
-      {currentBalance != null && (
-       <div className="field-hint">
-        Current stock: {currentBalance.toFixed(3)} {selectedItem ? displayUnit(selectedItem.unit, selectedItem.category) : ""}
+    {/* Material lines */}
+    {lines.map((ln, idx) => {
+     const item = items.find(i => i.id === ln.item_id) ?? null;
+     const unit = item ? displayUnit(item.unit, item.category) : "N/A";
+     const bal  = lineBals[idx];
+     const qtyNum = Number(ln.qty_issued) || 0;
+     const remaining = bal != null ? bal - qtyNum : null;
+     const bagWeight = item?.category === "packaging_material"
+      ? parseBagWeight(item.item_name)
+      : null;
+     const bagsQtyRequired =
+      bagWeight != null && plannedProduction != null
+       ? Math.ceil(plannedProduction / bagWeight)
+       : null;
+     return (
+      <div key={idx} style={{
+       border: "1px solid var(--line)", borderRadius: 10,
+       padding: "12px 14px", margin: "10px 0",
+       background: "var(--panel)",
+      }}>
+       <div className="helper-row" style={{ marginBottom: 8, flexWrap: "wrap", gap: 8 }}>
+        <strong style={{ fontSize: 13 }}>Material Description {idx + 1}</strong>
+        {lines.length > 1 && (
+         <button type="button" className="btn btn-ghost"
+          style={{ width: "auto", padding: "4px 12px", marginTop: 0, fontSize: 12 }}
+          onClick={() => removeLine(idx)}>
+          Remove
+         </button>
+        )}
        </div>
-     )}
-     </div>
-     <div>
-      <label>Remark</label>
-      <input type="text" placeholder="Additional note..."
-       value={remark} onChange={e => setRemark(e.target.value)} />
-     </div>
+       <div className="row2">
+        <div>
+         <label>Material Description *</label>
+         {loading
+          ? <div className="field-hint">Loading...</div>
+          : (
+           <select value={ln.item_id}
+            onChange={e => handleLineItemChange(idx, e.target.value)}>
+            <option value="">-- Select material --</option>
+            {(["raw_material", "packaging_material"] as StockItemCategory[]).map(cat => (
+             <optgroup key={cat} label={CATEGORY_LABEL[cat]}>
+              {items.filter(i => i.category === cat).map(it => (
+               <option key={it.id} value={it.id}>
+                {it.item_name}{it.item_code ? " [" + it.item_code + "]" : ""}
+               </option>
+              ))}
+             </optgroup>
+            ))}
+           </select>
+          )
+         }
+         {item?.item_code && (
+          <div className="field-hint">Material code: {item.item_code}</div>
+         )}
+        </div>
+        <div>
+         <label>Unit</label>
+         <input type="text" disabled value={item ? unit : "N/A"}
+          placeholder="kg / nos / L..." />
+        </div>
+       </div>
+       <div className="row2">
+        <div>
+         <label>Quantity Required</label>
+         {!ln.item_id ? (
+          <input type="text" disabled value="" placeholder="Select a material first" />
+         ) : bagsQtyRequired != null ? (
+          <input type="text" disabled value={bagsQtyRequired + " nos"}
+           style={{ fontWeight: 700, color: "var(--clay)" }} />
+         ) : (
+          <NumericInput allowDecimal={true} min="0" placeholder="0"
+           value={ln.qty_required}
+           onChange={e => setLineField(idx, "qty_required", e.target.value)} />
+         )}
+        </div>
+        <div>
+         <label>Raw Material Issued *</label>
+         <NumericInput allowDecimal={true} min="0" placeholder="0"
+          value={ln.qty_issued}
+          onChange={e => setLineField(idx, "qty_issued", e.target.value)} />
+        </div>
+       </div>
+       <div className="row2">
+        <div>
+         <label>Remaining</label>
+         <input type="text" disabled
+          value={remaining != null ? remaining.toFixed(3) : "N/A"}
+          style={{
+           fontWeight: 700,
+           color: remaining != null && remaining < 0 ? "var(--warn)" : "var(--ok)",
+          }} />
+         <div className="field-hint">
+          Current stock: {bal != null ? bal.toFixed(3) + " " + (item ? unit : "") : "select a material"}
+         </div>
+        </div>
+        <div>
+         <label>Material Remark</label>
+         <input type="text" disabled
+          value="Per slip remark below"
+          style={{ color: "var(--ink-soft)", fontSize: 12 }} />
+        </div>
+       </div>
+      </div>
+     );
+    })}
+
+    {/* Add Material */}
+    <button type="button" className="btn btn-secondary"
+     style={{ width: "auto", padding: "8px 18px", marginTop: 0 }}
+     onClick={addLine}>
+     + Add Material
+    </button>
+
+    {/* Shared remark */}
+    <div style={{ marginTop: 12 }}>
+     <label>Remark</label>
+     <input type="text" placeholder="Additional note..."
+      value={remark} onChange={e => setRemark(e.target.value)} />
     </div>
    </div>
 
    <button className="btn btn-primary" type="button"
-    disabled={submitting || !selectedItemId || !qtyIssued.trim()}
+    disabled={submitting || !canSubmit}
     onClick={handleIssue}>
-    {submitting ? "Saving..." : "Issue Material"}
+    {submitting ? "Saving..." : editGroupId ? "Update Issue Slip" : "Issue Material"}
    </button>
 
    {/* History table */}
@@ -7867,51 +8919,55 @@ function IssueSlipSection({ prefill, onPrefillConsumed }: {
            <th>No.</th>
            <th>Plant</th>
            <th>Date</th>
-           <th>Material Description</th>
-           <th>Unit</th>
-           <th style={{ textAlign: "right" }}>Planned Prod. (kg)</th>
-           <th style={{ textAlign: "right" }}>Bags Qty Required</th>
-           <th style={{ textAlign: "right" }}>Bags Qty Issued</th>
+           <th>Materials (Raw Material Issued)</th>
            <th>Used For</th>
-           <th style={{ textAlign: "right" }}>Remaining</th>
-           <th>Remark</th>
+           <th>Planned Prod. (kg)</th>
+           <th style={{ textAlign: "right" }}>Remark</th>
+           <th></th>
           </tr>
          </thead>
          <tbody>
-          {recentSlips.map((row, i) => (
-           <tr key={i}>
+          {recentSlips.map(row => (
+           <tr key={row.group_id}>
             <td style={{ fontSize: 12 }}>{nilText(row.slip_no)}</td>
             <td style={{ fontSize: 12 }}>{nilText(row.plant)}</td>
             <td style={{ whiteSpace: "nowrap" }}>{fmtDate(row.date)}</td>
-            <td style={{ fontWeight: 600, fontSize: 12 }}>{row.material_description}</td>
-            <td style={{ fontSize: 12 }}>{row.unit === "bags" ? "nos" : row.unit}</td>
-            <td style={{ textAlign: "right", fontWeight: 700, color: "var(--clay)" }}>
-             {row.planned_production != null ? row.planned_production.toFixed(0) : "�"}
-            </td>
-            <td style={{ textAlign: "right" }}>
-             {row.qty_required > 0 ? fmt(row.qty_required) : "0"}
-            </td>
-            <td style={{ textAlign: "right", color: "var(--warn)", fontWeight: 700 }}>
-             {fmt(row.qty_issued)}
+            <td style={{ fontSize: 12 }}>
+             {row.materials.map((m, j) => (
+              <div key={j} style={{ fontWeight: j === 0 ? 600 : 400 }}>
+               {m.material_description}
+               {m.item_code ? " [" + m.item_code + "]" : ""}
+               {" -- "}
+               <span style={{ color: "var(--warn)", fontWeight: 700 }}>
+                {fmt(m.qty_issued)} {m.unit === "bags" ? "nos" : m.unit}
+               </span>
+              </div>
+             ))}
             </td>
             <td style={{ fontSize: 12 }}>{nilText(row.used_for)}</td>
-            <td style={{ textAlign: "right", fontWeight: 700,
-             color: row.remaining < 0 ? "var(--warn)" : undefined }}>
-             {fmt(row.remaining)}
+            <td style={{ textAlign: "right", fontWeight: 700, color: "var(--clay)" }}>
+             {row.planned_production != null ? row.planned_production.toFixed(0) : "-"}
             </td>
             <td style={{ fontSize: 11, color: "var(--ink-soft)" }}>
              {nilText(row.remark)}
             </td>
+            <td>
+             <button type="button" className="btn btn-ghost"
+              style={{ width: "auto", padding: "4px 12px", marginTop: 0, fontSize: 12 }}
+              onClick={() => startEdit(row)}>
+              Edit
+             </button>
+            </td>
            </tr>
-         ))}
+          ))}
          </tbody>
         </table>
        </div>
-     )
-    }
+      )
+     }
    </div>
   </>
-);
+ );
 }
 
 // =============================================================================
@@ -8369,16 +9425,20 @@ function DispatchSection() {
   ? bagsNum * kgNum : null;
 
  const handleDispatch = async () => {
-  if (!selectedItemId || !bags.trim() || !user || totalKg == null) {
+  if (!selectedItemId || !bags.trim() || !user || totalKg == null || submitting) {
    showToast("Select item, enter bags and kg per bag.", true); return;
   }
   setSubmitting(true);
   try {
-   const { data: last } = await supabase.from("stores_stock_ledger")
-    .select("closing_balance").eq("item_id", selectedItemId)
-    .order("created_at", { ascending: false }).limit(1).maybeSingle();
-   const prevBal = (last as { closing_balance: number } | null)?.closing_balance ?? 0;
+   // Live stock = sum of all genuine movement rows for this FG item.
+   const prevBal = await fetchCurrentStock(supabase, selectedItemId);
    const newBal = prevBal - totalKg;
+   if (newBal < 0) {
+    showToast(
+     "Insufficient stock: available " + prevBal.toFixed(2) +
+     " kg, dispatch is " + totalKg + " kg.", true);
+    return;
+   }
    const parts = [
     partyName.trim() ? "Party: " + partyName.trim() : "",
     vehicleNo.trim() ? "Vehicle: " + vehicleNo.trim() : "",
