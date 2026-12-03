@@ -1,4 +1,4 @@
--- =============================================================================
+﻿-- =============================================================================
 -- Update Bridgestone (WE-10 / WE-15) COA Customer Specs
 -- Based on the official Bridgestone COA document (Test Report No. 1001)
 -- 
@@ -30,8 +30,8 @@ INSERT INTO coa_customer_specs (
   -- 2. Bridgestone (150m) (%) - catalog maps to mesh100_pct
   ('WE-10', 'Bridgestone India Pvt. Ltd.', 'mesh100_pct', 'Bridgestone (150m) (%)', '%', NULL, 0.10, NULL, 'ZEN-Z-ZAI-551-107.2, IS-7303', NULL, 2, FALSE, TRUE),
   
-  -- 3. Insoluble Content in Carbon Disulphide (%) - catalog maps to purity_percent
-  ('WE-10', 'Bridgestone India Pvt. Ltd.', 'purity_percent', 'Insoluble Content in Carbon Disulphide (%)', '%', NULL, 0.50, NULL, 'ZEN-Z-ZAI-551-109.1,IS-6655', NULL, 3, FALSE, TRUE),
+  -- 3. Insoluble Content in Carbon Disulphide (%) - Bridgestone-specific 2-input formula field
+  ('WE-10', 'Bridgestone India Pvt. Ltd.', 'insoluble_pct_bridgestone', 'Insoluble Content in Carbon Disulphide (%)', '%', NULL, 0.50, NULL, 'ZEN-Z-ZAI-551-109.1,IS-6655', NULL, 3, FALSE, TRUE),
   
   -- 4. Ash Content (%)
   ('WE-10', 'Bridgestone India Pvt. Ltd.', 'ash_percent', 'Ash Content (%)', '%', NULL, 0.15, NULL, 'ZEN-Z-ZAI-551-106', NULL, 4, FALSE, TRUE),
