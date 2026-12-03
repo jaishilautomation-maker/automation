@@ -88,6 +88,8 @@ export interface BridgestoneSnapshot {
   rows:         BridgestoneRow[];
   checkedBy:    string;
   draft?:       boolean;
+  /** Raw test_results JSONB from the batch — used for text fields (softening, melting, oil_type). */
+  rawTestResults?: Record<string, unknown>;
 }
 
 /**
@@ -100,12 +102,19 @@ export function snapshotToBridgestone(
   challanNo: string,
   invoiceDate: string,
   grade: "WE-10" | "WE-15",
+  rawTestResults?: Record<string, unknown>,
 ): BridgestoneSnapshot {
   // Helper: find actual value from snapshot rows by matching the label keyword.
   const actual = (keyword: string): string => {
     const r = snap.rows.find(r => r.label.toLowerCase().includes(keyword.toLowerCase()));
     if (!r || !r.actuals[0]) return "";
     return r.actuals[0];
+  };
+  // Helper: read a text field directly from raw test_results (preserves ranges like "121-122").
+  const rawText = (key: string): string => {
+    const v = rawTestResults?.[key];
+    if (v == null || v === "") return "";
+    return String(v);
   };
 
   // The 13 inspection rows exactly as on the issued JSCI certificates.
@@ -162,7 +171,7 @@ export function snapshotToBridgestone(
     {
       sr: 9,  name: "Softening point \u00B0C",
       method: "", cls: "", center: "", upper: "", lower: "",
-      actual: actual("soft") || "120-122",
+      actual: rawText("softening_point") || actual("soft") || "120-122",
     },
     {
       sr: 10, name: "Acetone solubility (%)",
@@ -179,7 +188,7 @@ export function snapshotToBridgestone(
     {
       sr: 11, name: "Melting point \u00B0C",
       method: "", cls: "", center: "", upper: "", lower: "",
-      actual: actual("melting"),
+      actual: rawText("melting_point") || actual("melting"),
     },
     {
       sr: 12, name: "Total Sulphur Content %",
@@ -190,7 +199,7 @@ export function snapshotToBridgestone(
     {
       sr: 13, name: "Oil type (Oil used in Product)",
       method: "", cls: "R", center: "", upper: "Napthenic Oil", lower: "",
-      actual: "Napthenic Oil",
+      actual: rawText("oil_type") || actual("oil type") || "Napthenic Oil",
     },
   ];
 
@@ -212,6 +221,7 @@ export function snapshotToBridgestone(
     rows,
     checkedBy:    snap.checkedBy,
     draft:        snap.draft,
+    rawTestResults,
   };
 }
 

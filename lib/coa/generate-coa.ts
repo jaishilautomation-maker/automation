@@ -1,4 +1,4 @@
-// =============================================================================
+﻿// =============================================================================
 // Server-side COA generation + retry-send.
 //
 // Server-only (uses SUPABASE_SERVICE_ROLE_KEY). Import ONLY from API route
@@ -408,7 +408,8 @@ export async function generateCoa(input: GenerateCoaInput): Promise<GenerateCoaR
   }
 
   // ── Render + email (never throws from sendEmail). ─────────────────────────
-  const { emailStatus, emailError } = await renderAndSend(db, coaId, snapshot, customerName, input.docValue, input.vehicleNo, finalNo, input.partyCode);
+  const rawTr = batches[0]?.testResults ?? undefined;
+  const { emailStatus, emailError } = await renderAndSend(db, coaId, snapshot, customerName, input.docValue, input.vehicleNo, finalNo, input.partyCode, rawTr);
 
   // ── Google Sheets "COA Documents" row (fire-and-forget). ──────────────────
   void appendRow("lab", "COA Documents", [
@@ -440,6 +441,7 @@ async function renderAndSend(
   vehicleNo: string,
   testReportNo: number,
   partyCode: string,
+  rawTestResults?: Record<string, unknown>,
 ): Promise<{ emailStatus: "sent" | "failed"; emailError?: string }> {
   let emailStatus: "sent" | "failed" = "failed";
   let emailError: string | undefined;
@@ -448,7 +450,7 @@ async function renderAndSend(
     // Bridgestone (WE-10 / WE-15) uses a different PDF layout and renderer.
     const isBridgestone = partyCode === "WE-10" || partyCode === "WE-15";
     const pdf = isBridgestone
-      ? await renderBridgestoneCoaPdf(snapshotToBridgestone(snapshot, snapshot.poNo ?? "", "", snapshot.coaDate, partyCode as "WE-10" | "WE-15"))
+      ? await renderBridgestoneCoaPdf(snapshotToBridgestone(snapshot, snapshot.poNo ?? "", "", snapshot.coaDate, partyCode as "WE-10" | "WE-15", rawTestResults))
       : await renderCoaPdf(snapshot);
     const filename = `COA-${testReportNo}-${customerName.replace(/[^\w-]+/g, "_")}.pdf`;
 
@@ -585,7 +587,7 @@ export async function previewCoaPdf(input: GenerateCoaInput): Promise<PreviewPdf
     // Bridgestone (WE-10 / WE-15) uses a different PDF layout and renderer.
     const isBridgestone = input.partyCode === "WE-10" || input.partyCode === "WE-15";
     const pdf = isBridgestone
-      ? await renderBridgestoneCoaPdf(snapshotToBridgestone(snapshot, snapshot.poNo ?? "", "", snapshot.coaDate, input.partyCode as "WE-10" | "WE-15"))
+      ? await renderBridgestoneCoaPdf(snapshotToBridgestone(snapshot, snapshot.poNo ?? "", "", snapshot.coaDate, input.partyCode as "WE-10" | "WE-15", batches[0]?.testResults ?? undefined))
       : await renderCoaPdf(snapshot);
     
     return { ok: true, pdf, testReportNo: shown };
