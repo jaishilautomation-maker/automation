@@ -48,6 +48,7 @@ export const BATCH_ANALYSIS_PARAMS: BatchAnalysisParam[] = [
   { resultKey: "softening_point",       label: "Softening Point",            unit: "°C", rawInputs: [] },
   { resultKey: "acetone_solubility",    label: "Acetone Solubility",         unit: "%",  rawInputs: [] },
   { resultKey: "colour_appearance",     label: "Colour & Appearance",        unit: null, rawInputs: [] },
+  { resultKey: "oil_type",              label: "Oil type (Oil used in Product)", unit: null, rawInputs: [] },
 ];
 
 const BY_RESULT_KEY = new Map(BATCH_ANALYSIS_PARAMS.map((p) => [p.resultKey, p]));
@@ -141,6 +142,7 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
     "acetone_solubility",
     "melting_point",
     "total_sulphur_percent",
+    "oil_type",
   ],
   "WE-15": [
     "mesh200_pct",
@@ -155,6 +157,7 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
     "acetone_solubility",
     "melting_point",
     "total_sulphur_percent",
+    "oil_type",
   ],
 
   // ── CEAT R5299 ─────────────────────────────────────────────────────────

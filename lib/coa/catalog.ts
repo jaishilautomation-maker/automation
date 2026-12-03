@@ -1,4 +1,4 @@
-// =============================================================================
+﻿// =============================================================================
 // COA parameter catalog — the fixed JSCI/QC/17 certificate layout.
 //
 // The paper "TEST REPORT OF SULPHUR POWDER" (doc JSCI/QC/17) always prints the
@@ -288,6 +288,7 @@ export const COA_CATALOG: CoaCatalogRow[] = [
   { sr: 10, defaultLabel: "% Total Sulphur Content",           qcSourceField: "total_sulphur_percent" },
   { sr: 11, defaultLabel: "% Acetone Solubility",              qcSourceField: "acetone_solubility" },
   { sr: 12, defaultLabel: "Softening Point °C",                qcSourceField: "softening_point" },
+  { sr: 13, defaultLabel: "Oil type (Oil used in Product)",    qcSourceField: "oil_type" },
 ];
 
 /**
@@ -321,6 +322,7 @@ export const BATCH_ANALYSIS_KEYS: ReadonlySet<string> = new Set([
   "acetone_solubility",
   "insoluble_pct_bridgestone",   // Bridgestone 2-input direct insoluble measurement
   "colour_appearance",            // Appearance (Bridgestone: "Bright yellow powder")
+  "oil_type",                      // Oil type (Bridgestone Sr 13 - text field)
 ]);
 
 /** Header fields the Batch Analysis page stuffs into test_results JSONB. */

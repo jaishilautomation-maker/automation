@@ -230,12 +230,12 @@ function sortRowsByPartyOrder(rows: ResolvedRow[], partyCode: string | null): Re
     "WE-10": [
       "mesh200_pct", "mesh100_pct", "insoluble_pct_bridgestone", "ash_percent",
       "heat_loss_percent", "free_acid_percent", "colour_appearance", "oil_percent",
-      "softening_point", "acetone_solubility", "melting_point", "total_sulphur_percent",
+      "softening_point", "acetone_solubility", "melting_point", "total_sulphur_percent", "oil_type",
     ],
     "WE-15": [
       "mesh200_pct", "mesh100_pct", "insoluble_pct_bridgestone", "ash_percent",
       "heat_loss_percent", "free_acid_percent", "colour_appearance", "oil_percent",
-      "softening_point", "acetone_solubility", "melting_point", "total_sulphur_percent",
+      "softening_point", "acetone_solubility", "melting_point", "total_sulphur_percent", "oil_type",
     ],
     "Ceat R5299": [
       "purity_percent", "acidity_percent", "ash_percent",
