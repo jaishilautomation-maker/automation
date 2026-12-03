@@ -317,6 +317,20 @@ export default function BatchAnalysisPage() {
     specs.filter(s => s.display_as_passing).map(s => s.parameter)
   );
 
+  // Bridgestone (WE-10 / WE-15) field label overrides: the COA prints these
+  // exact labels for mesh and purity fields (not the generic test_def labels).
+  const BRIDGESTONE_LABEL_OVERRIDES: Record<string, string> = {
+    "mesh200_pct": "Sieve Residue Jaishil 200µ (%)",
+    "mesh100_pct": "Bridgestone 150µ (%)",
+    "purity_percent": "Insoluble Content in Carbon Disulphide (%)",
+  };
+  const isBridgestone = partyCode === "WE-10" || partyCode === "WE-15";
+  const getLabelOverride = (testKey: string, defaultLabel: string): string => {
+    return isBridgestone && BRIDGESTONE_LABEL_OVERRIDES[testKey]
+      ? BRIDGESTONE_LABEL_OVERRIDES[testKey]
+      : defaultLabel;
+  };
+
   // Which test-definition fields to render. Every field is shown for every
   // party (the party only drives the pass/fail badges), with ONE explicit
   // exception: a definition may carry only_parties / hide_parties. Used for
@@ -893,8 +907,10 @@ export default function BatchAnalysisPage() {
               </div>
               {visibleDefs.map((def, idx) => {
                 // D2: section header whenever the section changes.
+                // Suppressed for Bridgestone (WE-10/WE-15) since fields are
+                // reordered into a single COA-order list without sections.
                 const sectionHeader =
-                  def.section_label && def.section_label !== (visibleDefs[idx - 1]?.section_label ?? null) ? (
+                  !isBridgestone && def.section_label && def.section_label !== (visibleDefs[idx - 1]?.section_label ?? null) ? (
                     <div style={{
                       margin: "20px 0 10px", padding: "7px 12px",
                       background: "var(--bg-soft)", borderLeft: "4px solid var(--accent)",
@@ -924,7 +940,7 @@ export default function BatchAnalysisPage() {
 
                 const fieldEl = (
                   <QcFieldRenderer
-                    def={def}
+                    def={{ ...def, label: getLabelOverride(def.test_key, def.label) }}
                     value={values[def.test_key] ?? ""}
                     onChange={handleChange}
                     onBlur={(key, val) => audit.record(key, val)}

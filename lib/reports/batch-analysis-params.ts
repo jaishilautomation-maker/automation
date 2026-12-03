@@ -114,18 +114,22 @@ const RAW_INPUT_LABELS: Record<string, string> = {
 export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
   // ── Bridgestone WE-10 / WE-15 ──────────────────────────────────────────
   // Bridgestone's table has 13 rows; the ones mapped to batch_analysis keys:
-  //   1. Sieve Residue / Bridgestone 150m  → mesh100_pct
-  //   2. Insoluble Content in CS2           → purity_percent (reported as insolubility)
-  //   3. Ash Content                        → ash_percent
-  //   4. Moisture Content (Heat Loss)       → heat_loss_percent
-  //   5. Free Acid (as H2SO4)              → free_acid_percent
-  //   6. Appearance                         → colour_appearance
-  //   7. Oil Content                        → oil_percent
-  //   8. Softening Point                    → softening_point
-  //   9. Acetone Solubility                 → acetone_solubility
-  //  10. Melting Point                      → melting_point
-  //  11. Total Sulphur Content              → total_sulphur_percent
+  //   1. Sieve Residue Jaishil 200m (%)     → mesh200_pct
+  //   2. Bridgestone (150m) (%)             → mesh100_pct
+  //   3. Insoluble Content in CS2           → purity_percent (reported as insolubility)
+  //   4. Ash Content                        → ash_percent
+  //   5. Moisture Content (Heat Loss)       → heat_loss_percent
+  //   6. Free Acid (as H2SO4)              → free_acid_percent
+  //   7. Appearance                         → colour_appearance
+  //   8. Oil Content                        → oil_percent
+  //   9. Aniline point (manual entry)       → (no auto-calc field yet)
+  //  10. Softening Point                    → softening_point
+  //  11. Acetone Solubility                 → acetone_solubility
+  //  12. Melting Point                      → melting_point
+  //  13. Total Sulphur Content              → total_sulphur_percent
+  //  14. Oil type (manual entry)            → (no auto-calc field yet)
   "WE-10": [
+    "mesh200_pct",
     "mesh100_pct",
     "purity_percent",
     "ash_percent",
@@ -139,6 +143,7 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
     "total_sulphur_percent",
   ],
   "WE-15": [
+    "mesh200_pct",
     "mesh100_pct",
     "purity_percent",
     "ash_percent",
