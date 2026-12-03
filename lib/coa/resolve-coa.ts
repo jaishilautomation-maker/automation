@@ -174,8 +174,9 @@ export function resolveCoa(
   }
 
   const outOfSpec: ResolveResult["outOfSpec"] = [];
-  const rows: ResolvedRow[] = [];
-
+  
+  // Resolve all catalog slots first
+  const allRows: ResolvedRow[] = [];
   for (const slot of COA_CATALOG) {
     const row = resolveSlot(slot, batches, specByField, partyCode ?? null);
     for (const a of row.actuals) {
@@ -183,8 +184,12 @@ export function resolveCoa(
         outOfSpec.push({ label: row.label, batchNumber: a.batchNumber, value: a.value });
       }
     }
-    rows.push(row);
+    allRows.push(row);
   }
+
+  // Sort rows according to party's document order (from batch-analysis-params.ts)
+  // This ensures the COA PDF matches the batch analysis form order exactly.
+  const rows = sortRowsByPartyOrder(allRows, partyCode ?? null);
 
   const lotNos = Array.from(
     new Set(batches.map((b) => b.lotNo).filter((x): x is string => !!x && x.trim() !== "")),
@@ -206,6 +211,61 @@ export function resolveCoa(
     mfgDates,
     expiryDate:   expiryFromMfgDates(mfgDates),
   };
+}
+
+/**
+ * Sort resolved rows to match the party's document order.
+ * Uses PARTY_PARAM_ORDER from batch-analysis-params.ts (same order as batch form).
+ */
+function sortRowsByPartyOrder(rows: ResolvedRow[], partyCode: string | null): ResolvedRow[] {
+  if (!partyCode) return rows;
+
+  // Import the order mapping (same as batch analysis form uses)
+  // Party order maps qcSourceField → position in document
+  const PARTY_PARAM_ORDER: Record<string, string[]> = {
+    "WE-10": [
+      "mesh200_pct", "mesh100_pct", "purity_percent", "ash_percent",
+      "heat_loss_percent", "free_acid_percent", "colour_appearance", "oil_percent",
+      "softening_point", "acetone_solubility", "melting_point", "total_sulphur_percent",
+    ],
+    "WE-15": [
+      "mesh200_pct", "mesh100_pct", "purity_percent", "ash_percent",
+      "heat_loss_percent", "free_acid_percent", "colour_appearance", "oil_percent",
+      "softening_point", "acetone_solubility", "melting_point", "total_sulphur_percent",
+    ],
+    "Ceat R5299": [
+      "purity_percent", "acidity_percent", "ash_percent",
+      "mesh100_pct", "mesh200_pct", "mesh325_pct",
+      "oil_percent", "melting_point", "sg_value", "heat_loss_percent",
+    ],
+    "M2615": [
+      "purity_percent", "acidity_percent", "ash_percent",
+      "mesh100_pct", "mesh200_pct", "mesh325_pct",
+      "oil_percent", "melting_point", "sg_value", "heat_loss_percent",
+    ],
+    "BT-CS01": [
+      "heat_loss_percent", "acidity_percent", "ash_percent",
+      "mesh170_pct", "oil_percent", "bd_value", "colour_appearance",
+    ],
+    "Ceat 108": [
+      "purity_percent", "acidity_percent", "ash_percent",
+      "mesh100_pct", "mesh200_pct", "sg_value", "heat_loss_percent",
+    ],
+  };
+
+  const docOrder = PARTY_PARAM_ORDER[partyCode];
+  if (!docOrder) return rows;
+
+  // Build rank map: qcSourceField → position
+  const rank = new Map<string, number>();
+  docOrder.forEach((key, i) => rank.set(key, i));
+
+  // Sort rows by rank (fields in doc order first, then others in original order)
+  return [...rows].sort((a, b) => {
+    const aRank = a.qcSourceField ? (rank.get(a.qcSourceField) ?? 9999) : 9999;
+    const bRank = b.qcSourceField ? (rank.get(b.qcSourceField) ?? 9999) : 9999;
+    return aRank - bRank;
+  });
 }
 
 function resolveSlot(
