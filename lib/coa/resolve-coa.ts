@@ -228,12 +228,12 @@ function sortRowsByPartyOrder(rows: ResolvedRow[], partyCode: string | null): Re
   // Party order maps qcSourceField → position in document
   const PARTY_PARAM_ORDER: Record<string, string[]> = {
     "WE-10": [
-      "mesh200_pct", "mesh100_pct", "purity_percent", "ash_percent",
+      "mesh200_pct", "mesh100_pct", "insoluble_pct_bridgestone", "ash_percent",
       "heat_loss_percent", "free_acid_percent", "colour_appearance", "oil_percent",
       "softening_point", "acetone_solubility", "melting_point", "total_sulphur_percent",
     ],
     "WE-15": [
-      "mesh200_pct", "mesh100_pct", "purity_percent", "ash_percent",
+      "mesh200_pct", "mesh100_pct", "insoluble_pct_bridgestone", "ash_percent",
       "heat_loss_percent", "free_acid_percent", "colour_appearance", "oil_percent",
       "softening_point", "acetone_solubility", "melting_point", "total_sulphur_percent",
     ],
@@ -265,11 +265,15 @@ function sortRowsByPartyOrder(rows: ResolvedRow[], partyCode: string | null): Re
   docOrder.forEach((key, i) => rank.set(key, i));
 
   // Sort rows by rank (fields in doc order first, then others in original order)
-  return [...rows].sort((a, b) => {
+  const sorted = [...rows].sort((a, b) => {
     const aRank = a.qcSourceField ? (rank.get(a.qcSourceField) ?? 9999) : 9999;
     const bRank = b.qcSourceField ? (rank.get(b.qcSourceField) ?? 9999) : 9999;
     return aRank - bRank;
   });
+
+  // Re-number Sr sequentially (1, 2, 3…) to match the party's document
+  // The catalog Sr numbers are for the generic COA; party docs have their own numbering.
+  return sorted.map((r, i) => ({ ...r, sr: i + 1, sub: undefined }));
 }
 
 function resolveSlot(
