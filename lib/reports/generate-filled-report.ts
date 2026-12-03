@@ -279,7 +279,8 @@ async function buildBatchAnalysisWorkbook(
 ): Promise<Buffer> {
   const tr = (record.test_results ?? {}) as Record<string, unknown>;
   const partyKeys = record.__party_result_keys as string[] | undefined;
-  const params = paramsForParty(partyKeys);
+  const partyCode = record.party_code as string | undefined;
+  const params = paramsForParty(partyKeys, partyCode);
   const isInprocess = variant === "inprocess";
 
   // The in-process / Finish Goods Testing sheet carries the customer's

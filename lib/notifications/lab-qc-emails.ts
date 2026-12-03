@@ -231,6 +231,11 @@ export interface BatchAnalysisEmailArgs {
    */
   partyResultKeys?: string[] | null;
   /**
+   * The party code (coa_customer_specs.party_code). Used to order parameters
+   * in the same sequence as the COA document for that party.
+   */
+  partyCode?: string | null;
+  /**
    * Set of result keys whose stored value is % RETAINED but should be displayed
    * as % PASSING (= 100 - retained) for this party (MRF mesh rows). When a key
    * is in this set, the email shows the passing value and "(passing)" label.
@@ -243,7 +248,7 @@ export function buildBatchAnalysisEmail(d: BatchAnalysisEmailArgs): { subject: s
   const subject = `[JSCI A-20/1] Batch Analysis ${verb} — ${d.batchNumber}`;
 
   const tr = d.testResults ?? {};
-  const params = paramsForParty(d.partyResultKeys);
+  const params = paramsForParty(d.partyResultKeys, d.partyCode);
 
   // Build one block per parameter: the calculated result, then its raw inputs.
   const paramBlocks = params

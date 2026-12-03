@@ -29,7 +29,7 @@ import type { QcTestDefinition, BatchAnalysis } from "@/lib/types";
 import { notifyEvent } from "@/lib/notifications/notify-client";
 import { notifyReport } from "@/lib/reports/notify-report-client";
 import { buildBatchAnalysisEmail } from "@/lib/notifications/lab-qc-emails";
-import { paramsForParty } from "@/lib/reports/batch-analysis-params";
+import { paramsForParty, PARTY_PARAM_ORDER } from "@/lib/reports/batch-analysis-params";
 import { applySpecAliases, coaDecimalsFor } from "@/lib/coa/catalog";
 
 // Decimal places for a calculated result = the digits printed on the selected
@@ -322,11 +322,48 @@ export default function BatchAnalysisPage() {
   // exception: a definition may carry only_parties / hide_parties. Used for
   // Bridgestone (WE-10 / WE-15), whose Free Acid uses its own method and
   // REPLACES the normal acidity fields (migration 078).
-  const visibleDefs = testDefs.filter(d => {
+  const filteredDefs = testDefs.filter(d => {
     if (d.only_parties && d.only_parties.length > 0 && !d.only_parties.includes(partyCode)) return false;
     if (d.hide_parties && d.hide_parties.length > 0 && d.hide_parties.includes(partyCode)) return false;
     return true;
   });
+
+  // When a party is selected and that party has a defined COA parameter order,
+  // sort the visible definitions to match the document order exactly.
+  // Fields whose test_key appears in the doc order come first (in that order);
+  // any remaining fields (raw inputs, calculated fields not in the order list)
+  // follow in their original sort_order sequence.
+  const visibleDefs = (() => {
+    const docOrder = partyCode ? PARTY_PARAM_ORDER[partyCode] : undefined;
+    if (!docOrder) return filteredDefs;
+
+    // Build a rank map: COA doc position → lower index = shown first.
+    const rank = new Map(docOrder.map((key, i) => [key, i]));
+
+    // A test definition may be a raw input (e.g. mesh100_m) or a calculated
+    // result (e.g. mesh100_pct). We want BOTH to move together — group raw
+    // inputs with their associated result key's rank. The result key is the
+    // test_key on the calculated definition; raw inputs share the same
+    // section_label or a known prefix pattern.
+    // Simpler approach: use the rank of the nearest result key that shares
+    // the same prefix (e.g. mesh100_m → mesh100_pct rank).
+    const getRank = (testKey: string): number => {
+      if (rank.has(testKey)) return rank.get(testKey)!;
+      // Try stripping known suffixes to find the parent result key.
+      const stripped = testKey
+        .replace(/_m_ret$/, "_pct")
+        .replace(/_m$/, "_pct")
+        .replace(/_e$/, "_percent")
+        .replace(/_w[1-4]$/, "_percent")
+        .replace(/_v[12]$/, "_percent")
+        .replace(/_n$/, "_percent");
+      if (rank.has(stripped)) return rank.get(stripped)!;
+      // Not in doc order — append after the ranked fields.
+      return docOrder.length + (filteredDefs.findIndex(d => d.test_key === testKey) ?? 999);
+    };
+
+    return [...filteredDefs].sort((a, b) => getRank(a.test_key) - getRank(b.test_key));
+  })();
 
   // -------------------------------------------------------------------------
   // Resolve batch number on blur → find existing batch + analysis
@@ -592,6 +629,7 @@ export default function BatchAnalysisPage() {
           submittedAt:     baUpdateISO,
           isUpdate:        true,
           partyName:       selectedPartyName,
+          partyCode:       partyCode || null,
           partyResultKeys: partyResultKeys,
           passingKeys:     passingKeys.size > 0 ? passingKeys : null,
         });
@@ -676,6 +714,7 @@ export default function BatchAnalysisPage() {
           submittedAt:     baInsertISO,
           isUpdate:        false,
           partyName:       selectedPartyName,
+          partyCode:       partyCode || null,
           partyResultKeys: partyResultKeys,
           passingKeys:     passingKeys.size > 0 ? passingKeys : null,
         });
