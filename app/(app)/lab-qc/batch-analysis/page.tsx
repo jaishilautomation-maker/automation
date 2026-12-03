@@ -647,7 +647,7 @@ export default function BatchAnalysisPage() {
         // e.g. insoluble_residual_mass / insoluble_original_mass → insoluble_pct_bridgestone
         for (const orderedKey of orderSet) {
           const prefix = orderedKey.replace(/_pct\w*$/, "").replace(/_percent\w*$/, "");
-          if (prefix.length > 4 && d.test_key.startsWith(prefix)) return true;
+          if (prefix.length > 2 && d.test_key.startsWith(prefix)) return true;
         }
         return false;
       }
