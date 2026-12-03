@@ -50,6 +50,7 @@ interface CoaListRow {
   doc_label: string | null;
   invoice_no: string | null;
   batch_no: string | null;
+  batch_numbers: string[] | null;
   qty: string | null;
   generated_at: string;
   email_status: string | null;
@@ -150,6 +151,7 @@ export default function GenerateCoaPage() {
   const [nextNo, setNextNo] = useState<number | null>(null);
   const [coaList, setCoaList] = useState<CoaListRow[]>([]);
   const [showList, setShowList] = useState(false);
+  const [coaSearch, setCoaSearch] = useState("");
   // C9: editable review (label / method / remarks only) + draft PDF preview.
   const [rowEdits, setRowEdits] = useState<Record<number, RowEdit>>({});
   const [draftUrl, setDraftUrl] = useState<string | null>(null);
@@ -582,12 +584,21 @@ export default function GenerateCoaPage() {
             <button type="button" className="btn" onClick={addBatch}>Add</button>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
-            {batches.map((b) => (
-              <span key={b} className="chip" style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 10px", borderRadius: 14, background: "var(--surface-2, #eee)" }}>
-                {b}
-                <button type="button" onClick={() => removeBatch(b)} style={{ border: "none", background: "none", cursor: "pointer" }}>✕</button>
-              </span>
-            ))}
+            {batches.map((b) => {
+              const issuedFor = coaList.filter(c => (c.batch_numbers ?? []).includes(b));
+              return (
+                <span key={b} className="chip" style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 10px", borderRadius: 14, background: "var(--surface-2, #eee)" }}>
+                  {b}
+                  {issuedFor.length > 0 && (
+                    <span title={`COA already issued: Report No. ${issuedFor.map(c => c.test_report_no).join(", ")} (${issuedFor.map(c => c.customer_name).join(", ")})`}
+                      style={{ fontSize: 10, background: "#e3f2fd", color: "#1565c0", borderRadius: 8, padding: "1px 6px", fontWeight: 700 }}>
+                      COA #{issuedFor.map(c => c.test_report_no).join("/")}
+                    </span>
+                  )}
+                  <button type="button" onClick={() => removeBatch(b)} style={{ border: "none", background: "none", cursor: "pointer" }}>✕</button>
+                </span>
+              );
+            })}
           </div>
           {nB > BATCH_WARN_THRESHOLD && (
             <div style={{ color: "var(--warn)", fontSize: 12, marginTop: 4 }}>
@@ -763,37 +774,70 @@ export default function GenerateCoaPage() {
         </button>
         {showList && (
           <div style={{ marginTop: 12, overflowX: "auto" }}>
+            {/* Search */}
+            <input
+              type="search"
+              placeholder="Search batch no., customer, invoice…"
+              value={coaSearch}
+              onChange={e => setCoaSearch(e.target.value)}
+              style={{ marginBottom: 10, maxWidth: 340 }}
+            />
             {coaList.length === 0 ? (
               <div className="field-hint">No COAs generated yet.</div>
             ) : (
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
-                <thead>
-                  <tr style={{ borderBottom: "2px solid var(--line, #ccc)" }}>
-                    <th style={th}>Report No.</th>
-                    <th style={{ ...th, textAlign: "left" }}>Customer</th>
-                    <th style={th}>Date</th>
-                    <th style={th}>Invoice / Challan</th>
-                    <th style={th}>Batches</th>
-                    <th style={th}>Qty</th>
-                    <th style={th}>Email</th>
-                    <th style={th}></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {coaList.map((c) => (
-                    <tr key={c.id} style={{ borderBottom: "1px solid var(--line, #eee)" }}>
-                      <td style={td}>{c.test_report_no}</td>
-                      <td style={{ ...td, textAlign: "left" }}>{c.customer_name}</td>
-                      <td style={td}>{new Date(c.generated_at).toLocaleDateString("en-IN")}</td>
-                      <td style={td}>{c.invoice_no || "-"}</td>
-                      <td style={td}>{c.batch_no || "-"}</td>
-                      <td style={td}>{c.qty || "-"}</td>
-                      <td style={{ ...td, color: c.email_status === "sent" ? GREEN : c.email_status === "failed" ? RED : "inherit" }}>{c.email_status || "-"}</td>
-                      <td style={td}><button className="btn" type="button" onClick={() => downloadCoa(c.id, c.test_report_no)}>Download</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              (() => {
+                const q = coaSearch.trim().toLowerCase();
+                const filtered = q
+                  ? coaList.filter(c =>
+                      c.test_report_no.toString().includes(q) ||
+                      (c.customer_name ?? "").toLowerCase().includes(q) ||
+                      (c.invoice_no ?? "").toLowerCase().includes(q) ||
+                      (c.batch_numbers ?? []).some(b => b.toLowerCase().includes(q))
+                    )
+                  : coaList;
+                return filtered.length === 0 ? (
+                  <div className="field-hint">No COAs match &ldquo;{coaSearch}&rdquo;.</div>
+                ) : (
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                    <thead>
+                      <tr style={{ borderBottom: "2px solid var(--line, #ccc)" }}>
+                        <th style={th}>Report No.</th>
+                        <th style={{ ...th, textAlign: "left" }}>Customer</th>
+                        <th style={th}>Date</th>
+                        <th style={th}>Invoice / Challan</th>
+                        <th style={{ ...th, textAlign: "left" }}>Batches</th>
+                        <th style={th}>Qty</th>
+                        <th style={th}>Email</th>
+                        <th style={th}></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filtered.map((c) => (
+                        <tr key={c.id} style={{ borderBottom: "1px solid var(--line, #eee)" }}>
+                          <td style={td}>{c.test_report_no}</td>
+                          <td style={{ ...td, textAlign: "left" }}>{c.customer_name}</td>
+                          <td style={td}>{new Date(c.generated_at).toLocaleDateString("en-IN")}</td>
+                          <td style={td}>{c.invoice_no || "-"}</td>
+                          <td style={{ ...td, textAlign: "left" }}>
+                            {(c.batch_numbers ?? []).length > 0
+                              ? (c.batch_numbers ?? []).join(", ")
+                              : (c.batch_no || "-")}
+                          </td>
+                          <td style={td}>{c.qty || "-"}</td>
+                          <td style={{ ...td, color: c.email_status === "sent" ? GREEN : c.email_status === "failed" ? RED : "inherit" }}>
+                            {c.email_status || "-"}
+                          </td>
+                          <td style={td}>
+                            <button className="btn" type="button" onClick={() => downloadCoa(c.id, c.test_report_no)}>
+                              Download
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                );
+              })()
             )}
           </div>
         )}

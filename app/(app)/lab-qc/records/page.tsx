@@ -51,6 +51,7 @@ export default function LabQcRecordsPage() {
 
   const [records, setRecords] = useState<RecordRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
 
   // Detail expand state — keyed by `${table}-${id}`
   const [expandedKey, setExpandedKey]     = useState<string | null>(null);
@@ -287,12 +288,32 @@ export default function LabQcRecordsPage() {
           <span className="count">{records.length}</span>
         </div>
 
+        {/* Search */}
+        <input
+          type="search"
+          placeholder="Search batch no., lot, activity…"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          style={{ marginBottom: 12 }}
+        />
+
         {loading ? (
           <div className="empty">Loading…</div>
         ) : records.length === 0 ? (
           <div className="empty">No records yet for this factory.</div>
         ) : (
-          records.map(r => {
+          (() => {
+            const q = search.trim().toLowerCase();
+            const filtered = q
+              ? records.filter(r =>
+                  (r.batch_number ?? "").toLowerCase().includes(q) ||
+                  r.label.toLowerCase().includes(q) ||
+                  (r.extra ?? "").toLowerCase().includes(q) ||
+                  r.date.includes(q)
+                )
+              : records;
+            if (filtered.length === 0) return <div className="empty">No records match &ldquo;{search}&rdquo;.</div>;
+            return filtered.map(r => {
             const key = `${r.table}-${r.id}`;
             const isOpen = expandedKey === key;
             const detail = detailCache[key];
@@ -362,7 +383,8 @@ export default function LabQcRecordsPage() {
                 )}
               </div>
             );
-          })
+          });
+          })()
         )}
       </div>
     </>

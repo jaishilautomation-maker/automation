@@ -502,6 +502,11 @@ export default function DashboardPage() {
   const [qcSummary, setQcSummary]       = useState<FactoryQcSummary[]>([]);
   const [loadingQc, setLoadingQc]       = useState(false);
   const [qcDateRange, setQcDateRange]   = useState(30); // days
+  const [recentBatches, setRecentBatches] = useState<{
+    id: string; batch_number: string; product_name: string | null;
+    analysis_date: string; party_code: string | null;
+    overall_result: string | null; coa_issued: boolean; coa_no: number | null;
+  }[]>([]);
 
   // ─────────────────────────────────────────────────────────────────────────
   // Load data based on active module
@@ -585,6 +590,43 @@ export default function DashboardPage() {
     } else {
       setQcSummary((data ?? []) as FactoryQcSummary[]);
     }
+    // Load recent batch analysis entries with COA status
+    const { data: batches } = await supabase
+      .from("batch_analysis")
+      .select("id, analysis_date, test_results, batch_id, batches(batch_number, products(name))")
+      .eq("factory_id", activeFactory.id)
+      .order("analysis_date", { ascending: false })
+      .limit(30);
+    // Load issued COAs to cross-reference batch numbers
+    const { data: coas } = await supabase
+      .from("coa_documents")
+      .select("test_report_no, batch_numbers, party_code")
+      .eq("factory_id", activeFactory.id)
+      .order("test_report_no", { ascending: false })
+      .limit(200);
+    const coaMap = new Map<string, { coa_no: number; party_code: string | null }>();
+    (coas ?? []).forEach((c: { test_report_no: number; batch_numbers: string[] | null; party_code: string | null }) => {
+      (c.batch_numbers ?? []).forEach(bn => {
+        if (!coaMap.has(bn)) coaMap.set(bn, { coa_no: c.test_report_no, party_code: c.party_code });
+      });
+    });
+    setRecentBatches((batches ?? []).map((b: Record<string, unknown>) => {
+      const ba = b.batches as { batch_number: string; products: { name: string } | { name: string }[] | null } | null;
+      const product = Array.isArray(ba?.products) ? ba?.products[0] : ba?.products;
+      const batchNo = ba?.batch_number ?? "—";
+      const coa = coaMap.get(batchNo);
+      const tr = (b.test_results ?? {}) as Record<string, unknown>;
+      return {
+        id: b.id as string,
+        batch_number: batchNo,
+        product_name: product?.name ?? null,
+        analysis_date: b.analysis_date as string,
+        party_code: coa?.party_code ?? null,
+        overall_result: typeof tr.overall_result === "string" ? tr.overall_result : null,
+        coa_issued: !!coa,
+        coa_no: coa?.coa_no ?? null,
+      };
+    }));
     setLoadingQc(false);
   };
 
@@ -776,6 +818,58 @@ export default function DashboardPage() {
           <code>qc_test_definitions</code>) will be added in a future milestone once the lab
           confirms all formula factors.
         </div>
+
+        {/* Recent batch analysis entries with COA status */}
+        <div className="card">
+          <h3>Recent Batch Analysis Entries</h3>
+          {loadingQc ? (
+            <div className="empty">Loading…</div>
+          ) : recentBatches.length === 0 ? (
+            <div className="empty">No batch analysis entries yet.</div>
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table className="dash" style={{ fontSize: 13 }}>
+                <thead>
+                  <tr>
+                    <th style={{ textAlign: "left" }}>Batch No.</th>
+                    <th style={{ textAlign: "left" }}>Product</th>
+                    <th>Date</th>
+                    <th>Result</th>
+                    <th>COA Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentBatches.map(b => (
+                    <tr key={b.id}>
+                      <td style={{ fontWeight: 700 }}>{b.batch_number}</td>
+                      <td>{b.product_name ?? "—"}</td>
+                      <td style={{ textAlign: "center" }}>{b.analysis_date}</td>
+                      <td style={{ textAlign: "center" }}>
+                        {b.overall_result ? (
+                          <span className={`badge ${b.overall_result === "pass" ? "ok" : "warn"}`}>
+                            {b.overall_result.toUpperCase()}
+                          </span>
+                        ) : "—"}
+                      </td>
+                      <td style={{ textAlign: "center" }}>
+                        {b.coa_issued ? (
+                          <span className="badge ok" style={{ fontSize: 11 }}>
+                            COA #{b.coa_no}
+                          </span>
+                        ) : (
+                          <span className="badge" style={{ background: "#fff3e0", color: "#e65100", fontSize: 11 }}>
+                            Not issued
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
       </>
     );
   }

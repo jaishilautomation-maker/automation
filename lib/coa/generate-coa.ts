@@ -523,6 +523,7 @@ export interface CoaListRow {
   doc_label: string | null;
   invoice_no: string | null;
   batch_no: string | null;
+  batch_numbers: string[] | null;
   qty: string | null;
   generated_at: string;
   email_status: string | null;
@@ -531,7 +532,7 @@ export interface CoaListRow {
 export async function listCoas(factoryId: string, limit = 100): Promise<CoaListRow[]> {
   const { data, error } = await getServiceClient()
     .from("coa_documents")
-    .select("id, test_report_no, customer_name, doc_label, invoice_no, batch_no, qty, generated_at, email_status")
+    .select("id, test_report_no, customer_name, doc_label, invoice_no, batch_no, batch_numbers, qty, generated_at, email_status")
     .eq("factory_id", factoryId)
     .order("test_report_no", { ascending: false })
     .limit(limit);

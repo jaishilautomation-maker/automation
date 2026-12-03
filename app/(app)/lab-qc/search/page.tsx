@@ -112,29 +112,37 @@ export default function LabQcSearchPage() {
             <span className="count">{results.length} found</span>
           </div>
 
-          {results.map(row => (
-            <div key={row.batch_id} className="pending-item">
-              <div className="pi-top">
-                <span style={{ fontWeight: 700 }}>{row.batch_number}</span>
-                <span
-                  className="badge ok"
-                  style={{ fontSize: 10 }}
-                >
-                  {row.batch_type.toUpperCase()}
-                </span>
-              </div>
-              <div className="pi-sub">
-                {row.material_name ?? row.product_name ?? "—"} ·{" "}
-                {row.factory_name} · {row.production_date}
-                {row.lot_number ? ` · Lot: ${row.lot_number}` : ""}
-                {row.created_by_name ? ` · ${row.created_by_name}` : ""}
-              </div>
-            </div>
-          ))}
-
-          <div className="field-hint" style={{ marginTop: 8 }}>
-            Click a result to view the batch record. (Full batch detail page — coming in the
-            next milestone.)
+          <div style={{ overflowX: "auto" }}>
+            <table className="dash" style={{ width: "100%", fontSize: 13 }}>
+              <thead>
+                <tr>
+                  <th style={{ textAlign: "left" }}>Batch No.</th>
+                  <th style={{ textAlign: "left" }}>Type</th>
+                  <th style={{ textAlign: "left" }}>Material / Product</th>
+                  <th style={{ textAlign: "left" }}>Date</th>
+                  <th style={{ textAlign: "left" }}>Lot No.</th>
+                  <th style={{ textAlign: "left" }}>Factory</th>
+                  <th style={{ textAlign: "left" }}>Added by</th>
+                </tr>
+              </thead>
+              <tbody>
+                {results.map(row => (
+                  <tr key={row.batch_id}>
+                    <td style={{ fontWeight: 700 }}>{row.batch_number}</td>
+                    <td>
+                      <span className="badge ok" style={{ fontSize: 10 }}>
+                        {row.batch_type.toUpperCase()}
+                      </span>
+                    </td>
+                    <td>{row.material_name ?? row.product_name ?? "—"}</td>
+                    <td>{row.production_date}</td>
+                    <td>{row.lot_number ?? "—"}</td>
+                    <td>{row.factory_name}</td>
+                    <td>{row.created_by_name ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
