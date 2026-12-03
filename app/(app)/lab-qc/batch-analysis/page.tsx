@@ -385,6 +385,11 @@ export default function BatchAnalysisPage() {
       inputKeys: [],
       resultKey: "total_sulphur_percent",
     },
+    {
+      heading: "Oil type (Oil used in Product)",
+      inputKeys: [],
+      resultKey: "oil_type",
+    },
   ];
   
   // ── Ceat R5299: explicit field groups (heading + inputs + result) ───────
