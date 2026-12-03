@@ -34,6 +34,7 @@ import {
 } from "./resolve-coa";
 import { MAX_BATCHES_PER_COA, formatCoaValue } from "./catalog";
 import { renderCoaPdf, type CoaSnapshot, type SnapshotRow } from "./render-coa-pdf";
+import { renderBridgestoneCoaPdf, snapshotToBridgestone } from "./render-bridgestone-pdf";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type DB = SupabaseClient<any>;
@@ -59,6 +60,8 @@ export interface GenerateCoaInput {
   checkedBy:    string;        // logged-in chemist's display name (printed "Checked By")
   /** C7: "Code No." printed above the table. Blank/omitted = party's default. */
   codeNumber?:  string;
+  /** Bridgestone (WE-10/WE-15) only: PO No. printed in the meta grid. */
+  poNo?:        string;
   /** C8: chemist-typed report number. Omitted = take the next sequence value. */
   testReportNo?: number;
   /**
@@ -243,6 +246,7 @@ function buildSnapshot(
     rows,
     checkedBy: input.checkedBy,
     codeNumber: codeNumber ?? undefined,
+    poNo: input.poNo ?? undefined,
     draft: draft || undefined,
   };
 }
@@ -402,7 +406,7 @@ export async function generateCoa(input: GenerateCoaInput): Promise<GenerateCoaR
   }
 
   // ── Render + email (never throws from sendEmail). ─────────────────────────
-  const { emailStatus, emailError } = await renderAndSend(db, coaId, snapshot, customerName, input.docValue, input.vehicleNo, finalNo);
+  const { emailStatus, emailError } = await renderAndSend(db, coaId, snapshot, customerName, input.docValue, input.vehicleNo, finalNo, input.partyCode);
 
   // ── Google Sheets "COA Documents" row (fire-and-forget). ──────────────────
   void appendRow("lab", "COA Documents", [
@@ -433,12 +437,17 @@ async function renderAndSend(
   invoiceNo: string,
   vehicleNo: string,
   testReportNo: number,
+  partyCode: string,
 ): Promise<{ emailStatus: "sent" | "failed"; emailError?: string }> {
   let emailStatus: "sent" | "failed" = "failed";
   let emailError: string | undefined;
 
   try {
-    const pdf = await renderCoaPdf(snapshot);
+    // Bridgestone (WE-10 / WE-15) uses a different PDF layout and renderer.
+    const isBridgestone = partyCode === "WE-10" || partyCode === "WE-15";
+    const pdf = isBridgestone
+      ? await renderBridgestoneCoaPdf(snapshotToBridgestone(snapshot, snapshot.poNo ?? "", "", snapshot.coaDate, partyCode as "WE-10" | "WE-15"))
+      : await renderCoaPdf(snapshot);
     const filename = `COA-${testReportNo}-${customerName.replace(/[^\w-]+/g, "_")}.pdf`;
 
     const batches = snapshot.batchNumbers.join(", ");
@@ -493,7 +502,7 @@ export async function retryCoaSend(coaId: string, factoryId: string): Promise<{ 
   const db = getServiceClient();
   const { data: row, error } = await db
     .from("coa_documents")
-    .select("id, factory_id, test_report_no, customer_name, invoice_no, vehicle_no, snapshot")
+    .select("id, factory_id, test_report_no, customer_name, invoice_no, vehicle_no, party_code, snapshot")
     .eq("id", coaId)
     .eq("factory_id", factoryId)
     .maybeSingle();
@@ -504,7 +513,7 @@ export async function retryCoaSend(coaId: string, factoryId: string): Promise<{ 
 
   const snapshot = row.snapshot as CoaSnapshot;
   const { emailStatus, emailError } = await renderAndSend(
-    db, coaId, snapshot, row.customer_name as string, row.invoice_no as string, (row.vehicle_no as string) ?? "", Number(row.test_report_no),
+    db, coaId, snapshot, row.customer_name as string, row.invoice_no as string, (row.vehicle_no as string) ?? "", Number(row.test_report_no), row.party_code as string,
   );
   return { ok: emailStatus === "sent", emailStatus, emailError };
 }
@@ -570,7 +579,14 @@ export async function previewCoaPdf(input: GenerateCoaInput): Promise<PreviewPdf
     const snapshot = buildSnapshot(input, shown, customerName, resolved, codeNumber, true);
     const editFail = editedOutOfSpec(snapshot.rows);
     if (editFail) return { ok: false, message: editFail };
-    return { ok: true, pdf: await renderCoaPdf(snapshot), testReportNo: shown };
+    
+    // Bridgestone (WE-10 / WE-15) uses a different PDF layout and renderer.
+    const isBridgestone = input.partyCode === "WE-10" || input.partyCode === "WE-15";
+    const pdf = isBridgestone
+      ? await renderBridgestoneCoaPdf(snapshotToBridgestone(snapshot, snapshot.poNo ?? "", "", snapshot.coaDate, input.partyCode as "WE-10" | "WE-15"))
+      : await renderCoaPdf(snapshot);
+    
+    return { ok: true, pdf, testReportNo: shown };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) };
   }

@@ -138,6 +138,8 @@ export default function GenerateCoaPage() {
   const [batchInput, setBatchInput] = useState("");
   const [batches, setBatches] = useState<string[]>([]);
   const [quantityMt, setQuantityMt] = useState("");
+  // Bridgestone-only: PO No. field (blank for other parties, never sent)
+  const [poNo, setPoNo] = useState("");
 
   const [parties, setParties] = useState<PartyOption[]>([]);
   const [partyCode, setPartyCode] = useState("");
@@ -332,6 +334,7 @@ export default function GenerateCoaPage() {
     batchNumbers: batches,
     checkedBy: profile?.full_name ?? "",
     codeNumber: codeNumber.trim(),
+    ...(partyCode === "WE-10" || partyCode === "WE-15" ? { poNo: poNo.trim() } : {}),
     testReportNo: reportNoInput.trim() === "" ? undefined : Number(reportNoInput),
     rowOverrides: buildOverrides(),
   });
@@ -443,7 +446,7 @@ export default function GenerateCoaPage() {
   // keepParty = true: start the next COA for the same customer / ship-to
   // (typical for repeat dispatches) - only the per-dispatch fields are cleared.
   const resetForm = useCallback((keepParty = false) => {
-    setDocValue(""); setVehicleNo(""); setBatchInput(""); setBatches([]); setQuantityMt("");
+    setDocValue(""); setVehicleNo(""); setBatchInput(""); setBatches([]); setQuantityMt(""); setPoNo("");
     if (!keepParty) { setPartyCode(""); setShipToSel(""); setShipToManual(""); }
     setPreview(null); setDupInvoice(false);
     setCodeNumber(""); setCodeTouched(false); setReportNoInput(""); setRowEdits({}); setDraftUrl(null);
@@ -542,6 +545,19 @@ export default function GenerateCoaPage() {
             )}
           </div>
 
+          {/* Bridgestone (WE-10/WE-15): PO No. field (not shown for other parties) */}
+          {(partyCode === "WE-10" || partyCode === "WE-15") && (
+            <>
+              <div>
+                <label>PO No.</label>
+                <input type="text" value={poNo}
+                  onChange={(e) => setPoNo(e.target.value)}
+                  onBlur={() => audit.record("po_no", poNo)} />
+              </div>
+              <div />
+            </>
+          )}
+
           <div>
             <label>Vehicle No.</label>
             <input type="text" value={vehicleNo}
@@ -556,8 +572,8 @@ export default function GenerateCoaPage() {
           </div>
 
           <div>
-            {/* C7: Code No. — printed above the table on every COA */}
-            <label>Code No.</label>
+            {/* C7: Code No. OR GRADE (Bridgestone-specific) — printed above the table */}
+            <label>{(partyCode === "WE-10" || partyCode === "WE-15") ? "GRADE:" : "Code No."}</label>
             <input type="text" value={codeNumber}
               placeholder={preview?.defaultCodeNumber ?? partyCode ?? "—"}
               onChange={(e) => { setCodeNumber(e.target.value); setCodeTouched(true); }}

@@ -44,6 +44,8 @@ export interface CoaSnapshot {
   checkedBy:    string;        // logged-in chemist's name
   /** C7: "Code No." printed above the table on every COA (blank = omitted). */
   codeNumber?:  string;
+  /** Bridgestone (WE-10/WE-15): PO No. printed in the meta grid. */
+  poNo?:        string;
   /** C9: true for the review-step PDF; prints a DRAFT marker, never emailed. */
   draft?:       boolean;
 }
