@@ -139,26 +139,60 @@ export async function POST(req: NextRequest) {
       if (action === "preview_pdf") {
         const r = await previewCoaPdf(input);
         if (!r.ok) return NextResponse.json({ ok: false, message: r.message }, { status: 409 });
-        // previewCoaPdf already rendered the standard PDF; we re-render as Bridgestone.
-        // We need the snapshot — reconstruct it from the preview inputs stored in input.
-        const stdSnap = r.pdf; void stdSnap; // unused; we re-render below
-        // Build Bridgestone snapshot from input fields + a minimal proxy snapshot.
+
+        // Load raw test results for the first batch so text fields
+        // (softening point range, oil_type, melting point) print correctly.
+        const db = serviceClient();
+        const { data: batchRow } = await db
+          .from("batches")
+          .select("id")
+          .eq("factory_id", input.factoryId)
+          .eq("batch_number", input.batchNumbers[0])
+          .maybeSingle();
+        let rawTestResults: Record<string, unknown> | undefined;
+        if (batchRow?.id) {
+          const { data: ba } = await db
+            .from("batch_analysis")
+            .select("test_results")
+            .eq("batch_id", batchRow.id)
+            .maybeSingle();
+          rawTestResults = (ba?.test_results ?? undefined) as Record<string, unknown> | undefined;
+        }
+
         // Convert ISO date (yyyy-mm-dd) to dd-mm-yyyy for printing
-        const coaDateDdMmYyyy = input.coaDate 
+        const coaDateDdMmYyyy = input.coaDate
           ? (() => {
               const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(input.coaDate);
               return m ? `${m[3]}-${m[2]}-${m[1]}` : new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
             })()
           : new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
+
+        const { data: partyRow } = await db
+          .from("parties")
+          .select("customer_name")
+          .eq("party_code", input.partyCode)
+          .maybeSingle();
+        const customerName = (partyRow?.customer_name as string) || input.partyCode;
+
         const proxySnap = {
-          testReportNo: r.testReportNo, coaDate: coaDateDdMmYyyy,
-          docLabel: input.docLabel ?? "Invoice No.", docValue: input.docValue ?? "",
-          vehicleNo: input.vehicleNo ?? "", lotNo: "", qty: `${input.quantityMt ?? ""} MT`,
-          batchNumbers: input.batchNumbers, mfgDates: [],
-          expiryDate: "", customerName: input.partyCode, shipTo: input.shipTo ?? "",
-          rows: [], checkedBy: input.checkedBy ?? "", draft: true,
+          testReportNo: r.testReportNo,
+          coaDate:      coaDateDdMmYyyy,
+          docLabel:     input.docLabel ?? "Invoice No.",
+          docValue:     input.docValue ?? "",
+          vehicleNo:    input.vehicleNo ?? "",
+          lotNo:        r.snapshot.lotNo ?? "",
+          qty:          `${input.quantityMt ?? ""} MT`,
+          batchNumbers: input.batchNumbers,
+          mfgDates:     r.snapshot.mfgDates ?? [],
+          expiryDate:   r.snapshot.expiryDate ?? "",
+          customerName,
+          shipTo:       input.shipTo ?? "",
+          rows:         r.snapshot.rows,
+          checkedBy:    input.checkedBy ?? "",
+          poNo:         poNo,
+          draft:        true,
         };
-        const bsSnap = snapshotToBridgestone(proxySnap, poNo, challanNo, invoiceDate, grade);
+        const bsSnap = snapshotToBridgestone(proxySnap, poNo, challanNo, invoiceDate, grade, rawTestResults);
         const pdf = await renderBridgestoneCoaPdf(bsSnap);
         return NextResponse.json({ ok: true, testReportNo: r.testReportNo, pdfBase64: pdf.toString("base64") });
       }

@@ -555,7 +555,7 @@ export async function listCoas(factoryId: string, limit = 100): Promise<CoaListR
 
 // ─── C9: render the review-step PDF (DRAFT) without claiming a number ───────
 export type PreviewPdfResult =
-  | { ok: true; pdf: Buffer; testReportNo: number }
+  | { ok: true; pdf: Buffer; testReportNo: number; snapshot: CoaSnapshot }
   | { ok: false; message: string };
 
 export async function previewCoaPdf(input: GenerateCoaInput): Promise<PreviewPdfResult> {
@@ -590,7 +590,7 @@ export async function previewCoaPdf(input: GenerateCoaInput): Promise<PreviewPdf
       ? await renderBridgestoneCoaPdf(snapshotToBridgestone(snapshot, snapshot.poNo ?? "", "", snapshot.coaDate, input.partyCode as "WE-10" | "WE-15", batches[0]?.testResults ?? undefined))
       : await renderCoaPdf(snapshot);
     
-    return { ok: true, pdf, testReportNo: shown };
+    return { ok: true, pdf, testReportNo: shown, snapshot };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) };
   }
