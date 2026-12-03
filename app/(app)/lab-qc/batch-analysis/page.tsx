@@ -787,16 +787,34 @@ export default function BatchAnalysisPage() {
         });
         setValues(prefill);
       } else {
-        resetForm();
+        softReset();
       }
     } else {
       setExistingAnalysis(null);
-      resetForm();
+      softReset();
     }
 
     setResolving(false);
   }, [activeFactory, supabase, testDefs]);
 
+  // Soft reset: used when a batch number resolves to no existing analysis.
+  // Keeps the draft values so a page reload restores whatever was typed.
+  // Does NOT clear the draft — only a successful save or explicit clear does.
+  const softReset = () => {
+    const init: Record<string, string> = {};
+    testDefs.forEach(d => { init[d.test_key] = ""; });
+    // Merge saved draft values over the blank init (preserves typed data on reload)
+    const draftValues = draft.restored?.values ?? {};
+    setValues({ ...init, ...draftValues });
+    // Restore header fields from draft if present
+    if (draft.restored) {
+      setRemarks(draft.restored.remarks ?? "");
+      setJobNo(draft.restored.jobNo ?? "");
+      setMfgDate(draft.restored.mfgDate ?? new Date().toISOString().slice(0, 10));
+      setShift(draft.restored.shift ?? "");
+      setLotNo(draft.restored.lotNo ?? "");
+    }
+  };
   const resetForm = () => {
     const init: Record<string, string> = {};
     testDefs.forEach(d => { init[d.test_key] = ""; });
