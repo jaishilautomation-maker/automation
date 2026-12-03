@@ -643,6 +643,12 @@ export default function BatchAnalysisPage() {
           .replace(/_m_ret$/, "_pct")
           .replace(/_m$/, "_pct");
         if (orderSet.has(strippedPct)) return true;
+        // Check if this input key shares a prefix with a result key in the order
+        // e.g. insoluble_residual_mass / insoluble_original_mass → insoluble_pct_bridgestone
+        for (const orderedKey of orderSet) {
+          const prefix = orderedKey.replace(/_pct\w*$/, "").replace(/_percent\w*$/, "");
+          if (prefix.length > 4 && d.test_key.startsWith(prefix)) return true;
+        }
         return false;
       }
     }
