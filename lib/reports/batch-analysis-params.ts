@@ -90,24 +90,206 @@ const RAW_INPUT_LABELS: Record<string, string> = {
   bd_volume: "Bulk density volume (mL)",
 };
 
+// =============================================================================
+// Per-party parameter ORDER, matching each COA format in document order.
+//
+// Source: "COA OF MRF-CEAT-ETC-WITH DIFF ADDRESS.docx"
+//   Pages 1–2   : WE-10 / WE-15  (Bridgestone)
+//   Pages 3–13  : Ceat R5299
+//   Pages 14–19 : M2615  (MRF)
+//   Page  20    : BT-CS01 (Dalmia / Birla)
+//   Pages 22–27 : Ceat 108 (A/C CEAT)
+//
+// Only the keys that actually appear in the COA table rows are listed here.
+// Any key the party specs that is NOT in its ordered list falls to the end.
+// Keys not listed for a party at all are excluded from that party's view.
+// =============================================================================
+
 /**
- * Given the party's result-parameter keys (from coa_customer_specs.parameter),
- * return the ordered subset of the catalog to show. If `partyResultKeys` is
- * null/empty (no party), returns the full default set.
+ * Canonical COA row order per party code (coa_customer_specs.party_code).
+ * Listed exactly as printed on the issued certificates, top to bottom.
+ *
+ * Exported for use by the batch-analysis form to sort input fields in COA order.
+ */
+export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
+  // ── Bridgestone WE-10 / WE-15 ──────────────────────────────────────────
+  // Bridgestone's table has 13 rows; the ones mapped to batch_analysis keys:
+  //   1. Sieve Residue / Bridgestone 150m  → mesh100_pct
+  //   2. Insoluble Content in CS2           → purity_percent (reported as insolubility)
+  //   3. Ash Content                        → ash_percent
+  //   4. Moisture Content (Heat Loss)       → heat_loss_percent
+  //   5. Free Acid (as H2SO4)              → free_acid_percent
+  //   6. Appearance                         → colour_appearance
+  //   7. Oil Content                        → oil_percent
+  //   8. Softening Point                    → softening_point
+  //   9. Acetone Solubility                 → acetone_solubility
+  //  10. Melting Point                      → melting_point
+  //  11. Total Sulphur Content              → total_sulphur_percent
+  "WE-10": [
+    "mesh100_pct",
+    "purity_percent",
+    "ash_percent",
+    "heat_loss_percent",
+    "free_acid_percent",
+    "colour_appearance",
+    "oil_percent",
+    "softening_point",
+    "acetone_solubility",
+    "melting_point",
+    "total_sulphur_percent",
+  ],
+  "WE-15": [
+    "mesh100_pct",
+    "purity_percent",
+    "ash_percent",
+    "heat_loss_percent",
+    "free_acid_percent",
+    "colour_appearance",
+    "oil_percent",
+    "softening_point",
+    "acetone_solubility",
+    "melting_point",
+    "total_sulphur_percent",
+  ],
+
+  // ── CEAT R5299 ─────────────────────────────────────────────────────────
+  // Document rows (Sr 1–10, as printed on the issued CEAT COAs):
+  //  1. Purity / CS2       → purity_percent
+  //  2. Acidity as H2SO4   → acidity_percent
+  //  3. Ash content        → ash_percent
+  //  4a. Mesh 150µ 100     → mesh100_pct
+  //  4b. Mesh 75µ 200      → mesh200_pct
+  //  4c. Mesh 45µ 325      → mesh325_pct
+  //  5. Oil content        → oil_percent
+  //  6. Melting point      → melting_point
+  //  7. Sp. Gravity        → sg_value
+  //  8. Heat loss          → heat_loss_percent
+  "Ceat R5299": [
+    "purity_percent",
+    "acidity_percent",
+    "ash_percent",
+    "mesh100_pct",
+    "mesh200_pct",
+    "mesh325_pct",
+    "oil_percent",
+    "melting_point",
+    "sg_value",
+    "heat_loss_percent",
+  ],
+
+  // ── MRF M2615 ──────────────────────────────────────────────────────────
+  // Document rows (Sr 1–8, all required):
+  //  1. Purity              → purity_percent
+  //  2. Acidity             → acidity_percent
+  //  3. Ash content         → ash_percent
+  //  4a. Mesh 150µ 100      → mesh100_pct
+  //  4b. Mesh 75µ 200       → mesh200_pct
+  //  4c. Mesh 45µ 325       → mesh325_pct
+  //  5. Oil content         → oil_percent
+  //  6. Melting point       → melting_point
+  //  7. Sp. Gravity         → sg_value
+  //  8. Heat loss           → heat_loss_percent
+  "M2615": [
+    "purity_percent",
+    "acidity_percent",
+    "ash_percent",
+    "mesh100_pct",
+    "mesh200_pct",
+    "mesh325_pct",
+    "oil_percent",
+    "melting_point",
+    "sg_value",
+    "heat_loss_percent",
+  ],
+
+  // ── Dalmia / Birla BT-CS01 ─────────────────────────────────────────────
+  // Document rows (page 20, BT CODE: CS01):
+  //  1. Heat loss (at 65°C, purity row on this COA) → heat_loss_percent
+  //  2. Mineral Acidity as H2SO4                    → acidity_percent
+  //  3. Ash content @ 600°C                         → ash_percent
+  //  4a. Mesh 88µ 170                               → mesh170_pct
+  //  5. Oil content                                 → oil_percent
+  //  9. Bulk Density g/l                            → bd_value
+  // 10. Appearance                                  → colour_appearance
+  "BT-CS01": [
+    "heat_loss_percent",
+    "acidity_percent",
+    "ash_percent",
+    "mesh170_pct",
+    "oil_percent",
+    "bd_value",
+    "colour_appearance",
+  ],
+
+  // ── CEAT 108 (A/C CEAT resellers) ──────────────────────────────────────
+  // Document rows (pages 22–27, CODE NO.108):
+  //  1. Purity / CS2       → purity_percent
+  //  2. Acidity as H2SO4   → acidity_percent
+  //  3. Ash content        → ash_percent
+  //  4a. Mesh 150µ 100     → mesh100_pct
+  //  4b. Mesh 75µ 200      → mesh200_pct
+  //  7. Sp. Gravity        → sg_value
+  //  8. Heat loss          → heat_loss_percent
+  "Ceat 108": [
+    "purity_percent",
+    "acidity_percent",
+    "ash_percent",
+    "mesh100_pct",
+    "mesh200_pct",
+    "sg_value",
+    "heat_loss_percent",
+  ],
+};
+
+/**
+ * Given the party's result-parameter keys (from coa_customer_specs.parameter)
+ * and the party code, return the ordered subset of the catalog to show.
+ *
+ * Order follows the actual COA document layout for the party (defined in
+ * PARTY_PARAM_ORDER above). Parameters the party specs but that are not in its
+ * ordered list are appended at the end so nothing is silently dropped.
+ *
+ * If `partyResultKeys` is null/empty (no party selected), returns the full
+ * default set in catalog order.
  */
 export function paramsForParty(
-  partyResultKeys: string[] | null | undefined
+  partyResultKeys: string[] | null | undefined,
+  partyCode?: string | null,
 ): BatchAnalysisParam[] {
   if (!partyResultKeys || partyResultKeys.length === 0) {
     return BATCH_ANALYSIS_PARAMS;
   }
   // A party that specs "moisture" is shown / reported under Heat Loss (073).
   const wanted = new Set(partyResultKeys.map((k) => (k === "moisture_percent" ? "heat_loss_percent" : k)));
-  // Preserve catalog order; include only params the party specs on.
-  const picked = BATCH_ANALYSIS_PARAMS.filter((p) => wanted.has(p.resultKey));
-  // Fallback: if none of the party's keys matched the catalog (unexpected),
-  // show the full set rather than an empty report.
-  return picked.length > 0 ? picked : BATCH_ANALYSIS_PARAMS;
+
+  // Build a lookup from resultKey → catalog entry.
+  const byKey = new Map(BATCH_ANALYSIS_PARAMS.map((p) => [p.resultKey, p]));
+
+  // Check if we have a defined document order for this party.
+  const docOrder = partyCode ? PARTY_PARAM_ORDER[partyCode] : undefined;
+
+  let ordered: BatchAnalysisParam[];
+  if (docOrder) {
+    // 1. Params that appear in the doc-order list AND are wanted by the party's specs.
+    const inOrder = docOrder
+      .filter((k) => wanted.has(k))
+      .map((k) => byKey.get(k))
+      .filter((p): p is BatchAnalysisParam => p !== undefined);
+
+    // 2. Any remaining wanted params not in the doc-order list (append at end).
+    const inOrderKeys = new Set(docOrder);
+    const extras = BATCH_ANALYSIS_PARAMS.filter(
+      (p) => wanted.has(p.resultKey) && !inOrderKeys.has(p.resultKey),
+    );
+
+    ordered = [...inOrder, ...extras];
+  } else {
+    // No doc-order defined: preserve catalog order, include only party's params.
+    ordered = BATCH_ANALYSIS_PARAMS.filter((p) => wanted.has(p.resultKey));
+  }
+
+  // Fallback: if none matched (unexpected), show the full set.
+  return ordered.length > 0 ? ordered : BATCH_ANALYSIS_PARAMS;
 }
 
 /** Lookup a single catalog entry by result key. */
