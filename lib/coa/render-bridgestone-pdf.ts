@@ -251,9 +251,9 @@ export async function renderBridgestoneCoaPdf(snap: BridgestoneSnapshot): Promis
   ctx.y -= 20;
 
   // ── Ship-to block ─────────────────────────────────────────────────────────
-  text(ctx, "TO,", left, ctx.y, 8.5, bold); ctx.y -= 11;
+  text(ctx, "Customer Name / Address:", left, ctx.y, 8.5, bold); ctx.y -= 12;
   for (const raw of snap.shipTo.split("\n")) {
-    for (const l of wrap(reg, raw.trim(), 8, cW * 0.55)) { text(ctx, l, left, ctx.y, 8); ctx.y -= 10; }
+    for (const l of wrap(bold, raw.trim(), 8.5, cW * 0.55)) { text(ctx, l, left, ctx.y, 8.5, bold, rgb(0.7, 0.1, 0.1)); ctx.y -= 11; }
   }
   ctx.y -= 6;
 
@@ -275,68 +275,111 @@ export async function renderBridgestoneCoaPdf(snap: BridgestoneSnapshot): Promis
     ["MFG Date: -", snap.mfgDate || "-"],
   ];
   let my = ctx.y, mry = ctx.y;
-  for (const [k, v] of metaL) { text(ctx, k, left, my, 7.5, bold); text(ctx, v, left + 90, my, 7.5); my -= 11; }
-  for (const [k, v] of metaR) { text(ctx, k, colR, mry, 7.5, bold); text(ctx, v, colR + 70, mry, 7.5); mry -= 11; }
-  ctx.y = Math.min(my, mry) - 6;
+  for (const [k, v] of metaL) { text(ctx, k, left, my, 8.5, bold); text(ctx, v, left + 95, my, 8.5); my -= 12; }
+  for (const [k, v] of metaR) { text(ctx, k, colR, mry, 8.5, bold); text(ctx, v, colR + 75, mry, 8.5); mry -= 12; }
+  ctx.y = Math.min(my, mry) - 8;
 
   // ── Parameter table ───────────────────────────────────────────────────────
-  // Columns: Sr | Inspection Name | Test Method | Class | Spec Center |
+  // Columns: (blank) | Inspection Name | Test Method | Class | Spec Center |
   //          Upper Limit | Lower Limit | Actual Report
-  const wSr = 20, wName = 160, wMethod = 110, wClass = 22,
-        wCenter = 36, wUpper = 36, wLower = 36;
-  const wActual = cW - wSr - wName - wMethod - wClass - wCenter - wUpper - wLower;
-  const xSr = left, xName = xSr + wSr, xMethod = xName + wName,
+  // Numbers go in first column, center-aligned
+  const wNum = 28, wName = 150, wMethod = 105, wClass = 28,
+        wCenter = 38, wUpper = 42, wLower = 42;
+  const wActual = cW - wNum - wName - wMethod - wClass - wCenter - wUpper - wLower;
+  const xNum = left, xName = xNum + wNum, xMethod = xName + wName,
         xClass = xMethod + wMethod, xCenter = xClass + wClass,
         xUpper = xCenter + wCenter, xLower = xUpper + wUpper, xActual = xLower + wLower, xEnd = right;
 
   // Header
-  const hT = ctx.y, hB = hT - 24;
-  hline(ctx, left, right, hT, 1);
-  for (const [txt, x, w] of [
-    ["SR", xSr + 2, wSr], ["INSPECTION\nNAME", xName + 2, wName],
-    ["APPLICABLE\nTEST METHOD", xMethod + 2, wMethod],
-    ["CLASS", xClass + 1, wClass], ["SPEC.\nCENTER", xCenter + 1, wCenter],
-    ["UPPER\nLIMIT %", xUpper + 1, wUpper], ["LOWER\nLIMIT %", xLower + 1, wLower],
-    ["ACTUAL\nREPORT %", xActual + 1, wActual],
-  ] as [string, number, number][]) {
+  const hT = ctx.y, hB = hT - 32;
+  hline(ctx, left, right, hT, 1.2);
+  
+  // "Acceptance Limit" super-header over center/upper/lower/actual
+  const accLabel = "Acceptance Limit";
+  const accX = xCenter, accW = wCenter + wUpper + wLower + wActual;
+  const accLW = bold.widthOfTextAtSize(accLabel, 7.5);
+  text(ctx, accLabel, accX + (accW - accLW) / 2, hT + 7, 7.5, bold);
+  
+  // Column headers (centered)
+  const hdr = [
+    ["", xNum, wNum], 
+    ["Inspection Name", xName, wName],
+    ["Applicable Test\nMethod", xMethod, wMethod],
+    ["Class", xClass, wClass],
+    ["Spec.\nCenter", xCenter, wCenter],
+    ["Upper\nLimit %", xUpper, wUpper],
+    ["Lower\nLimit %", xLower, wLower],
+    ["Actual\nReport %", xActual, wActual],
+  ] as [string, number, number][];
+  
+  for (const [txt, x, w] of hdr) {
+    if (!txt) continue;
     const lines = txt.split("\n");
-    const ly0 = hT - (lines.length === 1 ? 13 : 9);
+    const ly0 = hT - (lines.length === 1 ? 16 : 12);
     lines.forEach((l, i) => {
-      const lw = bold.widthOfTextAtSize(l, 5.5);
-      fitText(ctx, l, x + (w - lw) / 2 - 2, ly0 - i * 8, w, 5.5, bold);
+      const lw = bold.widthOfTextAtSize(l, 7);
+      text(ctx, l, x + (w - lw) / 2, ly0 - i * 9, 7, bold);
     });
   }
-  hline(ctx, left, right, hB, 1);
+  hline(ctx, left, right, hB, 1.2);
   ctx.y = hB;
 
-  // "Acceptance Limit" super-header over upper/lower/actual
-  const accLabel = "Acceptance Limit";
-  const accX = xUpper, accW = wUpper + wLower + wActual;
-  const accLW = bold.widthOfTextAtSize(accLabel, 5.5);
-  text(ctx, accLabel, accX + (accW - accLW) / 2, hT + 6, 5.5, bold);
-
   // Body rows
-  const colXs = [xSr, xName, xMethod, xClass, xCenter, xUpper, xLower, xActual, xEnd];
+  const colXs = [xNum, xName, xMethod, xClass, xCenter, xUpper, xLower, xActual, xEnd];
   const tableTop = hT;
 
   for (const r of snap.rows) {
-    const nameLines = wrap(reg, r.name, 7, wName - 4);
-    const methLines = wrap(reg, r.method, 6, wMethod - 4);
-    const rowH = Math.max(14, Math.max(nameLines.length, methLines.length) * 8 + 4);
-    const rTop = ctx.y, rBot = rTop - rowH, baseY = rTop - 10;
+    const nameLines = wrap(reg, r.name, 8.5, wName - 6);
+    const methLines = wrap(reg, r.method, 7.5, wMethod - 6);
+    const rowH = Math.max(16, Math.max(nameLines.length, methLines.length) * 10 + 6);
+    const rTop = ctx.y, rBot = rTop - rowH, baseY = rTop - 11;
 
-    fitText(ctx, String(r.sr), xSr + 2, baseY, wSr, 7);
+    // Number (center-aligned in first column)
+    if (r.sr) {
+      const numStr = String(r.sr);
+      const numW = bold.widthOfTextAtSize(numStr, 8.5);
+      text(ctx, numStr, xNum + (wNum - numW) / 2, baseY, 8.5, bold);
+    }
+    
+    // Inspection Name
     let ly = baseY;
-    for (const l of nameLines) { text(ctx, l, xName + 2, ly, 7); ly -= 8; }
+    for (const l of nameLines) { text(ctx, l, xName + 3, ly, 8.5); ly -= 10; }
+    
+    // Test Method (soft grey)
     ly = baseY;
-    for (const l of methLines) { text(ctx, l, xMethod + 2, ly, 6, reg, soft); ly -= 8; }
-    fitText(ctx, r.cls,    xClass  + 1, baseY, wClass,  7);
-    fitText(ctx, r.center, xCenter + 1, baseY, wCenter, 7);
-    fitText(ctx, r.upper,  xUpper  + 1, baseY, wUpper,  7);
-    fitText(ctx, r.lower,  xLower  + 1, baseY, wLower,  7);
-    fitText(ctx, r.actual, xActual + 1, baseY, wActual, 7);
+    for (const l of methLines) { text(ctx, l, xMethod + 3, ly, 7.5, reg, soft); ly -= 9; }
+    
+    // Class (center-aligned)
+    if (r.cls) {
+      const clsW = bold.widthOfTextAtSize(r.cls, 8);
+      text(ctx, r.cls, xClass + (wClass - clsW) / 2, baseY, 8, bold);
+    }
+    
+    // Spec Center (center-aligned)
+    if (r.center) {
+      const cenW = reg.widthOfTextAtSize(r.center, 8);
+      text(ctx, r.center, xCenter + (wCenter - cenW) / 2, baseY, 8);
+    }
+    
+    // Upper Limit (center-aligned)
+    if (r.upper) {
+      const upW = reg.widthOfTextAtSize(r.upper, 8);
+      text(ctx, r.upper, xUpper + (wUpper - upW) / 2, baseY, 8);
+    }
+    
+    // Lower Limit (center-aligned)
+    if (r.lower) {
+      const lowW = reg.widthOfTextAtSize(r.lower, 8);
+      text(ctx, r.lower, xLower + (wLower - lowW) / 2, baseY, 8);
+    }
+    
+    // Actual (center-aligned)
+    if (r.actual) {
+      const actW = reg.widthOfTextAtSize(r.actual, 8);
+      text(ctx, r.actual, xActual + (wActual - actW) / 2, baseY, 8);
+    }
 
-    hline(ctx, left, right, rBot, 0.4, faint);
+    hline(ctx, left, right, rBot, 0.5, faint);
     ctx.y = rBot;
   }
 
