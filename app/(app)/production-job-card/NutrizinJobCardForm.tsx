@@ -97,6 +97,7 @@ interface DraftShape {
   znoAdded843: string;
   znoBags808: string[];
   znoAdded808: string;
+  znoEmptyBagWeightKg: string;
   premixStart: string;
   premixEnd: string;
   beadMillStart: string;
@@ -141,6 +142,8 @@ type ExtCard = ProductionJobCard & {
   sign_manager: string | null;
   // Stores extra NUTRIZIN fields as JSON
   water_tds_phase_a: string | null;
+  // migration 044
+  empty_bag_weight_kg: number | null;
   meter_reading_initial: number | null;
   meter_reading_final:   number | null;
   // migration 039 (Phase A -> chemist -> Phase B workflow)
@@ -244,6 +247,8 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
   const [znoBags808, setZnoBags808]     = useState<string[]>(d0?.znoBags808 ?? blankBags());
   const [znoAdded808, setZnoAdded808]   = useState(d0?.znoAdded808 ?? "");
   const [bagMismatch808, setBagMismatch808] = useState(false);
+  // Empty bag weight — entered manually by operator after the 20-bag grid.
+  const [emptyBagWeightKg, setEmptyBagWeightKg] = useState(d0?.znoEmptyBagWeightKg ?? "");
 
   // ── Observations ──────────────────────────────────────────────────────────
   const [premixStart, setPremixStart]     = useState(d0?.premixStart ?? "");
@@ -300,6 +305,12 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
   const rowsOf = (pk: string) => rows.filter(r => r.phaseKey === pk);
   const bagTotal843 = znoBags843.reduce((s, w) => s + num(w), 0);
   const bagTotal808 = znoBags808.reduce((s, w) => s + num(w), 0);
+  // Net weight = gross − (emptyBagWeight × filled bag count)
+  const emptyBagWt       = num(emptyBagWeightKg);
+  const filledBagCount843 = znoBags843.filter(w => w !== "").length;
+  const filledBagCount808 = znoBags808.filter(w => w !== "").length;
+  const bagNetTotal843   = Math.max(0, bagTotal843 - emptyBagWt * filledBagCount843);
+  const bagNetTotal808   = Math.max(0, bagTotal808 - emptyBagWt * filledBagCount808);
 
   function sumIngredients(pk: string): number {
     return Math.round(rowsOf(pk).reduce((s, r) => s + r.instructedQty, 0) * 100) / 100;
@@ -399,11 +410,28 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
         // Extra fields from JSON in water_tds_phase_a
         try {
           const extra = card.water_tds_phase_a ? JSON.parse(card.water_tds_phase_a) : {};
-          if (Array.isArray(extra.znoBags843)) setZnoBags843(extra.znoBags843);
-          setZnoAdded843(extra.znoAdded843 ?? "");
-          if (Array.isArray(extra.znoBags808)) setZnoBags808(extra.znoBags808);
-          setZnoAdded808(extra.znoAdded808 ?? "");
+          const empW = card.empty_bag_weight_kg ?? 0;
+          if (Array.isArray(extra.znoBags843)) {
+            setZnoBags843(extra.znoBags843);
+            const gross   = (extra.znoBags843 as string[]).reduce((s: number, w: string) => s + num(w), 0);
+            const filled  = (extra.znoBags843 as string[]).filter((w: string) => w !== "").length;
+            const net     = Math.max(0, gross - empW * filled);
+            setZnoAdded843(net > 0 ? net.toFixed(2) : "");
+          } else {
+            setZnoAdded843(extra.znoAdded843 ?? "");
+          }
+          if (Array.isArray(extra.znoBags808)) {
+            setZnoBags808(extra.znoBags808);
+            const gross   = (extra.znoBags808 as string[]).reduce((s: number, w: string) => s + num(w), 0);
+            const filled  = (extra.znoBags808 as string[]).filter((w: string) => w !== "").length;
+            const net     = Math.max(0, gross - empW * filled);
+            setZnoAdded808(net > 0 ? net.toFixed(2) : "");
+          } else {
+            setZnoAdded808(extra.znoAdded808 ?? "");
+          }
         } catch { /* ignore */ }
+        // Empty bag weight (migration 044)
+        setEmptyBagWeightKg(card.empty_bag_weight_kg != null ? String(card.empty_bag_weight_kg) : "");
 
         // Meter readings
         setMeterInitial(card.meter_reading_initial != null ? String(card.meter_reading_initial) : "");
@@ -470,7 +498,7 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
     rows.forEach(r => { rowInputs[r.formulaItemId] = { addedQty: r.addedQty, rmBatchNo: r.rmBatchNo, drumBagNo: r.drumBagNo, tds: r.tds }; });
     draftSave({
       batchVariant, customBatchKg, operatorName, lotNo, jobDate, rowInputs,
-      znoBags843, znoAdded843, znoBags808, znoAdded808,
+      znoBags843, znoAdded843, znoBags808, znoAdded808, znoEmptyBagWeightKg: emptyBagWeightKg,
       premixStart, premixEnd, beadMillStart, flowRate, beadMillEnd,
       slurryA, slurryB, meterInitial, meterFinal, extraRows,
       totalScKg, totalScL,
@@ -479,7 +507,7 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
       signOperator, signChemist, signManager,
     });
   }, [batchVariant, customBatchKg, operatorName, lotNo, jobDate, rows,
-      znoBags843, znoAdded843, znoBags808, znoAdded808,
+      znoBags843, znoAdded843, znoBags808, znoAdded808, emptyBagWeightKg,
       premixStart, premixEnd, beadMillStart, flowRate, beadMillEnd,
       slurryA, slurryB, meterInitial, meterFinal, extraRows,
       totalScKg, totalScL,
@@ -496,21 +524,37 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
   function updateBag843(idx: number, val: string) {
     setZnoBags843(prev => {
       const next = [...prev]; next[idx] = val;
-      const total = next.reduce((s, w) => s + num(w), 0);
-      setZnoAdded843(prev2 => (!prev2 || Math.abs(num(prev2) - prev.reduce((s, w) => s + num(w), 0)) < 0.001)
-        ? (total > 0 ? total.toFixed(2) : "") : prev2);
+      const gross  = next.reduce((s, w) => s + num(w), 0);
+      const filled = next.filter(w => w !== "").length;
+      const net    = Math.max(0, gross - num(emptyBagWeightKg) * filled);
+      setZnoAdded843(net > 0 ? net.toFixed(2) : "");
       setBagMismatch843(false); return next;
     });
   }
   function updateBag808(idx: number, val: string) {
     setZnoBags808(prev => {
       const next = [...prev]; next[idx] = val;
-      const total = next.reduce((s, w) => s + num(w), 0);
-      setZnoAdded808(prev2 => (!prev2 || Math.abs(num(prev2) - prev.reduce((s, w) => s + num(w), 0)) < 0.001)
-        ? (total > 0 ? total.toFixed(2) : "") : prev2);
+      const gross  = next.reduce((s, w) => s + num(w), 0);
+      const filled = next.filter(w => w !== "").length;
+      const net    = Math.max(0, gross - num(emptyBagWeightKg) * filled);
+      setZnoAdded808(net > 0 ? net.toFixed(2) : "");
       setBagMismatch808(false); return next;
     });
   }
+
+  // Re-sync both net Added values whenever emptyBagWeightKg changes independently.
+  useEffect(() => {
+    const empW = num(emptyBagWeightKg);
+    const gross843  = znoBags843.reduce((s, w) => s + num(w), 0);
+    const filled843 = znoBags843.filter(w => w !== "").length;
+    const net843    = Math.max(0, gross843 - empW * filled843);
+    setZnoAdded843(net843 > 0 ? net843.toFixed(2) : "");
+    const gross808  = znoBags808.reduce((s, w) => s + num(w), 0);
+    const filled808 = znoBags808.filter(w => w !== "").length;
+    const net808    = Math.max(0, gross808 - empW * filled808);
+    setZnoAdded808(net808 > 0 ? net808.toFixed(2) : "");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emptyBagWeightKg]);
 
   // ── Validation ────────────────────────────────────────────────────────────
   function validate(): string | null {
@@ -571,6 +615,7 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
         collected_slurry_phase_b_kg: slurryB ? parseFloat(slurryB) : null,
         sulphur_bag_weights:         znoBagJson,
         sulphur_added_kg:            activeZnoAdded ? parseFloat(activeZnoAdded) : null,
+        empty_bag_weight_kg:         emptyBagWeightKg ? parseFloat(emptyBagWeightKg) : null,
         water_tds_phase_a:           extraJson,
         total_sc_collected_kg:       totalScKg ? parseFloat(totalScKg) : null,
         total_sc_collected_l:        totalScL  ? parseFloat(totalScL)  : null,
@@ -604,6 +649,11 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
           .eq("id", editCardId).select("id").single();
         if (error || !data) { showToast(t("toastUpdateFailed") + (error?.message ?? t("toastUnknown")), true); return; }
         cardId = editCardId;
+        // ZNO's Added value is the net bag total (znoAdded843/808), not r.addedQty.
+        const addedQtyFor = (r: typeof activeRows[number]): string | null =>
+          r.componentName.toUpperCase() === "ZNO"
+            ? (activeZnoAdded || null)
+            : (r.addedQty || null);
         for (const r of activeRows) {
           if (r.phaseKey === pk_b) {
             // Phase B: the instructed quantity belongs to the chemist; the operator's
@@ -625,10 +675,11 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
             }
             continue;
           }
+          const aq = addedQtyFor(r);
           await supabase.from("production_job_card_items").upsert({
             job_card_id: cardId, formula_item_id: r.formulaItemId,
             instructed_qty_kg: r.instructedQty,
-            added_qty_kg: r.addedQty ? parseFloat(r.addedQty) : null,
+            added_qty_kg: aq != null && aq !== "" ? parseFloat(aq) : null,
             rm_batch_no: r.rmBatchNo || null,
             drum_bag_no: r.drumBagNo || null,
             remark: r.tds || null,
@@ -641,14 +692,19 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
         cardId = data.id;
         if (activeRows.length > 0) {
           const { error: itemErr } = await supabase.from("production_job_card_items").insert(
-            activeRows.map(r => ({
-              job_card_id: cardId, formula_item_id: r.formulaItemId,
-              instructed_qty_kg: r.instructedQty,
-              added_qty_kg: r.addedQty ? parseFloat(r.addedQty) : null,
-              rm_batch_no: r.rmBatchNo || null,
-              drum_bag_no: r.drumBagNo || null,
-              remark: r.tds || null,
-            }))
+            activeRows.map(r => {
+              const aq = r.componentName.toUpperCase() === "ZNO"
+                ? (activeZnoAdded || null)
+                : (r.addedQty || null);
+              return {
+                job_card_id: cardId, formula_item_id: r.formulaItemId,
+                instructed_qty_kg: r.instructedQty,
+                added_qty_kg: aq != null && aq !== "" ? parseFloat(aq) : null,
+                rm_batch_no: r.rmBatchNo || null,
+                drum_bag_no: r.drumBagNo || null,
+                remark: r.tds || null,
+              };
+            })
           );
           if (itemErr) { showToast(t("toastItemsFailed") + itemErr.message, true); return; }
         }
@@ -696,6 +752,7 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
         collected_slurry_phase_b_kg: slurryB ? parseFloat(slurryB) : null,
         sulphur_bag_weights:         znoBagJson,
         sulphur_added_kg:            activeZnoAdded ? parseFloat(activeZnoAdded) : null,
+        empty_bag_weight_kg:         emptyBagWeightKg ? parseFloat(emptyBagWeightKg) : null,
         water_tds_phase_a:           extraJson,
         total_sc_collected_kg:       totalScKg ? parseFloat(totalScKg) : null,
         total_sc_collected_l:        totalScL  ? parseFloat(totalScL)  : null,
@@ -838,8 +895,8 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
                           value={znoAdded}
                           onChange={e => {
                             setZnoAdded(e.target.value);
-                            const bagT = phaseKey.includes("843") ? bagTotal843 : bagTotal808;
-                            setMismatch(e.target.value !== "" && Math.abs(num(e.target.value) - bagT) > 0.01 && bagT > 0);
+                            const bagNet = phaseKey.includes("843") ? bagNetTotal843 : bagNetTotal808;
+                            setMismatch(e.target.value !== "" && Math.abs(num(e.target.value) - bagNet) > 0.01 && bagNet > 0);
                           }}
                           style={{ width: 90, textAlign: "right",
                             borderColor: mismatch ? "var(--warn)" : undefined }} />
@@ -913,7 +970,9 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
     bags: string[],
     updateFn: (idx: number, val: string) => void,
     znoAdded: string,
-    bagTotal: number,
+    bagGross: number,
+    bagNet: number,
+    filledCount: number,
     mismatch: boolean,
   ) {
     return (
@@ -951,8 +1010,18 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
           borderRadius: 8, display: "flex", gap: 24, flexWrap: "wrap", alignItems: "center",
         }}>
           <div style={{ fontSize: 13 }}>
-            <span style={{ color: "var(--ink-soft)" }}>Bag weight total:</span>{" "}
-            <b style={{ color: ACCENT }}>{bagTotal.toFixed(2)} kg</b>
+            <span style={{ color: "var(--ink-soft)" }}>Gross bag total:</span>{" "}
+            <b style={{ color: "var(--ink-soft)" }}>{bagGross.toFixed(2)} kg</b>
+          </div>
+          {emptyBagWt > 0 && filledCount > 0 && (
+            <div style={{ fontSize: 13 }}>
+              <span style={{ color: "var(--ink-soft)" }}>Less empty bags:</span>{" "}
+              <b style={{ color: "var(--ink-soft)" }}>−{(emptyBagWt * filledCount).toFixed(2)} kg ({filledCount} × {emptyBagWt.toFixed(4)} kg)</b>
+            </div>
+          )}
+          <div style={{ fontSize: 13 }}>
+            <span style={{ color: "var(--ink-soft)" }}>Net bag total:</span>{" "}
+            <b style={{ color: ACCENT }}>{bagNet.toFixed(2)} kg</b>
           </div>
           <div style={{ fontSize: 13, color: "var(--ink-soft)" }}>
             ↑ Auto-fills ZNO Added (kgs) in the table above
@@ -964,7 +1033,7 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
             background: "var(--warn-soft)", border: "1px solid var(--warn)",
             fontSize: 13, color: "var(--warn)", fontWeight: 600,
           }}>
-            ⚠ ZNO Added ({znoAdded} kg) differs from bag weight total ({bagTotal.toFixed(2)} kg).
+            ⚠ ZNO Added ({znoAdded} kg) differs from net bag total ({bagNet.toFixed(2)} kg).
             Reconcile before saving.
           </div>
         )}
@@ -976,10 +1045,12 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
   const pk_a = `A_${batchVariant}` as const;
   const pk_b = `B_${batchVariant}` as const;
   const is843 = batchVariant === 843;
-  const znoBagsActive   = is843 ? znoBags843   : znoBags808;
-  const znoAddedActive  = is843 ? znoAdded843  : znoAdded808;
-  const updateBagActive = is843 ? updateBag843 : updateBag808;
-  const bagTotalActive  = is843 ? bagTotal843  : bagTotal808;
+  const znoBagsActive    = is843 ? znoBags843   : znoBags808;
+  const znoAddedActive   = is843 ? znoAdded843  : znoAdded808;
+  const updateBagActive  = is843 ? updateBag843 : updateBag808;
+  const bagTotalActive   = is843 ? bagTotal843  : bagTotal808;
+  const bagNetActive     = is843 ? bagNetTotal843 : bagNetTotal808;
+  const filledBagActive  = is843 ? filledBagCount843 : filledBagCount808;
   const bagMismatchActive = is843 ? bagMismatch843 : bagMismatch808;
 
   return (
@@ -1111,7 +1182,40 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
       </div>
 
       {/* ── 3. ZNO BAG DETAILS ───────────────────────────────────────────── */}
-      {renderBagGrid(znoBagsActive, updateBagActive, znoAddedActive, bagTotalActive, bagMismatchActive)}
+      {renderBagGrid(znoBagsActive, updateBagActive, znoAddedActive, bagTotalActive, bagNetActive, filledBagActive, bagMismatchActive)}
+
+      {/* Empty Bag Weight — entered immediately after the 20-bag grid */}
+      <div className="card" style={{ padding: "12px 16px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <label style={{ fontSize: 13, fontWeight: 600 }}>{t("emptyBagWeightKg")}</label>
+            <div style={{ fontSize: 11, color: "var(--ink-soft)", marginBottom: 6 }}>{t("emptyBagWeightHint")}</div>
+            <NumericInput
+              allowDecimal={true}
+              placeholder={t("emptyBagWeightPlaceholder")}
+              value={emptyBagWeightKg}
+              onChange={e => {
+                const v = e.target.value;
+                if (v === "" || (!isNaN(parseFloat(v)) && parseFloat(v) >= 0)) {
+                  setEmptyBagWeightKg(v);
+                }
+              }}
+              style={{ width: 160 }}
+            />
+            {emptyBagWeightKg !== "" && parseFloat(emptyBagWeightKg) < 0 && (
+              <div style={{ marginTop: 6, fontSize: 12, color: "var(--warn)", fontWeight: 600 }}>
+                {t("emptyBagWeightNegative")}
+              </div>
+            )}
+          </div>
+          {emptyBagWeightKg !== "" && !isNaN(parseFloat(emptyBagWeightKg)) && parseFloat(emptyBagWeightKg) >= 0 && (
+            <div style={{ fontSize: 13, color: "var(--ink-soft)" }}>
+              {lang === "hi" ? "दर्ज: " : "Entered: "}
+              <b style={{ color: ACCENT }}>{parseFloat(emptyBagWeightKg).toFixed(4)} kg</b>
+            </div>
+          )}
+        </div>
+      </div>
 
       {/* ── 4. OBSERVATIONS ──────────────────────────────────────────────── */}
       <div className="card">

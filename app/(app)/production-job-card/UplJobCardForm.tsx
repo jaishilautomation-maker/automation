@@ -56,6 +56,14 @@ const BAG_COUNT = 20; // bags 1–20
 const JSC3_OPTIONS = ["JSC57", "JSC07"] as const;
 type Jsc3Option = (typeof JSC3_OPTIONS)[number];
 
+// JSC code options for order 4 (Morwet D425)
+const JSC4_OPTIONS = ["JSC30", "JSC81"] as const;
+type Jsc4Option = (typeof JSC4_OPTIONS)[number];
+
+// JSC code options for order 7 (JSC18)
+const JSC7_OPTIONS = ["JSC18", "JSC17"] as const;
+type Jsc7Option = (typeof JSC7_OPTIONS)[number];
+
 // ---------------------------------------------------------------------------
 // Local types
 // ---------------------------------------------------------------------------
@@ -87,6 +95,9 @@ interface DraftShape {
   rowInputsA: Record<string, { addedQty: string; rmBatchNo: string; drumBagNo: string; tds: string }>;
   sulphurBags: string[];        // length 20, weights as strings
   sulphurAddedKg: string;
+  emptyBagWeightKg: string;     // weight of one empty bag (migration 044)
+  jsc4Selection: string;        // row 4 Morwet D425: JSC30 | JSC81 | custom
+  jsc7Selection: string;        // row 7 JSC18: JSC18 | JSC17 | custom
   premixStart: string;
   premixEnd: string;
   beadMillStart: string;
@@ -208,15 +219,28 @@ export default function UplJobCardForm({
     !!d0?.jsc3Selection && !JSC3_OPTIONS.includes(d0.jsc3Selection as Jsc3Option),
   );
 
+  // Row 4 — Morwet D425: JSC30 | JSC81 | custom
+  const [jsc4Selection, setJsc4Selection] = useState<string>(d0?.jsc4Selection ?? "");
+  const [jsc4IsCustom, setJsc4IsCustom]   = useState<boolean>(
+    !!d0?.jsc4Selection && !JSC4_OPTIONS.includes(d0.jsc4Selection as Jsc4Option),
+  );
+
+  // Row 7 — JSC18: JSC18 | JSC17 | custom
+  const [jsc7Selection, setJsc7Selection] = useState<string>(d0?.jsc7Selection ?? "");
+  const [jsc7IsCustom, setJsc7IsCustom]   = useState<boolean>(
+    !!d0?.jsc7Selection && !JSC7_OPTIONS.includes(d0.jsc7Selection as Jsc7Option),
+  );
+
   // ── Phase A formula rows ─────────────────────────────────────────────────
   const [rowsA, setRowsA] = useState<FormulaRow[]>([]);
   const [loadingFormula, setLoadingFormula] = useState(true);
 
   // ── Sulphur bags ─────────────────────────────────────────────────────────
   const [sulphurBags, setSulphurBags]     = useState<string[]>(d0?.sulphurBags ?? blankBags());
-  // sulphurAddedKg is always derived from the bag total — never entered manually.
-  // It is kept in state so the value persists in draft and in the DB payload.
+  // sulphurAddedKg is always derived from the net bag total — never entered manually.
   const [sulphurAddedKg, setSulphurAddedKg] = useState(d0?.sulphurAddedKg ?? "");
+  // Empty bag weight — entered manually by operator after the 20-bag grid.
+  const [emptyBagWeightKg, setEmptyBagWeightKg] = useState(d0?.emptyBagWeightKg ?? "");
 
   // ── Phase A observations ─────────────────────────────────────────────────
   const [premixStart, setPremixStart]   = useState(d0?.premixStart ?? "");
@@ -273,6 +297,10 @@ export default function UplJobCardForm({
   const bsKg = parseFloat(batchSize) || REF_BATCH_KG;
 
   const bagWeightTotal = sulphurBags.reduce((s, w) => s + num(w), 0);
+  // Net weight = gross − (emptyBagWeight × number of filled bag entries)
+  const emptyBagWt     = num(emptyBagWeightKg);
+  const filledBagCount = sulphurBags.filter(w => w !== "").length;
+  const bagNetTotal    = Math.max(0, bagWeightTotal - emptyBagWt * filledBagCount);
 
   const phaseATotalAdded = rowsA.reduce((s, r) => s + num(r.addedQty), 0);
   const phaseBTotalAdded = rowsB.reduce((s, r) => s + num(r.addedQty), 0);
@@ -359,6 +387,9 @@ export default function UplJobCardForm({
         type UplCard = ProductionJobCard & {
           operator_name: string | null;
           jsc3_code_selection: string | null;
+          // migration 045
+          jsc4_code_selection: string | null;
+          jsc7_code_selection: string | null;
           sulphur_bag_weights: { bag_no: number; weight_kg: number | null }[] | null;
           sulphur_added_kg: number | null;
           total_sc_collected_kg: number | null;
@@ -374,6 +405,8 @@ export default function UplJobCardForm({
           sign_operator: string | null;
           sign_chemist: string | null;
           sign_manager: string | null;
+          // migration 044
+          empty_bag_weight_kg: number | null;
         };
         const card = rawCard as unknown as UplCard;
 
@@ -386,6 +419,17 @@ export default function UplJobCardForm({
         setJsc3IsCustom(
           !!card.jsc3_code_selection &&
           !JSC3_OPTIONS.includes(card.jsc3_code_selection as Jsc3Option),
+        );
+        // Row 4 and row 7 selections (migration 045)
+        setJsc4Selection(card.jsc4_code_selection ?? "");
+        setJsc4IsCustom(
+          !!card.jsc4_code_selection &&
+          !JSC4_OPTIONS.includes(card.jsc4_code_selection as Jsc4Option),
+        );
+        setJsc7Selection(card.jsc7_code_selection ?? "");
+        setJsc7IsCustom(
+          !!card.jsc7_code_selection &&
+          !JSC7_OPTIONS.includes(card.jsc7_code_selection as Jsc7Option),
         );
 
         // Observations
@@ -407,16 +451,21 @@ export default function UplJobCardForm({
         type UplCardFull = typeof cardEx & { extra_ingredient_rows: unknown };
         setExtraRows(parseExtraRows((card as unknown as UplCardFull).extra_ingredient_rows));
 
-        // Sulphur bags — load saved weights and recompute total as source of truth
+        // Sulphur bags — load saved weights and recompute net total as source of truth
         const bags = card.sulphur_bag_weights;
         if (Array.isArray(bags) && bags.length === BAG_COUNT) {
-          const loaded = bags.map(b => b.weight_kg != null ? String(b.weight_kg) : "");
+          const loaded  = bags.map(b => b.weight_kg != null ? String(b.weight_kg) : "");
+          const empW    = card.empty_bag_weight_kg ?? 0;
+          const gross   = loaded.reduce((s, w) => s + num(w), 0);
+          const filled  = loaded.filter(w => w !== "").length;
+          const net     = Math.max(0, gross - empW * filled);
           setSulphurBags(loaded);
-          const total = loaded.reduce((s, w) => s + num(w), 0);
-          setSulphurAddedKg(total > 0 ? total.toFixed(3) : "");
+          setSulphurAddedKg(net > 0 ? net.toFixed(3) : "");
         } else {
           setSulphurAddedKg("");
         }
+        // Empty bag weight (migration 044)
+        setEmptyBagWeightKg(card.empty_bag_weight_kg != null ? String(card.empty_bag_weight_kg) : "");
 
         // Final
         setTotalScKg(card.total_sc_collected_kg != null ? String(card.total_sc_collected_kg) : "");
@@ -502,7 +551,8 @@ export default function UplJobCardForm({
     rowsB.forEach(r => { rowInputsB[r.formulaItemId] = { addedQty: r.addedQty, rmBatchNo: r.rmBatchNo, drumBagNo: r.drumBagNo, tds: r.tds }; });
     draftSave({
       operatorName, batchSize, lotNo, jobDate, jsc3Selection,
-      rowInputsA, sulphurBags, sulphurAddedKg,
+      rowInputsA, sulphurBags, sulphurAddedKg, emptyBagWeightKg,
+      jsc4Selection, jsc7Selection,
       premixStart, premixEnd, beadMillStart, flowRate, beadMillEnd, slurryA,
       meterInitial, meterFinal, extraRows,
       rowInputsB, slurryB, totalScKg, totalScL,
@@ -511,7 +561,7 @@ export default function UplJobCardForm({
       signOperator, signChemist, signManager,
     });
   }, [operatorName, batchSize, lotNo, jobDate, jsc3Selection,
-      rowsA, sulphurBags, sulphurAddedKg,
+      rowsA, sulphurBags, sulphurAddedKg, emptyBagWeightKg, jsc4Selection, jsc7Selection,
       premixStart, premixEnd, beadMillStart, flowRate, beadMillEnd, slurryA,
       meterInitial, meterFinal, extraRows,
       rowsB, slurryB, totalScKg, totalScL,
@@ -527,19 +577,30 @@ export default function UplJobCardForm({
     setRowsB(prev => prev.map((r, i) => i === idx ? { ...r, [field]: val } : r));
   }
 
-  // Bag weight change — always recompute sulphurAddedKg from the full bag total.
-  // The bag total is the single source of truth; manual entry is not allowed.
+  // Bag weight change — recompute sulphurAddedKg as NET weight (gross − empty bag × count).
+  // Net is the single source of truth written to the Added column; manual override is not allowed.
   function updateBag(idx: number, val: string) {
     setSulphurBags(prev => {
       const next = [...prev];
       next[idx] = val;
-      const total = next.reduce((s, w) => s + num(w), 0);
-      setSulphurAddedKg(total > 0 ? total.toFixed(3) : "");
+      const gross  = next.reduce((s, w) => s + num(w), 0);
+      const filled = next.filter(w => w !== "").length;
+      const net    = Math.max(0, gross - num(emptyBagWeightKg) * filled);
+      setSulphurAddedKg(net > 0 ? net.toFixed(3) : "");
       return next;
     });
   }
 
-  // No-op: sulphurAddedKg is controlled by the bag total only.
+  // Re-sync the net Added value whenever emptyBagWeightKg changes independently.
+  useEffect(() => {
+    const gross  = sulphurBags.reduce((s, w) => s + num(w), 0);
+    const filled = sulphurBags.filter(w => w !== "").length;
+    const net    = Math.max(0, gross - num(emptyBagWeightKg) * filled);
+    setSulphurAddedKg(net > 0 ? net.toFixed(3) : "");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emptyBagWeightKg]);
+
+  // No-op: sulphurAddedKg is controlled by net bag weight only.
   function handleSulphurAddedChange(_val: string) { /* read-only */ }
 
   // ── Validation ────────────────────────────────────────────────────────────
@@ -574,6 +635,8 @@ export default function UplJobCardForm({
         batch_size_kg:               batchKg,
         operator_name:               operatorName.trim() || null,
         jsc3_code_selection:         jsc3Selection,
+        jsc4_code_selection:         jsc4Selection || null,
+        jsc7_code_selection:         jsc7Selection || null,
         premix_start:                premixStart    || null,
         premix_end:                  premixEnd      || null,
         bead_mill_start:             beadMillStart  || null,
@@ -583,6 +646,7 @@ export default function UplJobCardForm({
         collected_slurry_phase_b_kg: slurryB  ? parseFloat(slurryB)  : null,
         sulphur_bag_weights:         sulphurBagJson,
         sulphur_added_kg:            sulphurAddedKg ? parseFloat(sulphurAddedKg) : null,
+        empty_bag_weight_kg:         emptyBagWeightKg ? parseFloat(emptyBagWeightKg) : null,
         total_sc_collected_kg:       totalScKg ? parseFloat(totalScKg) : null,
         total_sc_collected_l:        totalScL  ? parseFloat(totalScL)  : null,
         checkpoint_cooling_tower:    cpCoolingTower || null,
@@ -621,13 +685,16 @@ export default function UplJobCardForm({
         // Upsert line items
         const allRows = [...rowsA, ...rowsB];
         for (const r of allRows) {
+          // Sulphur's Added value is the net bag total (sulphurAddedKg), not r.addedQty.
+          const isSulRow = r.phase === "A" && r.componentName.toLowerCase() === "sulphur";
+          const aq = isSulRow ? (sulphurAddedKg || null) : (r.addedQty || null);
           await supabase
             .from("production_job_card_items")
             .upsert({
               job_card_id:       cardId,
               formula_item_id:   r.formulaItemId,
               instructed_qty_kg: r.instructedQty,
-              added_qty_kg:      r.addedQty ? parseFloat(r.addedQty) : null,
+              added_qty_kg:      aq != null && aq !== "" ? parseFloat(aq) : null,
               rm_batch_no:       r.rmBatchNo  || null,
               drum_bag_no:       r.drumBagNo  || null,
               remark:            r.tds        || null,  // TDS in remark field
@@ -649,15 +716,19 @@ export default function UplJobCardForm({
         // Insert line items
         const allRows = [...rowsA, ...rowsB];
         if (allRows.length > 0) {
-          const rows = allRows.map(r => ({
-            job_card_id:       cardId,
-            formula_item_id:   r.formulaItemId,
-            instructed_qty_kg: r.instructedQty,
-            added_qty_kg:      r.addedQty ? parseFloat(r.addedQty) : null,
-            rm_batch_no:       r.rmBatchNo  || null,
-            drum_bag_no:       r.drumBagNo  || null,
-            remark:            r.tds        || null,
-          }));
+          const rows = allRows.map(r => {
+            const isSulRow = r.phase === "A" && r.componentName.toLowerCase() === "sulphur";
+            const aq = isSulRow ? (sulphurAddedKg || null) : (r.addedQty || null);
+            return {
+              job_card_id:       cardId,
+              formula_item_id:   r.formulaItemId,
+              instructed_qty_kg: r.instructedQty,
+              added_qty_kg:      aq != null && aq !== "" ? parseFloat(aq) : null,
+              rm_batch_no:       r.rmBatchNo  || null,
+              drum_bag_no:       r.drumBagNo  || null,
+              remark:            r.tds        || null,
+            };
+          });
           const { error: itemErr } = await supabase
             .from("production_job_card_items")
             .insert(rows);
@@ -977,8 +1048,18 @@ export default function UplJobCardForm({
           display: "flex", gap: 24, flexWrap: "wrap", alignItems: "center",
         }}>
           <div style={{ fontSize: 13 }}>
+            <span style={{ color: "var(--ink-soft)" }}>{lang === "hi" ? "सकल बैग वज़न कुल:" : "Gross bag total:"}</span>{" "}
+            <b style={{ color: "var(--ink-soft)" }}>{bagWeightTotal.toFixed(3)} kg</b>
+          </div>
+          {emptyBagWt > 0 && filledBagCount > 0 && (
+            <div style={{ fontSize: 13 }}>
+              <span style={{ color: "var(--ink-soft)" }}>{lang === "hi" ? "खाली बैग कटौती:" : "Less empty bags:"}</span>{" "}
+              <b style={{ color: "var(--ink-soft)" }}>−{(emptyBagWt * filledBagCount).toFixed(3)} kg ({filledBagCount} × {emptyBagWt.toFixed(4)} kg)</b>
+            </div>
+          )}
+          <div style={{ fontSize: 13 }}>
             <span style={{ color: "var(--ink-soft)" }}>{t("bagWeightTotal")}</span>{" "}
-            <b style={{ color: ACCENT }}>{bagWeightTotal.toFixed(3)} kg</b>
+            <b style={{ color: ACCENT }}>{bagNetTotal.toFixed(3)} kg</b>
           </div>
           <div style={{ flex: 1, minWidth: 200 }}>
             <label style={{ fontSize: 12 }}>{t("sulphurAddedConfirmed")}</label>
@@ -988,6 +1069,41 @@ export default function UplJobCardForm({
               style={{ width: 140 }}
             />
           </div>
+        </div>
+
+        {/* Empty Bag Weight — entered immediately after the 20-bag grid */}
+        <div style={{
+          marginTop: 14, padding: "12px 16px", background: "var(--surface)",
+          borderRadius: 8, border: "1px solid var(--line)",
+          display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap",
+        }}>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <label style={{ fontSize: 13, fontWeight: 600 }}>{t("emptyBagWeightKg")}</label>
+            <div style={{ fontSize: 11, color: "var(--ink-soft)", marginBottom: 6 }}>{t("emptyBagWeightHint")}</div>
+            <NumericInput
+              allowDecimal={true}
+              placeholder={t("emptyBagWeightPlaceholder")}
+              value={emptyBagWeightKg}
+              onChange={e => {
+                const v = e.target.value;
+                if (v === "" || (!isNaN(parseFloat(v)) && parseFloat(v) >= 0)) {
+                  setEmptyBagWeightKg(v);
+                }
+              }}
+              style={{ width: 160 }}
+            />
+            {emptyBagWeightKg !== "" && parseFloat(emptyBagWeightKg) < 0 && (
+              <div style={{ marginTop: 6, fontSize: 12, color: "var(--warn)", fontWeight: 600 }}>
+                {t("emptyBagWeightNegative")}
+              </div>
+            )}
+          </div>
+          {emptyBagWeightKg !== "" && !isNaN(parseFloat(emptyBagWeightKg)) && parseFloat(emptyBagWeightKg) >= 0 && (
+            <div style={{ fontSize: 13, color: "var(--ink-soft)" }}>
+              {lang === "hi" ? "दर्ज: " : "Entered: "}
+              <b style={{ color: ACCENT }}>{parseFloat(emptyBagWeightKg).toFixed(4)} kg</b>
+            </div>
+          )}
         </div>
       </div>
 

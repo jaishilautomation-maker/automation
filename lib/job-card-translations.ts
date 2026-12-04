@@ -125,6 +125,10 @@ const T = {
   // ── Bag Grid ─────────────────────────────────────────────────────────────
   bagWeightTotal:       { en: "Bag weight total:",                        hi: "बैग वज़न कुल:" },
   sulphurAddedConfirmed:{ en: "Sulphur Added (kg) — confirmed total *",   hi: "सल्फर डाला गया (kg) — पुष्टि कुल *" },
+  emptyBagWeightKg:     { en: "Empty Bag Weight (kg)",                    hi: "खाली बैग वज़न (kg)" },
+  emptyBagWeightHint:   { en: "Weight of one empty bag. Decimal values allowed (e.g. 0.52, 1.26).", hi: "एक खाली बैग का वज़न। दशमलव मान अनुमत हैं (जैसे 0.52, 1.26)।" },
+  emptyBagWeightPlaceholder: { en: "e.g. 0.52",                          hi: "जैसे 0.52" },
+  emptyBagWeightNegative:    { en: "⚠ Empty Bag Weight cannot be negative.", hi: "⚠ खाली बैग वज़न ऋणात्मक नहीं हो सकता।" },
 
   // ── Water TDS / pH ───────────────────────────────────────────────────────
   waterTdsLabel:        { en: "Water TDS",                                hi: "पानी TDS" },

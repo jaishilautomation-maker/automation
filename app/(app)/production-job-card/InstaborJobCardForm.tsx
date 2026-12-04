@@ -97,6 +97,7 @@ interface DraftShape {
   rowInputs: RowInputMap;
   boricAcidBags: string[];
   boricAcidAdded: string;
+  boricAcidEmptyBagWeightKg: string;
   phaseAMixStart: string;
   phaseAMixEnd: string;
   heatingStart: string;
@@ -138,6 +139,8 @@ type ExtCard = ProductionJobCard & {
   sign_chemist: string | null;
   sign_manager: string | null;
   water_tds_phase_a: string | null;   // JSON: { remarks, phaseAObs, phaseBObs }
+  // migration 044
+  empty_bag_weight_kg: number | null;
 };
 
 type ItemRow = {
@@ -229,6 +232,8 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
   const [boricAcidBags, setBoricAcidBags]     = useState<string[]>(d0?.boricAcidBags ?? blankBags());
   const [boricAcidAdded, setBoricAcidAdded]   = useState(d0?.boricAcidAdded ?? "");
   const [bagMismatch, setBagMismatch]         = useState(false);
+  // Empty bag weight — entered manually by operator after the 20-bag grid.
+  const [emptyBagWeightKg, setEmptyBagWeightKg] = useState(d0?.boricAcidEmptyBagWeightKg ?? "");
 
   // ── Phase A mixing + heating ──────────────────────────────────────────────
   const [phaseAMixStart, setPhaseAMixStart] = useState(d0?.phaseAMixStart ?? "");
@@ -273,7 +278,10 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
   // ── Derived ───────────────────────────────────────────────────────────────
   const bsKg = parseFloat(batchSize) || REF_BATCH_KG;
 
-  const bagTotal = boricAcidBags.reduce((s, w) => s + num(w), 0);
+  const bagTotal       = boricAcidBags.reduce((s, w) => s + num(w), 0);
+  const emptyBagWt     = num(emptyBagWeightKg);
+  const filledBagCount = boricAcidBags.filter(w => w !== "").length;
+  const bagNetTotal    = Math.max(0, bagTotal - emptyBagWt * filledBagCount);
 
   function phaseAddedTotal(rws: FormulaRow[], isBoric = false): number {
     return rws.reduce((s, r) => {
@@ -383,9 +391,16 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
         // Boric Acid bags
         const bags = card.sulphur_bag_weights;
         if (Array.isArray(bags) && bags.length === BAG_COUNT) {
-          setBoricAcidBags(bags.map(b => b.weight_kg != null ? String(b.weight_kg) : ""));
+          const loaded  = bags.map(b => b.weight_kg != null ? String(b.weight_kg) : "");
+          const empW    = card.empty_bag_weight_kg ?? 0;
+          const gross   = loaded.reduce((s, w) => s + num(w), 0);
+          const filled  = loaded.filter(w => w !== "").length;
+          const net     = Math.max(0, gross - empW * filled);
+          setBoricAcidBags(loaded);
+          setBoricAcidAdded(net > 0 ? net.toFixed(3) : "");
         }
-        setBoricAcidAdded(card.sulphur_added_kg != null ? String(card.sulphur_added_kg) : "");
+        // Empty bag weight (migration 044)
+        setEmptyBagWeightKg(card.empty_bag_weight_kg != null ? String(card.empty_bag_weight_kg) : "");
 
         const itemMap: Record<string, ItemRow> = {};
         for (const it of (items ?? []) as ItemRow[]) itemMap[it.formula_item_id] = it;
@@ -434,7 +449,7 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
     [...rowsA, ...rowsB].forEach(r => { rowInputs[r.formulaItemId] = { addedQty: r.addedQty, rmBatchNo: r.rmBatchNo, drumBagNo: r.drumBagNo }; });
     draftSave({
       operatorName, batchSize, lotNo, jobDate, rowInputs,
-      boricAcidBags, boricAcidAdded,
+      boricAcidBags, boricAcidAdded, boricAcidEmptyBagWeightKg: emptyBagWeightKg,
       phaseAMixStart, phaseAMixEnd, heatingStart, heatingStop, phaseAObs,
       phaseBMixStart, phaseBMixEnd, phaseBObs,
       totalLotKg, totalLotL, remarks,
@@ -442,7 +457,7 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
       signOperator, signChemist, signManager, extraRows,
     });
   }, [operatorName, batchSize, lotNo, jobDate, rowsA, rowsB,
-      boricAcidBags, boricAcidAdded,
+      boricAcidBags, boricAcidAdded, emptyBagWeightKg,
       phaseAMixStart, phaseAMixEnd, heatingStart, heatingStop, phaseAObs,
       phaseBMixStart, phaseBMixEnd, phaseBObs,
       totalLotKg, totalLotL, remarks,
@@ -460,18 +475,23 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
   function updateBag(idx: number, val: string) {
     setBoricAcidBags(prev => {
       const next = [...prev]; next[idx] = val;
-      const total = next.reduce((s, w) => s + num(w), 0);
-      setBoricAcidAdded(prev2 => {
-        const prevTotal = prev.reduce((s, w) => s + num(w), 0);
-        if (!prev2 || Math.abs(num(prev2) - prevTotal) < 0.001) {
-          return total > 0 ? total.toFixed(3) : "";
-        }
-        return prev2;
-      });
+      const gross  = next.reduce((s, w) => s + num(w), 0);
+      const filled = next.filter(w => w !== "").length;
+      const net    = Math.max(0, gross - num(emptyBagWeightKg) * filled);
+      setBoricAcidAdded(net > 0 ? net.toFixed(3) : "");
       setBagMismatch(false);
       return next;
     });
   }
+
+  // Re-sync net Added when emptyBagWeightKg changes independently.
+  useEffect(() => {
+    const gross  = boricAcidBags.reduce((s, w) => s + num(w), 0);
+    const filled = boricAcidBags.filter(w => w !== "").length;
+    const net    = Math.max(0, gross - num(emptyBagWeightKg) * filled);
+    setBoricAcidAdded(net > 0 ? net.toFixed(3) : "");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emptyBagWeightKg]);
 
   function handleBoricAddedChange(val: string) {
     setBoricAcidAdded(val);
@@ -514,6 +534,7 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
         bead_mill_end:        phaseBMixEnd   || null,
         sulphur_bag_weights:  boricBagJson,
         sulphur_added_kg:     boricAcidAdded ? parseFloat(boricAcidAdded) : null,
+        empty_bag_weight_kg:  emptyBagWeightKg ? parseFloat(emptyBagWeightKg) : null,
         total_sc_collected_kg: totalLotKg ? parseFloat(totalLotKg) : (calcLotWt || null),
         total_sc_collected_l:  totalLotL  ? parseFloat(totalLotL)  : null,
         qc_sulphur_content:   qcBoronContent || null,
@@ -806,8 +827,18 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
           borderRadius: 8, display: "flex", gap: 24, flexWrap: "wrap", alignItems: "center",
         }}>
           <div style={{ fontSize: 13 }}>
-            <span style={{ color: "var(--ink-soft)" }}>Bag weight total:</span>{" "}
-            <b style={{ color: ACCENT }}>{bagTotal.toFixed(3)} kg</b>
+            <span style={{ color: "var(--ink-soft)" }}>Gross bag total:</span>{" "}
+            <b style={{ color: "var(--ink-soft)" }}>{bagTotal.toFixed(3)} kg</b>
+          </div>
+          {emptyBagWt > 0 && filledBagCount > 0 && (
+            <div style={{ fontSize: 13 }}>
+              <span style={{ color: "var(--ink-soft)" }}>Less empty bags:</span>{" "}
+              <b style={{ color: "var(--ink-soft)" }}>−{(emptyBagWt * filledBagCount).toFixed(3)} kg ({filledBagCount} × {emptyBagWt.toFixed(4)} kg)</b>
+            </div>
+          )}
+          <div style={{ fontSize: 13 }}>
+            <span style={{ color: "var(--ink-soft)" }}>Net bag total:</span>{" "}
+            <b style={{ color: ACCENT }}>{bagNetTotal.toFixed(3)} kg</b>
           </div>
           <div style={{ fontSize: 13, color: "var(--ink-soft)" }}>↑ Auto-fills BORIC ACID Added (kgs) above</div>
         </div>
@@ -821,6 +852,38 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
             Reconcile before saving.
           </div>
         )}
+        {/* Empty Bag Weight — entered immediately after the 20-bag grid */}
+        <div style={{ marginTop: 14, padding: "12px 16px", background: "var(--surface)", borderRadius: 8,
+          border: "1px solid var(--line)", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <label style={{ fontSize: 13, fontWeight: 600 }}>Empty Bag Weight (kg)</label>
+            <div style={{ fontSize: 11, color: "var(--ink-soft)", marginBottom: 6 }}>
+              Weight of one empty bag. Decimal values allowed (e.g. 0.52, 1.26).
+            </div>
+            <NumericInput
+              allowDecimal={true}
+              placeholder="e.g. 0.52"
+              value={emptyBagWeightKg}
+              onChange={e => {
+                const v = e.target.value;
+                if (v === "" || (!isNaN(parseFloat(v)) && parseFloat(v) >= 0)) {
+                  setEmptyBagWeightKg(v);
+                }
+              }}
+              style={{ width: 160 }}
+            />
+            {emptyBagWeightKg !== "" && parseFloat(emptyBagWeightKg) < 0 && (
+              <div style={{ marginTop: 6, fontSize: 12, color: "var(--warn)", fontWeight: 600 }}>
+                ⚠ Empty Bag Weight cannot be negative.
+              </div>
+            )}
+          </div>
+          {emptyBagWeightKg !== "" && !isNaN(parseFloat(emptyBagWeightKg)) && parseFloat(emptyBagWeightKg) >= 0 && (
+            <div style={{ fontSize: 13, color: "var(--ink-soft)" }}>
+              Entered: <b style={{ color: ACCENT }}>{parseFloat(emptyBagWeightKg).toFixed(4)} kg</b>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* ── 4. PHASE A MIXING & HEATING ──────────────────────────────────── */}

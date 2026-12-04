@@ -85,6 +85,7 @@ interface DraftShape {
   // JSC45 bags per variant (keyed by variant)
   jsc45Bags: Record<string, string[]>;
   jsc45Added: Record<string, string>;
+  jsc45EmptyBagWeightKg: string;
   // Phase A mixing & observations per variant
   phaseAStart: string;
   phaseAEnd: string;
@@ -124,6 +125,8 @@ type ExtCard = ProductionJobCard & {
   sign_manager: string | null;
   // Extra fields as JSON in water_tds_phase_a
   water_tds_phase_a: string | null;
+  // migration 044
+  empty_bag_weight_kg: number | null;
 };
 
 type ItemRow = {
@@ -226,6 +229,8 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
   const [jsc45Bags, setJsc45Bags]   = useState<Record<string, string[]>>(initBags);
   const [jsc45Added, setJsc45Added] = useState<Record<string, string>>(initAdded);
   const [bagMismatch, setBagMismatch] = useState(false);
+  // Empty bag weight — entered manually by operator after the 20-bag grid.
+  const [emptyBagWeightKg, setEmptyBagWeightKg] = useState(d0?.jsc45EmptyBagWeightKg ?? "");
 
   // ── Phase A mixing / observations ─────────────────────────────────────────
   const [phaseAStart, setPhaseAStart] = useState(d0?.phaseAStart ?? "");
@@ -268,6 +273,10 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
 
   const rowsOf    = (pk: string) => rows.filter(r => r.phaseKey === pk);
   const bagTotal  = (jsc45Bags[vStr] ?? blankBags()).reduce((s, w) => s + num(w), 0);
+  // Net weight = gross − (emptyBagWeight × filled bag count)
+  const emptyBagWt      = num(emptyBagWeightKg);
+  const filledBagCount  = (jsc45Bags[vStr] ?? blankBags()).filter(w => w !== "").length;
+  const bagNetTotal     = Math.max(0, bagTotal - emptyBagWt * filledBagCount);
 
   function phaseAddedTotal(pk: string): number {
     return Math.round(rowsOf(pk).reduce((s, r) => {
@@ -360,10 +369,24 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
           const extra = card.water_tds_phase_a ? JSON.parse(card.water_tds_phase_a) : {};
           setPhaseAObs(extra.phaseAObs ?? "");
           setPhaseBObs(extra.phaseBObs ?? "");
-          // JSC45 bags stored per variant
-          if (extra.jsc45Bags) setJsc45Bags(prev => ({ ...prev, ...extra.jsc45Bags }));
-          if (extra.jsc45Added) setJsc45Added(prev => ({ ...prev, ...extra.jsc45Added }));
+          // JSC45 bags stored per variant — recompute net Added on load
+          const empW = card.empty_bag_weight_kg ?? 0;
+          if (extra.jsc45Bags) {
+            setJsc45Bags(prev => ({ ...prev, ...extra.jsc45Bags }));
+            const netAdded: Record<string, string> = {};
+            for (const [v, bagArr] of Object.entries(extra.jsc45Bags as Record<string, string[]>)) {
+              const gross  = bagArr.reduce((s, w) => s + num(w), 0);
+              const filled = bagArr.filter(w => w !== "").length;
+              const net    = Math.max(0, gross - empW * filled);
+              netAdded[v]  = net > 0 ? net.toFixed(6) : "";
+            }
+            setJsc45Added(prev => ({ ...prev, ...netAdded }));
+          } else if (extra.jsc45Added) {
+            setJsc45Added(prev => ({ ...prev, ...extra.jsc45Added }));
+          }
         } catch { /* ignore */ }
+        // Empty bag weight (migration 044)
+        setEmptyBagWeightKg(card.empty_bag_weight_kg != null ? String(card.empty_bag_weight_kg) : "");
 
         // Extra dynamic ingredient rows
         type InstacalCardFull = typeof card & { extra_ingredient_rows: unknown };
@@ -413,7 +436,7 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
     rows.forEach(r => { rowInputs[r.formulaItemId] = { addedQty: r.addedQty, rmBatchNo: r.rmBatchNo, drumBagNo: r.drumBagNo, tds: r.tds }; });
     draftSave({
       batchVariant, customBatchKg, operatorName, lotNo, jobDate, rowInputs,
-      jsc45Bags, jsc45Added,
+      jsc45Bags, jsc45Added, jsc45EmptyBagWeightKg: emptyBagWeightKg,
       phaseAStart, phaseAEnd, phaseAObs,
       phaseATotalAdded: String(phaseAddedTotal(pk_a)),
       phaseBStart, phaseBEnd, phaseBObs,
@@ -422,7 +445,7 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
       signOperator, signChemist, signManager, extraRows,
     });
   }, [batchVariant, customBatchKg, operatorName, lotNo, jobDate, rows,
-      jsc45Bags, jsc45Added,
+      jsc45Bags, jsc45Added, emptyBagWeightKg,
       phaseAStart, phaseAEnd, phaseAObs,
       phaseBStart, phaseBEnd, phaseBObs,
       totalLotKg, totalLotL, qcCalciumContent, qcClear, qcPh,
@@ -439,22 +462,35 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
     setJsc45Bags(prev => {
       const curr = prev[variantStr] ?? blankBags();
       const next = [...curr]; next[idx] = val;
-      const total = next.reduce((s, w) => s + num(w), 0);
-      setJsc45Added(prev2 => {
-        const prevTotal = curr.reduce((s, w) => s + num(w), 0);
-        if (!prev2[variantStr] || Math.abs(num(prev2[variantStr]) - prevTotal) < 0.001) {
-          return { ...prev2, [variantStr]: total > 0 ? total.toFixed(6) : "" };
-        }
-        return prev2;
-      });
+      const gross  = next.reduce((s, w) => s + num(w), 0);
+      const filled = next.filter(w => w !== "").length;
+      const net    = Math.max(0, gross - num(emptyBagWeightKg) * filled);
+      setJsc45Added(prev2 => ({ ...prev2, [variantStr]: net > 0 ? net.toFixed(6) : "" }));
       setBagMismatch(false);
       return { ...prev, [variantStr]: next };
     });
   }
 
+  // Re-sync net Added for the active variant whenever emptyBagWeightKg changes.
+  useEffect(() => {
+    const empW = num(emptyBagWeightKg);
+    setJsc45Added(prev => {
+      const updated = { ...prev };
+      for (const v of BATCH_OPTIONS) {
+        const bags = jsc45Bags[String(v)] ?? blankBags();
+        const gross  = bags.reduce((s, w) => s + num(w), 0);
+        const filled = bags.filter(w => w !== "").length;
+        const net    = Math.max(0, gross - empW * filled);
+        updated[String(v)] = net > 0 ? net.toFixed(6) : "";
+      }
+      return updated;
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emptyBagWeightKg]);
+
   function handleJsc45AddedChange(val: string) {
     setJsc45Added(prev => ({ ...prev, [vStr]: val }));
-    setBagMismatch(val !== "" && Math.abs(num(val) - bagTotal) > 0.001 && bagTotal > 0);
+    setBagMismatch(val !== "" && Math.abs(num(val) - bagNetTotal) > 0.001 && bagNetTotal > 0);
   }
 
   // ── Validation ────────────────────────────────────────────────────────────
@@ -501,6 +537,7 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
         // JSC45 bags → sulphur_bag_weights
         sulphur_bag_weights: jsc45BagJson,
         sulphur_added_kg:   jsc45Added[vStr] ? parseFloat(jsc45Added[vStr]) : null,
+        empty_bag_weight_kg: emptyBagWeightKg ? parseFloat(emptyBagWeightKg) : null,
         // Total Lot Weight → total_sc_collected_kg / l
         total_sc_collected_kg: totalLotKg ? parseFloat(totalLotKg) : lotWeight || null,
         total_sc_collected_l:  totalLotL  ? parseFloat(totalLotL)  : null,
@@ -519,6 +556,11 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
 
       // Only save rows for the active variant
       const activeRows = rows.filter(r => r.phaseKey === pk_a || r.phaseKey === pk_b);
+      // JSC45's Added value lives in jsc45Added (net from bag grid), not r.addedQty.
+      const addedQtyFor = (r: typeof activeRows[number]): string | null =>
+        r.componentName === "JSC45"
+          ? (jsc45Added[vStr] || null)
+          : (r.addedQty || null);
 
       let cardId: string;
 
@@ -529,10 +571,11 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
         if (error || !data) { showToast(t("toastUpdateFailed") + (error?.message ?? t("toastUnknown")), true); return; }
         cardId = editCardId;
         for (const r of activeRows) {
+          const aq = addedQtyFor(r);
           await supabase.from("production_job_card_items").upsert({
             job_card_id: cardId, formula_item_id: r.formulaItemId,
             instructed_qty_kg: r.instructedQty,
-            added_qty_kg: r.addedQty ? parseFloat(r.addedQty) : null,
+            added_qty_kg: aq != null && aq !== "" ? parseFloat(aq) : null,
             rm_batch_no: r.rmBatchNo || null,
             drum_bag_no: r.drumBagNo || null,
             remark: r.tds || null,
@@ -545,14 +588,17 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
         cardId = data.id;
         if (activeRows.length > 0) {
           const { error: itemErr } = await supabase.from("production_job_card_items").insert(
-            activeRows.map(r => ({
-              job_card_id: cardId, formula_item_id: r.formulaItemId,
-              instructed_qty_kg: r.instructedQty,
-              added_qty_kg: r.addedQty ? parseFloat(r.addedQty) : null,
-              rm_batch_no: r.rmBatchNo || null,
-              drum_bag_no: r.drumBagNo || null,
-              remark: r.tds || null,
-            }))
+            activeRows.map(r => {
+              const aq = addedQtyFor(r);
+              return {
+                job_card_id: cardId, formula_item_id: r.formulaItemId,
+                instructed_qty_kg: r.instructedQty,
+                added_qty_kg: aq != null && aq !== "" ? parseFloat(aq) : null,
+                rm_batch_no: r.rmBatchNo || null,
+                drum_bag_no: r.drumBagNo || null,
+                remark: r.tds || null,
+              };
+            })
           );
           if (itemErr) { showToast(t("toastItemsFailed") + itemErr.message, true); return; }
         }
@@ -730,8 +776,18 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
           borderRadius: 8, display: "flex", gap: 24, flexWrap: "wrap", alignItems: "center",
         }}>
           <div style={{ fontSize: 13 }}>
-            <span style={{ color: "var(--ink-soft)" }}>Bag weight total:</span>{" "}
-            <b style={{ color: ACCENT }}>{bagTotal.toFixed(6)} kg</b>
+            <span style={{ color: "var(--ink-soft)" }}>Gross bag total:</span>{" "}
+            <b style={{ color: "var(--ink-soft)" }}>{bagTotal.toFixed(6)} kg</b>
+          </div>
+          {emptyBagWt > 0 && filledBagCount > 0 && (
+            <div style={{ fontSize: 13 }}>
+              <span style={{ color: "var(--ink-soft)" }}>Less empty bags:</span>{" "}
+              <b style={{ color: "var(--ink-soft)" }}>−{(emptyBagWt * filledBagCount).toFixed(6)} kg ({filledBagCount} × {emptyBagWt.toFixed(4)} kg)</b>
+            </div>
+          )}
+          <div style={{ fontSize: 13 }}>
+            <span style={{ color: "var(--ink-soft)" }}>Net bag total:</span>{" "}
+            <b style={{ color: ACCENT }}>{bagNetTotal.toFixed(6)} kg</b>
           </div>
           <div style={{ fontSize: 13, color: "var(--ink-soft)" }}>
             ↑ Auto-fills JSC45 Added (kg) above
@@ -743,10 +799,42 @@ export default function InstacalJobCardForm({ product, factoryId, userId, editCa
             background: "var(--warn-soft)", border: "1px solid var(--warn)",
             fontSize: 13, color: "var(--warn)", fontWeight: 600,
           }}>
-            ⚠ JSC45 Added ({jsc45Added[vStr]} kg) differs from bag weight total ({bagTotal.toFixed(6)} kg).
+            ⚠ JSC45 Added ({jsc45Added[vStr]} kg) differs from net bag total ({bagNetTotal.toFixed(6)} kg).
             Reconcile before saving.
           </div>
         )}
+        {/* Empty Bag Weight — entered immediately after the 20-bag grid */}
+        <div style={{ marginTop: 14, padding: "12px 16px", background: "var(--surface)", borderRadius: 8,
+          border: "1px solid var(--line)", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <label style={{ fontSize: 13, fontWeight: 600 }}>Empty Bag Weight (kg)</label>
+            <div style={{ fontSize: 11, color: "var(--ink-soft)", marginBottom: 6 }}>
+              Weight of one empty bag. Decimal values allowed (e.g. 0.52, 1.26).
+            </div>
+            <NumericInput
+              allowDecimal={true}
+              placeholder="e.g. 0.52"
+              value={emptyBagWeightKg}
+              onChange={e => {
+                const v = e.target.value;
+                if (v === "" || (!isNaN(parseFloat(v)) && parseFloat(v) >= 0)) {
+                  setEmptyBagWeightKg(v);
+                }
+              }}
+              style={{ width: 160 }}
+            />
+            {emptyBagWeightKg !== "" && parseFloat(emptyBagWeightKg) < 0 && (
+              <div style={{ marginTop: 6, fontSize: 12, color: "var(--warn)", fontWeight: 600 }}>
+                ⚠ Empty Bag Weight cannot be negative.
+              </div>
+            )}
+          </div>
+          {emptyBagWeightKg !== "" && !isNaN(parseFloat(emptyBagWeightKg)) && parseFloat(emptyBagWeightKg) >= 0 && (
+            <div style={{ fontSize: 13, color: "var(--ink-soft)" }}>
+              Entered: <b style={{ color: ACCENT }}>{parseFloat(emptyBagWeightKg).toFixed(4)} kg</b>
+            </div>
+          )}
+        </div>
       </div>
     );
   }
