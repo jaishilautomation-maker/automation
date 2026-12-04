@@ -40,7 +40,8 @@ interface PreviewRow {
   decimals?: number;
   passing?: boolean;
   rowStatus: "pass" | "fail" | "none";
-  actuals: Array<{ batchNumber: string; value: number | null; status: "pass" | "fail" | "none" }>;
+  actuals: Array<{ batchNumber: string; value: number | null; status: "pass" | "fail" | "none"; rawValue?: string }>;
+  average?: string;
 }
 
 interface CoaListRow {
@@ -733,6 +734,7 @@ export default function GenerateCoaPage() {
                   <th style={th}>Sr</th>
                   <th style={{ ...th, textAlign: "left" }}>Parameter</th>
                   {batches.map((b) => <th key={b} style={th}>B-{b}</th>)}
+                  {batches.length > 1 && <th style={th}>Avg</th>}
                   <th style={th}>Min</th>
                   <th style={th}>Max</th>
                   <th style={th}>Method</th>
@@ -764,6 +766,9 @@ export default function GenerateCoaPage() {
                             onBlur={(ev) => audit.record(`coa_${rowKey(r)}_actual_${a.batchNumber}`, ev.target.value)} />
                         </td>
                       ))}
+                      {batches.length > 1 && (
+                        <td style={{ ...td, color: "var(--ink-soft)", fontSize: 11 }}>{r.average ?? "-"}</td>
+                      )}
                       <td style={td}>
                         <input type="text" style={{ ...cellInput, minWidth: 56, textAlign: "center" }}
                           value={e.min ?? defLimit(r, r.min)}

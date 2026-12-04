@@ -118,14 +118,15 @@ const MRF_FORMAT: Record<string, PartyFieldFormat> = {
 // Apollo Tyres 160108 — no issued JSCI COA in reference file; use IS methods
 // (JSCI standard) since Apollo has not provided a preferred COA format.
 const APOLLO_FORMAT: Record<string, PartyFieldFormat> = {
-  total_sulphur_percent:  { decimals: 2 },
-  heat_loss_percent:      { decimals: 3 },
-  ash_percent:            { decimals: 3 },
-  mesh100_pct:            { decimals: 3 },
-  mesh200_pct:            { decimals: 3 },
-  acidity_percent:        { decimals: 4 },
-  oil_percent:            { decimals: 3 },
-  insolubility_toluene:   { decimals: 3 },
+  total_sulphur_percent:  { decimals: 2, method: "ASTM D 4239" },
+  heat_loss_percent:      { decimals: 3, method: "ASTM D 4571" },
+  ash_percent:            { decimals: 3, method: "ASTM D 4574" },
+  mesh100_pct:            { decimals: 3, method: "ASTM D 4572" },
+  mesh200_pct:            { decimals: 3, method: "ASTM D 4572" },
+  acidity_percent:        { decimals: 4, method: "ASTM D 4569" },
+  oil_percent:            { decimals: 2, method: "ASTM D 4573" },
+  insolubility_toluene:   { decimals: 3, method: "ASTM D 1766" },
+  sg_value:               { decimals: 3 },
 };
 
 // JK Tyre JKI-108 — no issued JSCI COA in reference file; IS methods (JSCI standard).

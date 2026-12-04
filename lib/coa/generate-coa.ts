@@ -213,6 +213,7 @@ function buildSnapshot(
       if (a.value == null && a.rawValue) return a.rawValue;
       return a.value == null ? "-" : formatCoaValue(a.value, r.decimals, r.passing);
     }),
+    average: r.average,
   }));
 
   // C9: apply review-step edits (every field is editable).

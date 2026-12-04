@@ -24,6 +24,8 @@ export interface SnapshotRow {
   remarks: string | null;
   /** Per-batch printed actual values, aligned to snapshot.batchNumbers order. */
   actuals: (string | null)[];
+  /** Average across batches (printed only when batchNumbers.length > 1). "-" if none. */
+  average?: string;
   hasSpec: boolean;
 }
 
@@ -226,13 +228,15 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
 
   // ── Parameter table ──────────────────────────────────────────────────────
   const nB = snap.batchNumbers.length;
+  const showAvg = nB > 1;
   // Per-batch actual value font shrinks as batch count grows so 4–5 narrow
   // columns stay legible on A4.
   const actualSize = nB >= 5 ? 5.5 : nB === 4 ? 6 : 7;
-  // Column widths: Sr | Parameters | Actual(nB sub-cols) | Min | Max | Method | Remarks
+  // Column widths: Sr | Parameters | Actual(nB sub-cols) [| Avg] | Min | Max | Method | Remarks
   const wSr = 22;
   const wMin = 38, wMax = 38, wMethod = 50, wRemarks = 56;
-  const fixed = wSr + wMin + wMax + wMethod + wRemarks;
+  const wAvg = showAvg ? 36 : 0;
+  const fixed = wSr + wMin + wMax + wMethod + wRemarks + wAvg;
   const wActualTotal = Math.max(70, contentW * 0.28);
   const wParam = contentW - fixed - wActualTotal;
   const wActualCol = wActualTotal / Math.max(1, nB);
@@ -240,7 +244,8 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
   const xSr      = left;
   const xParam   = xSr + wSr;
   const xActual  = xParam + wParam;
-  const xMin     = xActual + wActualTotal;
+  const xAvg     = xActual + wActualTotal;
+  const xMin     = xAvg + wAvg;
   const xMax     = xMin + wMin;
   const xMethod  = xMax + wMax;
   const xRemarks = xMethod + wMethod;
@@ -266,6 +271,10 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
     text(ctx, "B-" + snap.batchNumbers[i], bx + 2, headTop - 18, subLabelSize, reg);
     if (i > 0) vline(ctx, bx, headBot, headTop - 10, 0.5, faint);
   }
+  // Average column header (only for multi-batch)
+  if (showAvg) {
+    text(ctx, "AVG.", xAvg + 2, headTop - 13, 6, bold);
+  }
   // "PARTY'S SPEC" is centred over the Min + Max columns; the Min|Max divider
   // starts below it (drawn after the body, see colXs handling) so the title is
   // not cut by a full-height line.
@@ -284,7 +293,9 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
   ctx.y = headBot;
 
   // vertical column dividers helper
-  const colXs = [xSr, xParam, xActual, xMin, xMax, xMethod, xRemarks, xEnd];
+  const colXs = showAvg
+    ? [xSr, xParam, xActual, xAvg, xMin, xMax, xMethod, xRemarks, xEnd]
+    : [xSr, xParam, xActual, xMin, xMax, xMethod, xRemarks, xEnd];
 
   // body rows
   for (const r of snap.rows) {
@@ -314,6 +325,11 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
       const val = r.actuals[i] ?? "-";
       fitText(ctx, val, bx + 1, baseY, wActualCol, actualSize, rowFont);
       if (i > 0) vline(ctx, bx, bot, top, 0.4, faint);
+    }
+
+    // Average column (only when multi-batch)
+    if (showAvg) {
+      fitText(ctx, r.average ?? "-", xAvg + 1, baseY, wAvg, 7, rowFont);
     }
 
     // Spec min/max
