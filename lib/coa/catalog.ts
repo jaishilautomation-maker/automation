@@ -86,7 +86,7 @@ export interface PartyFieldFormat {
 // Source: issued JSCI/QC/17 certificates (COA OF MRF-CEAT-ETC-WITH-DIFF-ADDRESS.docx).
 // The certificates use IS methods, NOT ASTM — even though CEAT's spec sheet quotes ASTM.
 // JSCI's issued paper COAs consistently print IS – 6655 / IS – 7086 for CEAT.
-// Mesh is on RESIDUE basis (0.00 / 0.077 / 8.590) → 3 decimals for 200/325.
+// R5299 mesh is RESIDUE basis; oil 2dp; melting 1dp; sp.gravity 3dp.
 const CEAT_FORMAT: Record<string, PartyFieldFormat> = {
   purity_percent:    { decimals: 2 },
   acidity_percent:   { decimals: 4 },
@@ -95,13 +95,14 @@ const CEAT_FORMAT: Record<string, PartyFieldFormat> = {
   mesh200_pct:       { decimals: 3 },
   mesh325_pct:       { decimals: 3 },
   oil_percent:       { decimals: 2 },
-  melting_point:     { decimals: 1, method: "IS:1618-1972" },
+  melting_point:     { decimals: 1 },
   sg_value:          { decimals: 3 },
   heat_loss_percent: { decimals: 3 },
 };
 
 // MRF M2615 — issued JSCI/QC/17 COAs print IS methods, GTICF 2405 (no space) for oil.
 // All 7 required rows must be reported (Sl 1-7 from the spec sheet).
+// Mesh on PASSING basis; oil 2–3dp (use 3 to match issued #467 Kottayam 1.064).
 const MRF_FORMAT: Record<string, PartyFieldFormat> = {
   purity_percent:    { decimals: 2 },
   acidity_percent:   { decimals: 4 },
@@ -109,8 +110,8 @@ const MRF_FORMAT: Record<string, PartyFieldFormat> = {
   mesh100_pct:       { decimals: 2 },
   mesh200_pct:       { decimals: 2 },
   mesh325_pct:       { decimals: 2 },
-  oil_percent:       { decimals: 2, method: "GTICF 2405" },
-  melting_point:     { decimals: 1 },
+  oil_percent:       { decimals: 3, method: "GTICF 2405" },
+  melting_point:     { decimals: 2 },
   sg_value:          { decimals: 3 },
   heat_loss_percent: { decimals: 3 },
 };
