@@ -148,7 +148,7 @@ export function snapshotToBridgestone(
       actual: actual("heat") || actual("moisture"),
     },
     {
-      sr: 5, name: "Free Acid Content (as H\u2082SO\u2084) (%)",
+      sr: 5, name: "Free Acid Content (as H2SO4) (%)",
       method: "ZEN-Z-ZAI-551-111.1,IS-6655",
       cls: "C", center: "", upper: "0.03", lower: "",
       actual: actual("acid"),
@@ -349,7 +349,8 @@ export async function renderBridgestoneCoaPdf(snap: BridgestoneSnapshot): Promis
   for (const r of snap.rows) {
     const nameLines = wrap(reg, r.name, 8.5, wName - 6);
     const methLines = wrap(reg, r.method, 7.5, wMethod - 6);
-    const rowH = Math.max(16, Math.max(nameLines.length, methLines.length) * 10 + 6);
+    const actLines  = wrap(reg, r.actual || "", 7.5, wActual - 4);
+    const rowH = Math.max(16, Math.max(nameLines.length, methLines.length, actLines.length) * 10 + 6);
     const rTop = ctx.y, rBot = rTop - rowH, baseY = rTop - 11;
 
     // Number (center-aligned in first column)
@@ -391,10 +392,15 @@ export async function renderBridgestoneCoaPdf(snap: BridgestoneSnapshot): Promis
       text(ctx, r.lower, xLower + (wLower - lowW) / 2, baseY, 8);
     }
     
-    // Actual (center-aligned)
+    // Actual (center-aligned, shrink font to fit)
     if (r.actual) {
-      const actW = reg.widthOfTextAtSize(r.actual, 8);
-      text(ctx, r.actual, xActual + (wActual - actW) / 2, baseY, 8);
+      const actLines = wrap(reg, r.actual, 7.5, wActual - 4);
+      let aly = baseY;
+      for (const al of actLines) {
+        const alW = reg.widthOfTextAtSize(al, 7.5);
+        text(ctx, al, xActual + (wActual - alW) / 2, aly, 7.5);
+        aly -= 9;
+      }
     }
 
     hline(ctx, left, right, rBot, 0.5, faint);

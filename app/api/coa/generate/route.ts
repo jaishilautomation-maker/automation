@@ -250,13 +250,23 @@ export async function POST(req: NextRequest) {
     const db = serviceClient();
     const { data: row } = await db
       .from("coa_documents")
-      .select("test_report_no, customer_name, snapshot, factory_id")
+      .select("test_report_no, customer_name, snapshot, factory_id, party_code")
       .eq("id", coaId)
       .eq("factory_id", factoryId)
       .maybeSingle();
     if (!row || !row.snapshot) return NextResponse.json({ error: "COA not found" }, { status: 404 });
     try {
-      const pdf = await renderCoaPdf(row.snapshot as CoaSnapshot);
+      const snap = row.snapshot as CoaSnapshot;
+      const partyCode = String((snap as unknown as Record<string, unknown>).partyCode ?? row.party_code ?? "");
+      const isBs = partyCode === "WE-10" || partyCode === "WE-15";
+      let pdf: Buffer;
+      if (isBs) {
+        const { renderBridgestoneCoaPdf, snapshotToBridgestone } = await import("@/lib/coa/render-bridgestone-pdf");
+        const bsSnap = snapshotToBridgestone(snap, snap.poNo ?? "", "", snap.coaDate, partyCode as "WE-10" | "WE-15");
+        pdf = await renderBridgestoneCoaPdf(bsSnap);
+      } else {
+        pdf = await renderCoaPdf(snap);
+      }
       const filename = `COA-${row.test_report_no}-${String(row.customer_name).replace(/[^\w-]+/g, "_")}.pdf`;
       return new NextResponse(new Uint8Array(pdf), {
         status: 200,
