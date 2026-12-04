@@ -784,6 +784,8 @@ export default function UplJobCardForm({
             {rows.map((r, idx) => {
               const isSulphur = r.componentName.toLowerCase() === "sulphur" && phase === "A";
               const isJsc3    = r.orderNo === 3 && phase === "A";
+              const isJsc4    = r.orderNo === 4 && phase === "A";
+              const isJsc7    = r.orderNo === 7 && phase === "A";
               const isWater   = r.componentName.toLowerCase() === "water";
 
               return (
@@ -827,6 +829,72 @@ export default function UplJobCardForm({
                             onChange={e => setJsc3Selection(e.target.value)}
                             style={{ fontSize: 13, padding: "3px 6px", borderRadius: 4,
                               border: !jsc3Selection ? "2px solid var(--warn)" : "1px solid var(--line)",
+                              width: 110 }}
+                          />
+                        )}
+                      </span>
+                    ) : isJsc4 ? (
+                      <span style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                        <select
+                          value={jsc4IsCustom ? "__other__" : jsc4Selection}
+                          onChange={e => {
+                            if (e.target.value === "__other__") {
+                              setJsc4IsCustom(true);
+                              setJsc4Selection("");
+                            } else {
+                              setJsc4IsCustom(false);
+                              setJsc4Selection(e.target.value);
+                            }
+                          }}
+                          style={{ fontSize: 13, padding: "3px 6px", borderRadius: 4,
+                            border: "1px solid var(--line)" }}
+                        >
+                          <option value="">{t("selectOption")}</option>
+                          {JSC4_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
+                          <option value="__other__">{lang === "hi" ? "अन्य…" : "Other…"}</option>
+                        </select>
+                        {jsc4IsCustom && (
+                          <input
+                            type="text"
+                            autoFocus
+                            placeholder={lang === "hi" ? "JSC कोड दर्ज करें" : "Enter JSC code"}
+                            value={jsc4Selection}
+                            onChange={e => setJsc4Selection(e.target.value)}
+                            style={{ fontSize: 13, padding: "3px 6px", borderRadius: 4,
+                              border: !jsc4Selection ? "2px solid var(--warn)" : "1px solid var(--line)",
+                              width: 110 }}
+                          />
+                        )}
+                      </span>
+                    ) : isJsc7 ? (
+                      <span style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                        <select
+                          value={jsc7IsCustom ? "__other__" : jsc7Selection}
+                          onChange={e => {
+                            if (e.target.value === "__other__") {
+                              setJsc7IsCustom(true);
+                              setJsc7Selection("");
+                            } else {
+                              setJsc7IsCustom(false);
+                              setJsc7Selection(e.target.value);
+                            }
+                          }}
+                          style={{ fontSize: 13, padding: "3px 6px", borderRadius: 4,
+                            border: "1px solid var(--line)" }}
+                        >
+                          <option value="">{t("selectOption")}</option>
+                          {JSC7_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
+                          <option value="__other__">{lang === "hi" ? "अन्य…" : "Other…"}</option>
+                        </select>
+                        {jsc7IsCustom && (
+                          <input
+                            type="text"
+                            autoFocus
+                            placeholder={lang === "hi" ? "JSC कोड दर्ज करें" : "Enter JSC code"}
+                            value={jsc7Selection}
+                            onChange={e => setJsc7Selection(e.target.value)}
+                            style={{ fontSize: 13, padding: "3px 6px", borderRadius: 4,
+                              border: !jsc7Selection ? "2px solid var(--warn)" : "1px solid var(--line)",
                               width: 110 }}
                           />
                         )}

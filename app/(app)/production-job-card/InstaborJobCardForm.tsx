@@ -100,8 +100,16 @@ interface DraftShape {
   boricAcidEmptyBagWeightKg: string;
   phaseAMixStart: string;
   phaseAMixEnd: string;
+  heatingDate: string;
   heatingStart: string;
   heatingStop: string;
+  mixingDate: string;
+  maintainingDate: string;
+  maintainingStart: string;
+  maintainingStop: string;
+  coolingDate: string;
+  coolingStart: string;
+  coolingStop: string;
   phaseAObs: string;
   phaseBMixStart: string;
   phaseBMixEnd: string;
@@ -238,9 +246,19 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
   // ── Phase A mixing + heating ──────────────────────────────────────────────
   const [phaseAMixStart, setPhaseAMixStart] = useState(d0?.phaseAMixStart ?? "");
   const [phaseAMixEnd, setPhaseAMixEnd]     = useState(d0?.phaseAMixEnd ?? "");
+  const [heatingDate, setHeatingDate]       = useState(d0?.heatingDate ?? "");
   const [heatingStart, setHeatingStart]     = useState(d0?.heatingStart ?? "");
   const [heatingStop, setHeatingStop]       = useState(d0?.heatingStop ?? "");
-  const [phaseAObs, setPhaseAObs]           = useState(d0?.phaseAObs ?? "");
+  const [mixingDate, setMixingDate]         = useState(d0?.mixingDate ?? "");
+  // Maintaining phase
+  const [maintainingDate, setMaintainingDate]   = useState(d0?.maintainingDate ?? "");
+  const [maintainingStart, setMaintainingStart] = useState(d0?.maintainingStart ?? "");
+  const [maintainingStop, setMaintainingStop]   = useState(d0?.maintainingStop ?? "");
+  // Cooling phase
+  const [coolingDate, setCoolingDate]   = useState(d0?.coolingDate ?? "");
+  const [coolingStart, setCoolingStart] = useState(d0?.coolingStart ?? "");
+  const [coolingStop, setCoolingStop]   = useState(d0?.coolingStop ?? "");
+  const [phaseAObs, setPhaseAObs]       = useState(d0?.phaseAObs ?? "");
 
   // ── Phase B mixing ────────────────────────────────────────────────────────
   const [phaseBMixStart, setPhaseBMixStart] = useState(d0?.phaseBMixStart ?? "");
@@ -382,6 +400,15 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
           setRemarks(extra.remarks ?? "");
           setPhaseAObs(extra.phaseAObs ?? "");
           setPhaseBObs(extra.phaseBObs ?? "");
+          // New time/date fields (stored in JSON)
+          setHeatingDate(extra.heatingDate ?? "");
+          setMixingDate(extra.mixingDate ?? "");
+          setMaintainingDate(extra.maintainingDate ?? "");
+          setMaintainingStart(extra.maintainingStart ?? "");
+          setMaintainingStop(extra.maintainingStop ?? "");
+          setCoolingDate(extra.coolingDate ?? "");
+          setCoolingStart(extra.coolingStart ?? "");
+          setCoolingStop(extra.coolingStop ?? "");
         } catch { /* ignore */ }
 
         // Extra dynamic ingredient rows
@@ -450,7 +477,12 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
     draftSave({
       operatorName, batchSize, lotNo, jobDate, rowInputs,
       boricAcidBags, boricAcidAdded, boricAcidEmptyBagWeightKg: emptyBagWeightKg,
-      phaseAMixStart, phaseAMixEnd, heatingStart, heatingStop, phaseAObs,
+      phaseAMixStart, phaseAMixEnd,
+      heatingDate, heatingStart, heatingStop,
+      mixingDate,
+      maintainingDate, maintainingStart, maintainingStop,
+      coolingDate, coolingStart, coolingStop,
+      phaseAObs,
       phaseBMixStart, phaseBMixEnd, phaseBObs,
       totalLotKg, totalLotL, remarks,
       qcBoronContent, qcAppearance, qcPh, qcSpGravity,
@@ -458,7 +490,12 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
     });
   }, [operatorName, batchSize, lotNo, jobDate, rowsA, rowsB,
       boricAcidBags, boricAcidAdded, emptyBagWeightKg,
-      phaseAMixStart, phaseAMixEnd, heatingStart, heatingStop, phaseAObs,
+      phaseAMixStart, phaseAMixEnd,
+      heatingDate, heatingStart, heatingStop,
+      mixingDate,
+      maintainingDate, maintainingStart, maintainingStop,
+      coolingDate, coolingStart, coolingStop,
+      phaseAObs,
       phaseBMixStart, phaseBMixEnd, phaseBObs,
       totalLotKg, totalLotL, remarks,
       qcBoronContent, qcAppearance, qcPh, qcSpGravity,
@@ -516,7 +553,13 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
       const boricBagJson = boricAcidBags.map((w, i) => ({
         bag_no: i + 1, weight_kg: w !== "" ? parseFloat(w) : null,
       }));
-      const extraJson = JSON.stringify({ remarks, phaseAObs, phaseBObs });
+      const extraJson = JSON.stringify({
+        remarks, phaseAObs, phaseBObs,
+        mixingDate,
+        heatingDate,
+        maintainingDate, maintainingStart, maintainingStop,
+        coolingDate, coolingStart, coolingStop,
+      });
 
       const cardPayload = {
         factory_id:           factoryId,
@@ -892,8 +935,15 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
       <div className="card">
         <SectionHeader title={t("secPhaseAMixHeat")} />
 
-        {/* Mixing: Start Time + End Time */}
+        {/* Mixing: Date + Start Time + End Time */}
         <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>{t("phaseAMixingSubhead")}</div>
+        <div className="row2" style={{ marginBottom: 8 }}>
+          <div>
+            <label>Mixing Date</label>
+            <DateField value={mixingDate} onChange={setMixingDate} />
+          </div>
+          <div />
+        </div>
         <div className="row2">
           <div><label>{t("startTime")}</label>
             <TimeField value={phaseAMixStart} onChange={setPhaseAMixStart} /></div>
@@ -901,13 +951,52 @@ export default function InstaborJobCardForm({ product, factoryId, userId, editCa
             <TimeField value={phaseAMixEnd} onChange={setPhaseAMixEnd} /></div>
         </div>
 
-        {/* Heating: Start + Stop */}
+        {/* Heating phase: Date + Start/Stop */}
         <div style={{ fontWeight: 600, fontSize: 13, marginTop: 14, marginBottom: 8 }}>{t("heatingSubhead")}</div>
+        <div className="row2" style={{ marginBottom: 8 }}>
+          <div>
+            <label>Heating Date</label>
+            <DateField value={heatingDate} onChange={setHeatingDate} />
+          </div>
+          <div />
+        </div>
         <div className="row2">
           <div><label>{t("heatingStartTime")}</label>
             <TimeField value={heatingStart} onChange={setHeatingStart} /></div>
           <div><label>{t("heatingStopTime")}</label>
             <TimeField value={heatingStop} onChange={setHeatingStop} /></div>
+        </div>
+
+        {/* Maintaining phase: Date + Start/Stop */}
+        <div style={{ fontWeight: 600, fontSize: 13, marginTop: 14, marginBottom: 8 }}>Maintaining</div>
+        <div className="row2" style={{ marginBottom: 8 }}>
+          <div>
+            <label>Maintaining Date</label>
+            <DateField value={maintainingDate} onChange={setMaintainingDate} />
+          </div>
+          <div />
+        </div>
+        <div className="row2">
+          <div><label>Maintaining Start Time</label>
+            <TimeField value={maintainingStart} onChange={setMaintainingStart} /></div>
+          <div><label>Maintaining End Time</label>
+            <TimeField value={maintainingStop} onChange={setMaintainingStop} /></div>
+        </div>
+
+        {/* Cooling phase: Date + Start/Stop */}
+        <div style={{ fontWeight: 600, fontSize: 13, marginTop: 14, marginBottom: 8 }}>Cooling</div>
+        <div className="row2" style={{ marginBottom: 8 }}>
+          <div>
+            <label>Cooling Date</label>
+            <DateField value={coolingDate} onChange={setCoolingDate} />
+          </div>
+          <div />
+        </div>
+        <div className="row2">
+          <div><label>Cooling Start Time</label>
+            <TimeField value={coolingStart} onChange={setCoolingStart} /></div>
+          <div><label>Cooling End Time</label>
+            <TimeField value={coolingStop} onChange={setCoolingStop} /></div>
         </div>
 
         {/* Total Phase A Added */}

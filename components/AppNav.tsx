@@ -98,6 +98,7 @@ export default function AppNav() {
       links = [
         { href: "/production-job-card", label: "Production Job Card" },
         { href: "/phase-b-job-cards",   label: "Phase B Job Cards" },
+        { href: "/packing",             label: "Packing" },
         { href: "/packing-maintenance", label: "Packing Maintenance" },
         { href: "/packing-breakdown",   label: "Packing Breakdown" },
         { href: "/dashboard",           label: "Dashboard" },
@@ -128,12 +129,13 @@ export default function AppNav() {
       ];
     } else if (role === "factory_admin" || role === "company_admin") {
       links = [
-        { href: "/production-job-card",                label: "Production Job Card" },
-        { href: "/lab-qc/phase-a-review", label: "Job Card Review" },
-        { href: "/packing-maintenance", label: "Packing Maintenance" },
-        { href: "/packing-breakdown",   label: "Packing Breakdown" },
-        { href: "/stores",              label: "Stores" },
-        { href: "/dashboard",           label: "Dashboard" },
+        { href: "/production-job-card",    label: "Production Job Card" },
+        { href: "/lab-qc/phase-a-review",  label: "Job Card Review" },
+        { href: "/packing",                label: "Packing" },
+        { href: "/packing-maintenance",    label: "Packing Maintenance" },
+        { href: "/packing-breakdown",      label: "Packing Breakdown" },
+        { href: "/stores",                 label: "Stores" },
+        { href: "/dashboard",              label: "Dashboard" },
       ];
     }
   } else {

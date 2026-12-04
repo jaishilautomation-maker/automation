@@ -57,6 +57,14 @@ const ACCENT    = "#b5451b";
 const BAG_COUNT = 20;
 const JSC3_OPTIONS = ["JSC57", "JSC07"] as const;
 
+// JSC code options for order 4 (Morwet D425)
+const JSC4_OPTIONS = ["JSC30", "JSC81"] as const;
+type Jsc4Option = (typeof JSC4_OPTIONS)[number];
+
+// JSC code options for order 7 (JSC18)
+const JSC7_OPTIONS = ["JSC18", "JSC17"] as const;
+type Jsc7Option = (typeof JSC7_OPTIONS)[number];
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -80,6 +88,8 @@ interface DraftShape {
   lotNo: string;
   jobDate: string;
   jsc3Selection: string;
+  jsc4Selection: string;        // row 4 Morwet D425: JSC30 | JSC81 | custom
+  jsc7Selection: string;        // row 7 JSC18: JSC18 | JSC17 | custom
   rowInputsA: Record<string, { addedQty: string; rmBatchNo: string; drumBagNo: string; tds: string }>;
   sulphurBags: string[];
   sulphurAddedKg: string;
@@ -164,6 +174,9 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
 type ExtCard = ProductionJobCard & {
   operator_name: string | null;
   jsc3_code_selection: string | null;
+  // migration 045
+  jsc4_code_selection: string | null;
+  jsc7_code_selection: string | null;
   sulphur_bag_weights: { bag_no: number; weight_kg: number | null }[] | null;
   sulphur_added_kg: number | null;
   total_sc_collected_kg: number | null;
@@ -231,6 +244,16 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
   const [lotNo, setLotNo]                 = useState(d0?.lotNo ?? "");
   const [jobDate, setJobDate]             = useState(freshDate(d0?.jobDate));
   const [jsc3Selection, setJsc3Selection] = useState(d0?.jsc3Selection ?? "");
+  // Row 4 — Morwet D425: JSC30 | JSC81 | custom
+  const [jsc4Selection, setJsc4Selection] = useState(d0?.jsc4Selection ?? "");
+  const [jsc4IsCustom,  setJsc4IsCustom]  = useState(
+    !!d0?.jsc4Selection && !JSC4_OPTIONS.includes(d0.jsc4Selection as Jsc4Option),
+  );
+  // Row 7 — JSC18: JSC18 | JSC17 | custom
+  const [jsc7Selection, setJsc7Selection] = useState(d0?.jsc7Selection ?? "");
+  const [jsc7IsCustom,  setJsc7IsCustom]  = useState(
+    !!d0?.jsc7Selection && !JSC7_OPTIONS.includes(d0.jsc7Selection as Jsc7Option),
+  );
 
   // ── Formula rows ──────────────────────────────────────────────────────────
   const [rowsA, setRowsA]                 = useState<FormulaRow[]>([]);
@@ -404,6 +427,17 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
         setLotNo(card.lot_no ?? "");
         setJobDate(card.job_date ?? todayISO());
         setJsc3Selection(card.jsc3_code_selection ?? "");
+        // Row 4 and 7 selections (migration 045)
+        setJsc4Selection(card.jsc4_code_selection ?? "");
+        setJsc4IsCustom(
+          !!card.jsc4_code_selection &&
+          !JSC4_OPTIONS.includes(card.jsc4_code_selection as Jsc4Option),
+        );
+        setJsc7Selection(card.jsc7_code_selection ?? "");
+        setJsc7IsCustom(
+          !!card.jsc7_code_selection &&
+          !JSC7_OPTIONS.includes(card.jsc7_code_selection as Jsc7Option),
+        );
         setPremixStart(card.premix_start ?? "");
         setPremixEnd(card.premix_end ?? "");
         setBeadMillStart(card.bead_mill_start ?? "");
@@ -512,6 +546,7 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
     rowsB.forEach(r => { rowInputsB[r.formulaItemId] = { addedQty: r.addedQty, rmBatchNo: r.rmBatchNo, drumBagNo: r.drumBagNo, tds: r.tds }; });
     draftSave({
       operatorName, batchSize, lotNo, jobDate, jsc3Selection,
+      jsc4Selection, jsc7Selection,
       rowInputsA, sulphurBags, sulphurAddedKg, emptyBagWeightKg,
       premixStart, premixEnd, beadMillStart, flowRate, beadMillEnd, slurryA,
       meterInitial, meterFinal,
@@ -521,6 +556,7 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
       signOperator, signChemist, signManager, extraRows,
     });
   }, [operatorName, batchSize, lotNo, jobDate, jsc3Selection,
+      jsc4Selection, jsc7Selection,
       rowsA, sulphurBags, sulphurAddedKg, emptyBagWeightKg,
       premixStart, premixEnd, beadMillStart, flowRate, beadMillEnd, slurryA,
       meterInitial, meterFinal,
@@ -607,6 +643,8 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
         batch_size_kg:               batchKg,
         operator_name:               operatorName.trim() || null,
         jsc3_code_selection:         jsc3Selection,
+        jsc4_code_selection:         jsc4Selection || null,
+        jsc7_code_selection:         jsc7Selection || null,
         premix_start:                premixStart   || null,
         premix_end:                  premixEnd     || null,
         bead_mill_start:             beadMillStart || null,
@@ -843,6 +881,8 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
             {rows.map((r, idx) => {
               const isSulphur = r.componentName.toLowerCase() === "sulphur" && phase === "A";
               const isJsc3    = r.orderNo === 3 && phase === "A";
+              const isJsc4    = r.orderNo === 4 && phase === "A";
+              const isJsc7    = r.orderNo === 7 && phase === "A";
               const isWater   = r.componentName.toLowerCase() === "water";
               return (
                 <tr key={r.formulaItemId}
@@ -859,6 +899,48 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
                         <option value="">{t("selectOption")}</option>
                         {JSC3_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
                       </select>
+                    ) : isJsc4 ? (
+                      <span style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                        <select
+                          value={jsc4IsCustom ? "__other__" : jsc4Selection}
+                          onChange={e => {
+                            if (e.target.value === "__other__") { setJsc4IsCustom(true); setJsc4Selection(""); }
+                            else { setJsc4IsCustom(false); setJsc4Selection(e.target.value); }
+                          }}
+                          style={{ fontSize: 13, padding: "3px 6px", borderRadius: 4, border: "1px solid var(--line)" }}>
+                          <option value="">{t("selectOption")}</option>
+                          {JSC4_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
+                          <option value="__other__">{lang === "hi" ? "अन्य…" : "Other…"}</option>
+                        </select>
+                        {jsc4IsCustom && (
+                          <input type="text" autoFocus
+                            placeholder={lang === "hi" ? "JSC कोड दर्ज करें" : "Enter JSC code"}
+                            value={jsc4Selection} onChange={e => setJsc4Selection(e.target.value)}
+                            style={{ fontSize: 13, padding: "3px 6px", borderRadius: 4, width: 110,
+                              border: !jsc4Selection ? "2px solid var(--warn)" : "1px solid var(--line)" }} />
+                        )}
+                      </span>
+                    ) : isJsc7 ? (
+                      <span style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                        <select
+                          value={jsc7IsCustom ? "__other__" : jsc7Selection}
+                          onChange={e => {
+                            if (e.target.value === "__other__") { setJsc7IsCustom(true); setJsc7Selection(""); }
+                            else { setJsc7IsCustom(false); setJsc7Selection(e.target.value); }
+                          }}
+                          style={{ fontSize: 13, padding: "3px 6px", borderRadius: 4, border: "1px solid var(--line)" }}>
+                          <option value="">{t("selectOption")}</option>
+                          {JSC7_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
+                          <option value="__other__">{lang === "hi" ? "अन्य…" : "Other…"}</option>
+                        </select>
+                        {jsc7IsCustom && (
+                          <input type="text" autoFocus
+                            placeholder={lang === "hi" ? "JSC कोड दर्ज करें" : "Enter JSC code"}
+                            value={jsc7Selection} onChange={e => setJsc7Selection(e.target.value)}
+                            style={{ fontSize: 13, padding: "3px 6px", borderRadius: 4, width: 110,
+                              border: !jsc7Selection ? "2px solid var(--warn)" : "1px solid var(--line)" }} />
+                        )}
+                      </span>
                     ) : (
                       r.jscCode ?? r.componentName
                     )}

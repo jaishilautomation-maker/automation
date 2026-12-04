@@ -67,6 +67,10 @@ const DISCREPANCY_THRESHOLD = 0.005;
 const ACCENT    = "#1565c0";
 const BAG_COUNT = 20;
 
+// JSC code options for order 6 (JSC18)
+const JSC7_OPTIONS = ["JSC18", "JSC17"] as const;
+type Jsc7Option = (typeof JSC7_OPTIONS)[number];
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -98,6 +102,7 @@ interface DraftShape {
   znoBags808: string[];
   znoAdded808: string;
   znoEmptyBagWeightKg: string;
+  jsc7Selection: string;        // row 6 JSC18: JSC18 | JSC17 | custom
   premixStart: string;
   premixEnd: string;
   beadMillStart: string;
@@ -144,6 +149,8 @@ type ExtCard = ProductionJobCard & {
   water_tds_phase_a: string | null;
   // migration 044
   empty_bag_weight_kg: number | null;
+  // migration 045
+  jsc7_code_selection: string | null;
   meter_reading_initial: number | null;
   meter_reading_final:   number | null;
   // migration 039 (Phase A -> chemist -> Phase B workflow)
@@ -249,6 +256,11 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
   const [bagMismatch808, setBagMismatch808] = useState(false);
   // Empty bag weight — entered manually by operator after the 20-bag grid.
   const [emptyBagWeightKg, setEmptyBagWeightKg] = useState(d0?.znoEmptyBagWeightKg ?? "");
+  // Row 6 — JSC18: JSC18 | JSC17 | custom
+  const [jsc7Selection, setJsc7Selection] = useState(d0?.jsc7Selection ?? "");
+  const [jsc7IsCustom,  setJsc7IsCustom]  = useState(
+    !!d0?.jsc7Selection && !JSC7_OPTIONS.includes(d0.jsc7Selection as Jsc7Option),
+  );
 
   // ── Observations ──────────────────────────────────────────────────────────
   const [premixStart, setPremixStart]     = useState(d0?.premixStart ?? "");
@@ -432,6 +444,12 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
         } catch { /* ignore */ }
         // Empty bag weight (migration 044)
         setEmptyBagWeightKg(card.empty_bag_weight_kg != null ? String(card.empty_bag_weight_kg) : "");
+        // JSC18 row selection (migration 045)
+        setJsc7Selection(card.jsc7_code_selection ?? "");
+        setJsc7IsCustom(
+          !!card.jsc7_code_selection &&
+          !JSC7_OPTIONS.includes(card.jsc7_code_selection as Jsc7Option),
+        );
 
         // Meter readings
         setMeterInitial(card.meter_reading_initial != null ? String(card.meter_reading_initial) : "");
@@ -499,6 +517,7 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
     draftSave({
       batchVariant, customBatchKg, operatorName, lotNo, jobDate, rowInputs,
       znoBags843, znoAdded843, znoBags808, znoAdded808, znoEmptyBagWeightKg: emptyBagWeightKg,
+      jsc7Selection,
       premixStart, premixEnd, beadMillStart, flowRate, beadMillEnd,
       slurryA, slurryB, meterInitial, meterFinal, extraRows,
       totalScKg, totalScL,
@@ -507,7 +526,7 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
       signOperator, signChemist, signManager,
     });
   }, [batchVariant, customBatchKg, operatorName, lotNo, jobDate, rows,
-      znoBags843, znoAdded843, znoBags808, znoAdded808, emptyBagWeightKg,
+      znoBags843, znoAdded843, znoBags808, znoAdded808, emptyBagWeightKg, jsc7Selection,
       premixStart, premixEnd, beadMillStart, flowRate, beadMillEnd,
       slurryA, slurryB, meterInitial, meterFinal, extraRows,
       totalScKg, totalScL,
@@ -616,6 +635,7 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
         sulphur_bag_weights:         znoBagJson,
         sulphur_added_kg:            activeZnoAdded ? parseFloat(activeZnoAdded) : null,
         empty_bag_weight_kg:         emptyBagWeightKg ? parseFloat(emptyBagWeightKg) : null,
+        jsc7_code_selection:         jsc7Selection || null,
         water_tds_phase_a:           extraJson,
         total_sc_collected_kg:       totalScKg ? parseFloat(totalScKg) : null,
         total_sc_collected_l:        totalScL  ? parseFloat(totalScL)  : null,
@@ -753,6 +773,7 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
         sulphur_bag_weights:         znoBagJson,
         sulphur_added_kg:            activeZnoAdded ? parseFloat(activeZnoAdded) : null,
         empty_bag_weight_kg:         emptyBagWeightKg ? parseFloat(emptyBagWeightKg) : null,
+        jsc7_code_selection:         jsc7Selection || null,
         water_tds_phase_a:           extraJson,
         total_sc_collected_kg:       totalScKg ? parseFloat(totalScKg) : null,
         total_sc_collected_l:        totalScL  ? parseFloat(totalScL)  : null,
@@ -875,11 +896,37 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
               {groupRows.map(r => {
                 const isZno   = r.componentName.toUpperCase() === "ZNO";
                 const isWater = r.componentName.toLowerCase() === "water";
+                const isJsc7  = r.orderNo === 6 && isPhaseA;
                 return (
                   <tr key={r.formulaItemId}
                     style={{ borderBottom: "1px solid var(--line)", background: isZno ? "#e3f2fd" : undefined }}>
                     <td style={tdS}>{r.orderNo}</td>
-                    <td style={{ ...tdS, fontWeight: 600 }}>{r.componentName}</td>
+                    <td style={{ ...tdS, fontWeight: 600 }}>
+                      {isJsc7 ? (
+                        <span style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                          <select
+                            value={jsc7IsCustom ? "__other__" : jsc7Selection}
+                            onChange={e => {
+                              if (e.target.value === "__other__") { setJsc7IsCustom(true); setJsc7Selection(""); }
+                              else { setJsc7IsCustom(false); setJsc7Selection(e.target.value); }
+                            }}
+                            style={{ fontSize: 13, padding: "3px 6px", borderRadius: 4, border: "1px solid var(--line)" }}>
+                            <option value="">{t("selectOption")}</option>
+                            {JSC7_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
+                            <option value="__other__">{lang === "hi" ? "अन्य…" : "Other…"}</option>
+                          </select>
+                          {jsc7IsCustom && (
+                            <input type="text" autoFocus
+                              placeholder={lang === "hi" ? "JSC कोड दर्ज करें" : "Enter JSC code"}
+                              value={jsc7Selection} onChange={e => setJsc7Selection(e.target.value)}
+                              style={{ fontSize: 13, padding: "3px 6px", borderRadius: 4, width: 110,
+                                border: !jsc7Selection ? "2px solid var(--warn)" : "1px solid var(--line)" }} />
+                          )}
+                        </span>
+                      ) : (
+                        r.componentName
+                      )}
+                    </td>
                     <td style={{ ...tdS, padding: "4px 6px" }}>
                       <input type="text" placeholder={t("colBatchNoLower")} value={r.rmBatchNo}
                         onChange={e => updateRow(r.formulaItemId, "rmBatchNo", e.target.value)}
