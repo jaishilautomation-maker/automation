@@ -182,7 +182,8 @@ export function snapshotToBridgestone(
         const n = parseFloat(v);
         if (isNaN(n)) return v;
         const insoluble = (100 - n).toFixed(2);
-        return `${v}%(${insoluble} %insoluble)`;
+        const solubleFmt = n.toFixed(2).padStart(5, "0");
+        return `${solubleFmt}% (${insoluble} %insoluble)`;
       })(),
     },
     {

@@ -74,7 +74,7 @@ function defActual(r: PreviewRow, a: PreviewRow["actuals"][number], party?: stri
   const isBridgestone = party === "WE-10" || party === "WE-15";
   if (isBridgestone && r.label.toLowerCase().includes("acetone")) {
     const insoluble = (100 - a.value).toFixed(2);
-    return "${formatted}%(${insoluble} %insoluble)";
+    return `${formatted}% (${insoluble} %insoluble)`;
   }
   return formatted;
 }
