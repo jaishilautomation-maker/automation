@@ -165,6 +165,7 @@ export default function RmQcPage() {
     oilMass: string;
     oilVolume: string;
     oilViscosity: string;
+    lotNumber: string;
   }
   const draft = useFormDraft<DraftShape>(
     draftKey(pathname, activeFactory?.id, user?.id),
@@ -184,6 +185,7 @@ export default function RmQcPage() {
   const [batchId, setBatchId]         = useState("");
   // A-20: debounced batch number lookup (replaces dropdown)
   const [batchNumber, setBatchNumber]   = useState("");
+  const [lotNumber, setLotNumber]       = useState(d0?.lotNumber ?? "");
   const [batchLookupState, setBatchLookupState] = useState<
     "idle" | "searching" | "found" | "not_found"
   >("idle");
@@ -269,10 +271,10 @@ export default function RmQcPage() {
   useEffect(() => {
     draftSave({
       qcRmType, crudeInvoiceNumber, values, testDate, remarks,
-      oilBatchNumber, oilAppearance, oilMass, oilVolume, oilViscosity,
+      oilBatchNumber, oilAppearance, oilMass, oilVolume, oilViscosity, lotNumber,
     });
   }, [qcRmType, crudeInvoiceNumber, values, testDate, remarks,
-      oilBatchNumber, oilAppearance, oilMass, oilVolume, oilViscosity, draftSave]);
+      oilBatchNumber, oilAppearance, oilMass, oilVolume, oilViscosity, lotNumber, draftSave]);
 
   const selectedMaterial = materials.find(m => m.id === materialId);
   const isSulphurPowder  = selectedMaterial?.code === "SULPHUR_POWDER";
@@ -719,9 +721,15 @@ export default function RmQcPage() {
           .eq("factory_id", activeFactory.id).eq("batch_number", effectiveBatchNo).maybeSingle();
         if (existing.data) {
           effectiveBatchId = existing.data.id as string;
+          // Update lot number if provided
+          if (lotNumber.trim()) {
+            await supabase.from("batches").update({ lot_number: lotNumber.trim() })
+              .eq("id", effectiveBatchId);
+          }
         } else {
           const ins = await supabase.from("batches").insert({
             batch_number:    effectiveBatchNo,
+            lot_number:      lotNumber.trim() || null,
             factory_id:      activeFactory.id,
             material_id:     materialId,
             product_id:      null,
@@ -1458,7 +1466,7 @@ export default function RmQcPage() {
         <>
           {/* Batch — debounced typed lookup. Batch must already exist (created in RM Receipt). */}
           <div className="card">
-            <label>Batch Number *</label>
+            <label>Batch Number / Lot Number *</label>
             <input
               type="text"
               placeholder="e.g. B-10"
@@ -1468,6 +1476,15 @@ export default function RmQcPage() {
                 setBatchLookupState("idle");
               }}
             />
+            <div style={{ marginTop: 12 }}>
+              <label>Lot Number</label>
+              <input
+                type="text"
+                placeholder="e.g. LOT-2024-001"
+                value={lotNumber}
+                onChange={e => setLotNumber(e.target.value)}
+              />
+            </div>
             {batchLookupState === "searching" && (
               <div className="field-hint">Searching…</div>
             )}
@@ -1535,18 +1552,24 @@ export default function RmQcPage() {
                     Leave blank if the test was not performed.
                     Green fields are auto-calculated from the values you enter.
                   </div>
-                  {testDefs.map(def => (
-                    <QcFieldRenderer
-                      key={def.id}
-                      def={def}
-                      value={values[def.test_key] ?? ""}
-                      onChange={handleChange}
-                      onBlur={(key, val) => audit.record(key, val)}
-                      allValues={values}
-                      photoUploadProps={photoProps}
-                      specBadge={rmSpecBadge(def.test_key)}
-                    />
-                  ))}
+                  {testDefs.map((def, idx) => {
+                    const section = sectionOf(def);
+                    const prevSection = idx > 0 ? sectionOf(testDefs[idx - 1]) : null;
+                    return (
+                      <div key={def.id}>
+                        {section && section !== prevSection && <QcSectionHeader label={section} />}
+                        <QcFieldRenderer
+                          def={labelUnderSection(def, section)}
+                          value={values[def.test_key] ?? ""}
+                          onChange={handleChange}
+                          onBlur={(key, val) => audit.record(key, val)}
+                          allValues={values}
+                          photoUploadProps={photoProps}
+                          specBadge={rmSpecBadge(def.test_key)}
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 
