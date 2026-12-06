@@ -13,11 +13,9 @@ export default function QcSectionHeader({ label }: { label: string }) {
     >
       <span
         style={{
-          fontSize: 13,
+          fontSize: 15,
           fontWeight: 700,
           color: "var(--ink)",
-          textTransform: "uppercase",
-          letterSpacing: "0.04em",
         }}
       >
         {label}
