@@ -234,10 +234,10 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
   const actualSize = nB >= 5 ? 5.5 : nB === 4 ? 6 : 7;
   // Column widths: Sr | Parameters | Actual(nB sub-cols) [| Avg] | Min | Max | Method | Remarks
   const wSr = 22;
-  const wMin = 38, wMax = 38, wMethod = 50, wRemarks = 56;
+  const wMin = 36, wMax = 36, wMethod = 48, wRemarks = 52;
   const wAvg = showAvg ? 36 : 0;
   const fixed = wSr + wMin + wMax + wMethod + wRemarks + wAvg;
-  const wActualTotal = Math.max(70, contentW * 0.28);
+  const wActualTotal = Math.max(70, contentW * 0.26);
   const wParam = contentW - fixed - wActualTotal;
   const wActualCol = wActualTotal / Math.max(1, nB);
 
@@ -299,7 +299,9 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
 
   // body rows
   for (const r of snap.rows) {
-    const paramLines = wrap(reg, srLabel(r), 7, wParam - 6);
+    // Use smaller font for very long labels (>60 chars) to prevent overflow
+    const paramFontSize = r.label.length > 60 ? 6.5 : 7;
+    const paramLines = wrap(reg, srLabel(r), paramFontSize, wParam - 6);
     const rowH = Math.max(16, paramLines.length * 9 + 6);
     const top = ctx.y;
     const bot = top - rowH;
@@ -315,7 +317,14 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
 
     // Parameter label (wrapped)
     let ly = baseY;
-    for (const pl of paramLines) { text(ctx, pl, xParam + 4, ly, 7, rowFont); ly -= 9; }
+    for (const pl of paramLines) { 
+      text(ctx, pl, xParam + 4, ly, paramFontSize, rowFont); 
+      // Draw strikethrough for purity row with "insoluble" text
+      if (isPurity) {
+        drawStrikethrough(ctx, pl, xParam + 4, ly, paramFontSize, rowFont);
+      }
+      ly -= 9; 
+    }
 
     // Per-batch actuals (red if the row is a fail for that batch — but we only
     // store strings in the snapshot; failing rows never reach the PDF because
@@ -383,4 +392,42 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
 /** Mesh sub-rows read a little clearer with the group hint stripped. */
 function srLabel(r: SnapshotRow): string {
   return r.label;
+}
+
+/**
+ * Draw strikethrough line(s) through text that matches the strikethrough pattern.
+ * For R5299 purity label: "% Purity solubility in CS2, insoluble in CS2, Insoluble in Toluene."
+ * We strike through "insoluble in CS2, Insoluble in Toluene"
+ */
+function drawStrikethrough(
+  ctx: Ctx,
+  textStr: string,
+  x: number,
+  y: number,
+  fontSize: number,
+  font: PDFFont,
+): void {
+  // Pattern: strike through "insoluble in CS2, Insoluble in Toluene" (case-insensitive)
+  const strikePattern = /insoluble in CS2, Insoluble in Toluene/i;
+  const match = strikePattern.exec(textStr);
+  if (!match) return;
+
+  const beforeText = textStr.slice(0, match.index);
+  const strikeText = match[0];
+  
+  // Calculate x position where strikethrough text starts
+  const beforeWidth = font.widthOfTextAtSize(beforeText, fontSize);
+  const strikeWidth = font.widthOfTextAtSize(strikeText, fontSize);
+  
+  // Draw the strikethrough line (y is baseline, line goes slightly above it)
+  const lineY = y + fontSize * 0.3;
+  const lineX1 = x + beforeWidth;
+  const lineX2 = lineX1 + strikeWidth;
+  
+  ctx.page.drawLine({
+    start: { x: lineX1, y: lineY },
+    end: { x: lineX2, y: lineY },
+    thickness: 0.5,
+    color: soft,
+  });
 }
