@@ -118,6 +118,7 @@ interface DraftShape {
   signOperator: string;
   signChemist: string;
   signManager: string;
+  inchargeRemarks: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -303,6 +304,9 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
   const [signOperator, setSignOperator] = useState(d0?.signOperator ?? "");
   const [signChemist, setSignChemist]   = useState(d0?.signChemist ?? "");
   const [signManager, setSignManager]   = useState(d0?.signManager ?? "");
+  
+  // ── In-charge remarks ─────────────────────────────────────────────────────
+  const [inchargeRemarks, setInchargeRemarks] = useState(d0?.inchargeRemarks ?? "");
 
   const [submitting, setSubmitting] = useState(false);
 
@@ -553,7 +557,7 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
       rowInputsB, slurryB, totalScKg, totalScL,
       cpCoolingTower, cpMechSeal, cpPipes,
       qcSulphurContent, qcSuspensibility, qcDensity, qcPh, qcViscosity,
-      signOperator, signChemist, signManager, extraRows,
+      signOperator, signChemist, signManager, inchargeRemarks, extraRows,
     });
   }, [operatorName, batchSize, lotNo, jobDate, jsc3Selection,
       jsc4Selection, jsc7Selection,
@@ -563,7 +567,7 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
       rowsB, slurryB, totalScKg, totalScL,
       cpCoolingTower, cpMechSeal, cpPipes,
       qcSulphurContent, qcSuspensibility, qcDensity, qcPh, qcViscosity,
-      signOperator, signChemist, signManager, draftSave, isEdit, extraRows]);
+      signOperator, signChemist, signManager, inchargeRemarks, draftSave, isEdit, extraRows]);
 
   // ── Row updaters ──────────────────────────────────────────────────────────
   type RowField = keyof Pick<FormulaRow, "addedQty" | "rmBatchNo" | "drumBagNo" | "tds">;
@@ -668,6 +672,7 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
         sign_operator:               signOperator || null,
         sign_chemist:                signChemist  || null,
         sign_manager:                signManager  || null,
+        incharge_remarks:            inchargeRemarks.trim() || null,
         meter_reading_initial:       meterInitial ? parseFloat(meterInitial) : null,
         meter_reading_final:         meterFinal   ? parseFloat(meterFinal)   : null,
         extra_ingredient_rows:       serialiseExtraRows(extraRows),
@@ -1316,6 +1321,23 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
                 : "🔒 Phase B quantities appear after the chemist reviews Phase A")}
         </div>
       )}
+
+      {/* ── In-Charge Remarks/Notes ─────────────────────────────────────────── */}
+      <div className="card">
+        <label>{lang === "hi" ? "प्रोडक्शन इंचार्ज टिप्पणियाँ / नोट्स" : "Production In-charge Remarks / Notes"}</label>
+        <textarea
+          rows={3}
+          placeholder={lang === "hi" ? "यहाँ कोई भी नोट्स या टिप्पणियाँ दर्ज करें..." : "Enter any notes or remarks here..."}
+          value={inchargeRemarks}
+          onChange={e => setInchargeRemarks(e.target.value)}
+          style={{ width: "100%", padding: "10px", fontSize: "14px", border: "1px solid var(--border)", borderRadius: "6px" }}
+        />
+        <div className="field-hint">
+          {lang === "hi"
+            ? "ये टिप्पणियाँ ऑपरेटर, स्टोर्स और केमिस्ट सभी को दिखेंगी।"
+            : "These remarks will be visible to operator, stores, and chemist."}
+        </div>
+      </div>
 
       {/* ── Actions ───────────────────────────────────────────────────────── */}
       <PhaseWorkflowActions

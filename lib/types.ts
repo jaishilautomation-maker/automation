@@ -892,6 +892,7 @@ export interface ProductionJobCard {
   approved_by_phase_b: string | null;
   phase_a_reviewed_at: string | null;
   phase_b_reviewed_at: string | null;
+  incharge_remarks: string | null;  // migration 094: production in-charge remarks
   created_at: string;
   updated_at: string;
 }
