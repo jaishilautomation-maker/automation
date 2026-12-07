@@ -29,6 +29,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { Webhook } from "standardwebhooks";
 
+// Give the function up to 15 s on Vercel (default is 10 s on Hobby).
+// This absorbs cold-start latency so Supabase's hook timeout doesn't fire.
+export const maxDuration = 15;
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -251,8 +255,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     console.error("[sms-hook] Network error calling Interakt:", providerMsg);
   }
 
-  // ── 4. Write audit log (fire-and-forget) ─────────────────────────────────
-  await writeLog({ phone_masked: phoneMasked, phone_hash: phoneHash, success, provider_status: providerStatus, provider_msg: providerMsg });
+  // ── 4. Write audit log (fire-and-forget — never block the response) ───────
+  // Detach the log write so it doesn't add latency before Supabase's 5 s timeout.
+  void writeLog({ phone_masked: phoneMasked, phone_hash: phoneHash, success, provider_status: providerStatus, provider_msg: providerMsg });
 
   // ── 5. Return hook response ───────────────────────────────────────────────
   if (success) {

@@ -1,10 +1,6 @@
 {
   "crons": [
     {
-      "path": "/api/warmup",
-      "schedule": "*/10 * * * *"
-    },
-    {
       "path": "/api/qc-exchange/retry-pending",
       "schedule": "0 6 * * *"
     },
