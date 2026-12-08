@@ -124,6 +124,7 @@ export default function PulveriserProductionPage() {
     shift: "Day" | "Night" | "";
     jobDate: string;
     entries: Entry[];
+    inchargeRemarks: string;
   }
   const draft = useFormDraft<DraftShape>(
     draftKey(pathname, activeFactory?.id, user?.id),
@@ -140,6 +141,7 @@ export default function PulveriserProductionPage() {
   const [entries, setEntries]     = useState<Entry[]>(
     d0?.entries && d0.entries.length > 0 ? d0.entries : [blankEntry()],
   );
+  const [inchargeRemarks, setInchargeRemarks] = useState(d0?.inchargeRemarks ?? "");
   const [submitting, setSubmitting] = useState(false);
 
   // Mill-type VFD rows drive the Party/CODE dropdown + oil standard lookup.
@@ -226,12 +228,13 @@ export default function PulveriserProductionPage() {
   const draftSave = draft.save;
   useEffect(() => {
     if (editId) return;
-    draftSave({ machine, jobNumber, shift, jobDate, entries });
-  }, [machine, jobNumber, shift, jobDate, entries, draftSave, editId]);
+    draftSave({ machine, jobNumber, shift, jobDate, entries, inchargeRemarks });
+  }, [machine, jobNumber, shift, jobDate, entries, inchargeRemarks, draftSave, editId]);
 
   const reset = () => {
     setJobNumber(""); setShift(""); setJobDate(todayISO());
     setEntries([blankEntry()]);
+    setInchargeRemarks("");
     audit.reset();
     draft.clear();
   };
@@ -403,6 +406,7 @@ export default function PulveriserProductionPage() {
           oil_quantity:          e.oilQty.trim() === "" ? null : Number(e.oilQty),
           production_by:         user.id,
           production_at:         nowISO,
+          incharge_remarks:      inchargeRemarks.trim() || null,
         };
       });
 
@@ -800,6 +804,23 @@ export default function PulveriserProductionPage() {
             + Add entry ({entries.length}/{MAX_ENTRIES})
           </button>
         )}
+
+        {/* In-charge Remarks/Notes */}
+        <div className="card" style={{ marginTop: 20 }}>
+          <label>प्रोडक्शन इंचार्ज टिप्पणियाँ / नोट्स<br/>Production In-charge Remarks / Notes</label>
+          <textarea
+            rows={3}
+            placeholder="यहाँ कोई भी नोट्स या टिप्पणियाँ दर्ज करें... / Enter any notes or remarks here..."
+            value={inchargeRemarks}
+            onChange={e => setInchargeRemarks(e.target.value)}
+            style={{ width: "100%", padding: "10px", fontSize: "14px", border: "1px solid var(--border)", borderRadius: "6px" }}
+          />
+          <div className="field-hint">
+            ये टिप्पणियाँ ऑपरेटर, स्टोर्स और केमिस्ट सभी को दिखेंगी।<br/>
+            These remarks will be visible to operator, stores, and chemist.
+          </div>
+        </div>
+
         {editId ? (
           <>
             <button className="btn btn-primary" type="button"

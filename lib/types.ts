@@ -1098,6 +1098,7 @@ export interface PulveriserJobCard {
   oil_required_kg: number | null;         // computed: planned_production_mt*1000*oil_feed_std
   production_by: string | null;         // auth.users.id
   production_at: string | null;         // timestamptz ISO
+  incharge_remarks: string | null;      // migration 094: production in-charge remarks
 
   // Stores-owned (migration 017) — issued after Production, before Operator
   oil_issued_kg: number | null;
