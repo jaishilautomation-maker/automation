@@ -171,6 +171,20 @@ export default function SelectModulePage() {
   const labGoesToLabQc = isLabRole && effectiveCode === "A20";
   const modules = modulesForUser(accessList, role);
 
+  // ── IMMEDIATE redirect for direct roles (before loading completes) ────────
+  // For single-destination roles on scoped deployments, redirect immediately
+  // when we have the role, without waiting for activeFactory or other loading.
+  useEffect(() => {
+    if (!role) return; // Wait for auth
+    if (!IS_FACTORY_SCOPED) return; // Multi-factory needs full context
+
+    const directRoles: AppRole[] = ["operator", "stores", "production_incharge", "viewer"];
+    if (directRoles.includes(role)) {
+      setActiveModule("job_card");
+      router.replace(landingPath("job_card", role, effectiveCode));
+    }
+  }, [role, IS_FACTORY_SCOPED, effectiveCode, router, setActiveModule]);
+
   // ── factory_admin: handle demo role selection ─────────────────────────────
   const [demoRoleActive, setDemoRoleActive] = useState<AppRole | null>(null);
 
