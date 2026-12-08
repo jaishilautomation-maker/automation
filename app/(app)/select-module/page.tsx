@@ -174,6 +174,9 @@ export default function SelectModulePage() {
   // ── IMMEDIATE redirect for direct roles (before loading completes) ────────
   // For single-destination roles on scoped deployments, redirect immediately
   // when we have the role, without waiting for activeFactory or other loading.
+  const isDirectRole = role && IS_FACTORY_SCOPED &&
+    ["operator", "stores", "production_incharge", "viewer"].includes(role);
+
   useEffect(() => {
     if (!role) return; // Wait for auth
     if (!IS_FACTORY_SCOPED) return; // Multi-factory needs full context
@@ -281,6 +284,11 @@ export default function SelectModulePage() {
   // ──────────────────────────────────────────────────────────────────────────
   // Render states
   // ──────────────────────────────────────────────────────────────────────────
+
+  // Direct roles: Don't render the page at all, just redirect silently
+  if (isDirectRole) {
+    return null;
+  }
 
   // Lab roles on A-20 are being redirected to /lab-qc: don't flash the tiles.
   if (loading || (IS_FACTORY_SCOPED_ENV && IS_FACTORY_SCOPED && !activeFactory)
