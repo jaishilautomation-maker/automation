@@ -37,5 +37,34 @@ export default async function Home({
     redirect("/login");
   }
 
+  // ── Role-based redirect ───────────────────────────────────────────────────
+  // For factory-scoped deployments with direct-destination roles, skip the
+  // select-module picker and redirect straight to their landing page.
+  const factoryCode = process.env.NEXT_PUBLIC_FACTORY_CODE || processParam;
+  if (factoryCode) {
+    const { data: roleData } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", user.id)
+      .order("granted_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const role = roleData?.role;
+
+    if (role === "production_incharge") {
+      redirect(factoryCode === "A20" ? "/production-job-card" : "/pulveriser/production");
+    }
+    if (role === "operator") {
+      redirect(factoryCode === "A20" ? "/production-job-card" : "/pulveriser/operator");
+    }
+    if (role === "stores") {
+      redirect("/stores");
+    }
+    if (role === "viewer") {
+      redirect("/dashboard");
+    }
+  }
+
   redirect("/select-module");
 }
