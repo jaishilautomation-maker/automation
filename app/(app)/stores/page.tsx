@@ -1,12 +1,10 @@
-﻿"use client";
-
+"use client";
 // =============================================================================
 // Stores Module -- JSCI A-20/1 (all English)
 // Tabs: Oil Issue | Raw Material | Stock Ledger | Issue Slip | PRN | Dispatch
 // NOTE: All display strings use plain ASCII only (no em-dash, minus sign,
 //    ellipsis or other multi-byte Unicode) to prevent Turbopack parse errors.
 // =============================================================================
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useFormDraft, draftKey } from "@/lib/use-form-draft";
@@ -49,17 +47,16 @@ import type {
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-
 const PLANT_OPTIONS = ["A20/1", "A20", "NSK", "SNP"] as const;
 
 const PRN_STATUS_LABEL: Record<PrnStatus, string> = {
- draft:    "Draft",
- submitted:  "Submitted",
- approved:   "Approved",
- ordered:   "Ordered",
- partial:   "Partial",
- fulfilled:  "Fulfilled",
- cancelled:  "Cancelled",
+ draft:        "Draft",
+ submitted:    "Submitted",
+ approved:     "Approved",
+ ordered:      "Ordered",
+ partial:      "Partial",
+ fulfilled:    "Fulfilled",
+ cancelled:    "Cancelled",
  auto_flagged: "Auto-flagged",
 };
 
@@ -68,8 +65,8 @@ const OPEN_PRN_STATUSES: PrnStatus[] = [
 ];
 
 const CATEGORY_LABEL: Record<StockItemCategory, string> = {
- raw_material:    "Raw Material (RM)",
- finished_good:   "Finished Good (FG)",
+ raw_material:       "Raw Material (RM)",
+ finished_good:      "Finished Good (FG)",
  packaging_material: "Packing Material (PM)",
 };
 
@@ -79,11 +76,11 @@ type Tab = "job_cards" | "received" | "supplied" | "daily_prod" | "daily_dispatc
 // Issue Slip tab so the form opens pre-filled (no re-typing). matchItemName is
 // used to auto-select the matching stock item (e.g. an oil item by name).
 interface SlipPrefill {
- matchItemName: string | null;  // stock item name to try to auto-select
- qtyRequired: number | null;    // oil required (kg) from the job card
- usedFor: string;               // e.g. "Job JB-0451 / Ceat 108 / Batch B-1024"
+ matchItemName: string | null;
+ qtyRequired: number | null;
+ usedFor: string;
  remark: string;
- plannedProduction: number | null; // planned production (kg) from the job card
+ plannedProduction: number | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -104,28 +101,16 @@ function today(): string {
 function nilText(s: string | null | undefined): string {
  return (s && s.trim()) ? s.trim() : "N/A";
 }
-// Return the correct display unit for a stock item.
-// Packing materials are counted in Nos. regardless of what the DB row says.
-// Raw materials stay as-is (always 'kg').
 function displayUnit(unit: string, category?: string): string {
  if (category === "packaging_material") return "nos";
  return unit || "kg";
 }
-
-// Parse the bag weight (kg) embedded in a packing material item name.
-// Looks for a number immediately before "KG" or "kg" in the name.
-// Examples: "CEAT R5299 25 KG" -> 25, "JKI-108 50 KG" -> 50,
-//           "JUMBO BAGS 500 KG" -> 500, "Plain Bags EXPORT 25 kg for Export" -> 25
-// Returns null if no weight is found (e.g. THREAD CONE, WOODEN PALLETS).
 function parseBagWeight(itemName: string): number | null {
  const match = itemName.match(/(\d+(?:\.\d+)?)\s*kg/i);
  if (!match) return null;
  const w = Number(match[1]);
  return w > 0 ? w : null;
 }
-
-// Parse a quantity from a free-text weight/count string like "2034.000",
-// "2034 Nos", "500 kg", "1200". Returns null if unparseable or zero.
 function parseQty(s: string): number | null {
  if (!s || !s.trim()) return null;
  const match = s.trim().match(/^(\d+(?:\.\d+)?)/);
@@ -134,9 +119,6 @@ function parseQty(s: string): number | null {
  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-// Maps RECEIVED_CODES / SUPPLIED_CODES values to stores_stock_items.item_name
-// patterns. Used to look up the matching item in the DB for ledger stock updates.
-// Match is done case-insensitively via ILIKE in the query.
 const CODE_TO_ITEM_NAME_PATTERN: Record<string, string> = {
  "Ceat108 bag":            "CEAT 108",
  "M2615 bag":              "MRF M-2615",
@@ -158,14 +140,8 @@ const CODE_TO_ITEM_NAME_PATTERN: Record<string, string> = {
 };
 
 // ---------------------------------------------------------------------------
-// Shared stock-movement helpers (Received / Supplied / edit flows)
-//
-// Every save writes TWO rows: a zero-qty logbook (audit) row and a genuine
-// movement row that carries the qty. The movement row is linked to its
-// logbook row via reference_id, so editing an entry updates the SAME
-// movement row in place instead of double-counting.
+// Shared stock-movement helpers
 // ---------------------------------------------------------------------------
-
 type StoresClient = ReturnType<typeof createClient>;
 
 interface StockItemLite {
@@ -177,8 +153,6 @@ interface StockItemLite {
  category: string;
 }
 
-// Resolve the stock item a Received / Supplied entry belongs to.
-// Priority: exact material_code > materials text ILIKE > code -> pattern map.
 async function resolveStockItem(
  supabase: StoresClient,
  materialCodeText: string,
@@ -217,7 +191,6 @@ interface LinkedMovementRow {
  qty_issued: number;
 }
 
-// Find the genuine movement row linked to a logbook row (post-fix rows).
 async function findLinkedMovementRow(
  supabase: StoresClient,
  logbookId: string,
@@ -234,11 +207,6 @@ async function findLinkedMovementRow(
  );
 }
 
-// Adopt a legacy (pre-fix, unlinked) movement row for an edited logbook row.
-// The old code inserted the movement row a few seconds after the logbook row,
-// so we look for a same-type qty row created shortly afterwards. When the
-// logbook payload carries a material code / invoice no, the candidate's
-// remark must match it to avoid adopting the wrong row.
 async function findLegacyMovementRow(
  supabase: StoresClient,
  referenceType: "received_entry" | "supplied_entry",
@@ -246,7 +214,7 @@ async function findLegacyMovementRow(
  matchText: string,
 ): Promise<LinkedMovementRow | null> {
  const from = new Date(logbookCreatedAt).getTime();
- const to = from + 5 * 60 * 1000; // 5-minute window
+ const to = from + 5 * 60 * 1000;
  const { data } = await supabase
   .from("stores_stock_ledger")
   .select("id, item_id, factory_id, qty_received, qty_issued, remark, created_at")
@@ -265,81 +233,6 @@ async function findLegacyMovementRow(
   if (hit) return hit;
  }
  return withQty[0] ?? null;
-}
-
-// ---------------------------------------------------------------------------
-// Main page
-// ---------------------------------------------------------------------------
-export default function StoresPage() {
- const [tab, setTab] = useState<Tab>("job_cards");
- // Pending prefill for the Issue Slip tab (set by the one-click action on a
- // Job Card). Consumed + cleared by IssueSlipSection on mount.
- const [slipPrefill, setSlipPrefill] = useState<SlipPrefill | null>(null);
-
- // One-click: stash the job-card context and jump straight to the Issue Slip.
- const createSlipFromJobCard = (prefill: SlipPrefill) => {
-  setSlipPrefill(prefill);
-  setTab("issue");
- };
-
- const TABS: { id: Tab; label: string }[] = [
-  { id: "job_cards",        label: "Job Cards" },
-  { id: "received",         label: "Received" },
-  { id: "supplied",         label: "Supplied" },
-  { id: "daily_prod",       label: "Daily Production" },
-  { id: "daily_dispatch",   label: "Daily Dispatch" },
-  { id: "packing_material", label: "Packing Material" },
-  { id: "finished_goods",   label: "Finished Goods" },
-  { id: "ball_mill",        label: "Ball Mill" },
-  { id: "batch_wise",       label: "Batch Wise" },
-  { id: "oil_consumption",  label: "Oil Consumption" },
-  { id: "approval",         label: "Approved / Rejected" },
-  { id: "ledger",           label: "Stock Ledger" },
-  { id: "issue",            label: "Issue Slip" },
-  { id: "prn",              label: "PRN" },
-  { id: "dispatch",         label: "Dispatch" },
- ];
-
- return (
-  <div>
-   <div style={{
-    display: "flex", overflowX: "auto",
-    background: "var(--panel)", borderBottom: "1px solid var(--line)",
-    marginBottom: 14, position: "sticky", top: 104, zIndex: 10,
-   }}>
-    {TABS.map(t => (
-     <button key={t.id} type="button" onClick={() => setTab(t.id)}
-      style={{
-       flex: "0 0 auto", minWidth: 100, padding: "11px 12px",
-       border: "none", background: "none", fontSize: 13, fontWeight: 700,
-       cursor: "pointer", fontFamily: "inherit",
-       color: tab === t.id ? "var(--clay)" : "var(--ink-soft)",
-       borderBottom: tab === t.id
-        ? "3px solid var(--clay)"
-        : "3px solid transparent",
-      }}>
-      {t.label}
-     </button>
-   ))}
-   </div>
-
-   {tab === "job_cards"        && <JobCardsSection onGoToTab={setTab} onCreateSlip={createSlipFromJobCard} />}
-   {tab === "received"         && <ReceivedSection />}
-   {tab === "supplied"         && <SuppliedSection />}
-   {tab === "daily_prod"   && <DailyProductionSection />}
-   {tab === "daily_dispatch"  && <DailyDispatchSection />}
-   {tab === "packing_material" && <PackingMaterialSection />}
-   {tab === "finished_goods"  && <FinishedGoodsSection />}
-   {tab === "ball_mill"    && <BallMillSection />}
-   {tab === "batch_wise"      && <BatchWiseSection />}
-   {tab === "oil_consumption" && <OilConsumptionSection />}
-   {tab === "approval"       && <ApprovalSection />}
-   {tab === "ledger"          && <StockLedgerSection />}
-   {tab === "issue"   && <IssueSlipSection prefill={slipPrefill} onPrefillConsumed={() => setSlipPrefill(null)} />}
-   {tab === "prn"    && <PrnSection />}
-   {tab === "dispatch"  && <DispatchSection />}
-  </div>
-);
 }
 
 // =============================================================================
@@ -418,7 +311,7 @@ function JobCardsSection({ onGoToTab, onCreateSlip }: {
   setOilItemBalance(await fetchCurrentStock(supabase, itemId));
  };
 
- // Open a card � load rejection history and bags-issued slips
+ // Open a card ? load rejection history and bags-issued slips
  const openCard = async (jc: PulveriserJobCard) => {
   setSelected(jc);
   setOilIssued(jc.oil_issued_kg?.toString() ?? "");
@@ -529,7 +422,7 @@ function JobCardsSection({ onGoToTab, onCreateSlip }: {
   setBagsIssued([]);
  };
 
- // Issue oil � the core action
+ // Issue oil ? the core action
  const handleIssue = async () => {
   if (!selected || !user) return;
   const n = Number(oilIssued);
@@ -583,7 +476,7 @@ function JobCardsSection({ onGoToTab, onCreateSlip }: {
      closing_balance:    newBal,
      reference_type:     "oil_issue",
      remark:             JSON.stringify({
-      source:    "Oil Issue � Job Card",
+      source:    "Oil Issue ? Job Card",
       job_number: selected.job_number ?? selected.id,
       party_code: selected.party_code ?? null,
       remark:    storesNote.trim() || null,
@@ -620,7 +513,7 @@ function JobCardsSection({ onGoToTab, onCreateSlip }: {
    const isRework = rejectionHistory.some(r => r.result === "not_ok");
    showToast(
     n === 0
-     ? "Confirmed � no oil required. Operator can now run the batch."
+     ? "Confirmed ? no oil required. Operator can now run the batch."
      : (isRework ? "Rework oil re-issued" : "Oil issued") +
        (selectedOilItem ? " from " + selectedOilItem.item_name : "") +
        " -- operator can now run the batch."
@@ -763,7 +656,7 @@ function JobCardsSection({ onGoToTab, onCreateSlip }: {
      </div>
     )}
 
-    {/* -- Oil Issue form � shown for pending_stores cards ------------------ */}
+    {/* -- Oil Issue form ? shown for pending_stores cards ------------------ */}
     {jc.status === "pending_stores" && (
      <div className="card">
       <h3 style={{ color: isReworkCard ? "var(--warn)" : undefined }}>
@@ -778,7 +671,7 @@ function JobCardsSection({ onGoToTab, onCreateSlip }: {
        )}
        {(jc.oil_required_kg == null || jc.oil_required_kg === 0) && (
         <span style={{ fontWeight: 700, color: "var(--ok)" }}>
-         {" "}No oil required for this batch � enter 0 to proceed.
+         {" "}No oil required for this batch ? enter 0 to proceed.
         </span>
        )}
       </div>
@@ -832,7 +725,7 @@ function JobCardsSection({ onGoToTab, onCreateSlip }: {
        </div>
       )}
 
-      <label>Oil Issued (kg) � enter 0 if no oil required</label>
+      <label>Oil Issued (kg) ? enter 0 if no oil required</label>
       <NumericInput allowDecimal={true} min="0" placeholder="0"
        value={oilIssued} onChange={e => setOilIssued(e.target.value)} />
       <label style={{ marginTop: 12 }}>Stores Incharge Note</label>
@@ -853,7 +746,7 @@ function JobCardsSection({ onGoToTab, onCreateSlip }: {
        style={{ marginTop: 16, ...(isReworkCard ? { background: "var(--warn)" } : {}) }}>
        {submitting ? "Saving..."
         : isReworkCard ? "Re-Issue Oil for Rework Batch"
-        : Number(oilIssued) === 0 ? "Confirm No Oil � Send to Operator"
+        : Number(oilIssued) === 0 ? "Confirm No Oil ? Send to Operator"
         : "Issue Oil and Send to Operator"}
       </button>
      </div>
@@ -895,7 +788,7 @@ function JobCardsSection({ onGoToTab, onCreateSlip }: {
      </div>
     )}
 
-    {/* Bags Issued � fetched from Material Issue Slip records for this job card */}
+    {/* Bags Issued ? fetched from Material Issue Slip records for this job card */}
     <div className="card">
      <h3>Bags Issued</h3>
      {bagsIssued.length === 0 ? (
@@ -1063,6 +956,7 @@ function JobCardsSection({ onGoToTab, onCreateSlip }: {
  );
 }
 
+
 // =============================================================================
 // TAB 3 -- RECEIVED ENTRY BOOK
 //
@@ -1098,7 +992,7 @@ const TRANSPORT_NAMES = [
  "V-Trans",
 ] as const;
 
-/** Materials list organized by Material Type � used in Received and Supplied sections. */
+/** Materials list organized by Material Type ? used in Received and Supplied sections. */
 const MATERIALS_BY_TYPE: Record<string, readonly string[]> = {
  RM: [
   "Crude Sulphur",
@@ -1158,7 +1052,7 @@ function getMaterialsList(materialType: string): readonly string[] {
  if (materialType && MATERIALS_BY_TYPE[materialType]) {
   return MATERIALS_BY_TYPE[materialType];
  }
- // No type selected � return all combined (deduped)
+ // No type selected ? return all combined (deduped)
  return Array.from(new Set(Object.values(MATERIALS_BY_TYPE).flat())) as string[];
 }
 
@@ -1291,11 +1185,13 @@ function AutocompleteInput({
  onChange,
  suggestions,
  placeholder,
+ inputRef,
 }: {
  value: string;
  onChange: (v: string) => void;
  suggestions: readonly string[];
  placeholder?: string;
+ inputRef?: React.RefObject<HTMLInputElement>;
 }) {
  const [open, setOpen] = useState(false);
  const [activeIdx, setActiveIdx] = useState(-1);
@@ -1317,6 +1213,12 @@ function AutocompleteInput({
  };
 
  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  if (e.key === "Tab") {
+   // Close dropdown and let the browser move focus naturally.
+   setOpen(false);
+   setActiveIdx(-1);
+   return;
+  }
   if (!open || filtered.length === 0) {
    if (e.key === "Escape") setOpen(false);
    return;
@@ -1333,7 +1235,7 @@ function AutocompleteInput({
    scrollItemIntoView(prev);
   } else if (e.key === "Enter") {
    if (activeIdx >= 0 && activeIdx < filtered.length) {
-    e.preventDefault(); // stop form submission
+    e.preventDefault();
     onChange(filtered[activeIdx]);
     setOpen(false);
     setActiveIdx(-1);
@@ -1348,6 +1250,7 @@ function AutocompleteInput({
  return (
   <div style={{ position: "relative" }}>
    <input
+    ref={inputRef}
     type="text"
     placeholder={placeholder ?? "Start typing..."}
     value={value}
@@ -1402,11 +1305,79 @@ function AutocompleteInput({
  );
 }
 
+export default function StoresPage() {
+ const [tab, setTab] = useState<Tab>("job_cards");
+ // Pending prefill for the Issue Slip tab (set by the one-click action on a
+ // Job Card). Consumed + cleared by IssueSlipSection on mount.
+ const [slipPrefill, setSlipPrefill] = useState<SlipPrefill | null>(null);
+ // One-click: stash the job-card context and jump straight to the Issue Slip.
+ const createSlipFromJobCard = (prefill: SlipPrefill) => {
+  setSlipPrefill(prefill);
+  setTab("issue");
+ };
+ const TABS: { id: Tab; label: string }[] = [
+  { id: "job_cards",        label: "Job Cards" },
+  { id: "received",         label: "Received" },
+  { id: "supplied",         label: "Supplied" },
+  { id: "daily_prod",       label: "Daily Production" },
+  { id: "daily_dispatch",   label: "Daily Dispatch" },
+  { id: "packing_material", label: "Packing Material" },
+  { id: "finished_goods",   label: "Finished Goods" },
+  { id: "ball_mill",        label: "Ball Mill" },
+  { id: "batch_wise",       label: "Batch Wise" },
+  { id: "oil_consumption",  label: "Oil Consumption" },
+  { id: "approval",         label: "Approved / Rejected" },
+  { id: "ledger",           label: "Stock Ledger" },
+  { id: "issue",            label: "Issue Slip" },
+  { id: "prn",              label: "PRN" },
+  { id: "dispatch",         label: "Dispatch" },
+ ];
+ return (
+  <div>
+   <div style={{
+    display: "flex", overflowX: "auto",
+    background: "var(--panel)", borderBottom: "1px solid var(--line)",
+    marginBottom: 14, position: "sticky", top: 104, zIndex: 10,
+   }}>
+    {TABS.map(t => (
+     <button key={t.id} type="button" onClick={() => setTab(t.id)}
+      style={{
+       flex: "0 0 auto", minWidth: 100, padding: "11px 12px",
+       border: "none", background: "none", fontSize: 13, fontWeight: 700,
+       cursor: "pointer", fontFamily: "inherit",
+       color: tab === t.id ? "var(--clay)" : "var(--ink-soft)",
+       borderBottom: tab === t.id
+        ? "3px solid var(--clay)"
+        : "3px solid transparent",
+      }}>
+      {t.label}
+     </button>
+   ))}
+   </div>
+   {tab === "job_cards"        && <JobCardsSection onGoToTab={setTab} onCreateSlip={createSlipFromJobCard} />}
+   {tab === "received"         && <ReceivedSection />}
+   {tab === "supplied"         && <SuppliedSection />}
+   {tab === "daily_prod"       && <DailyProductionSection />}
+   {tab === "daily_dispatch"   && <DailyDispatchSection />}
+   {tab === "packing_material" && <PackingMaterialSection />}
+   {tab === "finished_goods"   && <FinishedGoodsSection />}
+   {tab === "ball_mill"        && <BallMillSection />}
+   {tab === "batch_wise"       && <BatchWiseSection />}
+   {tab === "oil_consumption"  && <OilConsumptionSection />}
+   {tab === "approval"         && <ApprovalSection />}
+   {tab === "ledger"           && <StockLedgerSection />}
+   {tab === "issue"            && <IssueSlipSection prefill={slipPrefill} onPrefillConsumed={() => setSlipPrefill(null)} />}
+   {tab === "prn"              && <PrnSection />}
+   {tab === "dispatch"         && <DispatchSection />}
+  </div>
+ );
+}
+
 // =============================================================================
 // SHARED -- Searchable Code dropdown (used by both Received and Supplied)
 // =============================================================================
 
-/** Reusable searchable single-select dropdown for Code fields � with keyboard navigation */
+/** Reusable searchable single-select dropdown for Code fields ? with keyboard navigation */
 function CodeDropdown({
  codes,
  value,
@@ -1448,6 +1419,10 @@ function CodeDropdown({
  };
 
  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  if (e.key === "Tab") {
+   setOpen(false); setSearch(""); setActiveIdx(-1);
+   return;
+  }
   if (e.key === "ArrowDown") {
    e.preventDefault();
    const next = activeIdx < totalItems - 1 ? activeIdx + 1 : 0;
@@ -1533,7 +1508,7 @@ function CodeDropdown({
 );
 }
 
-/** Reusable multi-select filter dropdown for history table � with keyboard navigation */
+/** Reusable multi-select filter dropdown for history table ? with keyboard navigation */
 function CodeFilterDropdown({
  codes,
  selected,
@@ -1573,6 +1548,10 @@ function CodeFilterDropdown({
  };
 
  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  if (e.key === "Tab") {
+   onClose();
+   return;
+  }
   if (e.key === "ArrowDown") {
    e.preventDefault();
    const next = activeIdx < totalItems - 1 ? activeIdx + 1 : 0;
@@ -1688,7 +1667,7 @@ const RECEIVED_CODES = [
  "Liquid Sulphur(Molten)",
 ] as const;
 
-// Material code / old code suggestions — covers both internal item codes and
+// Material code / old code suggestions � covers both internal item codes and
 // legacy codes from the Excel RECEIVED worksheet.
 const MATERIAL_CODE_SUGGESTIONS = [
  // RM codes
@@ -1719,7 +1698,7 @@ const QC_STATUS_SUGGESTIONS = [
  "Test Report OK",
  "Test Report Awaited",
  "Conditional Release",
- "Rejected — Return to Supplier",
+ "Rejected � Return to Supplier",
 ] as const;
 
 interface ReceivedEntry {
@@ -1861,7 +1840,7 @@ function ReceivedSection() {
  const needsExpand = editIdxInFiltered >= 10;
  const histVisible = (showAll || needsExpand) ? histFiltered : histFiltered.slice(0, 10);
 
- // ── Build the full payload object from form state ─────────────────────────
+ // -- Build the full payload object from form state -------------------------
  function buildPayload(edited: boolean): ReceivedEntry & { _edited?: boolean } {
   return {
    date:              entry.date,
@@ -1895,7 +1874,7 @@ function ReceivedSection() {
   try {
    const payload = buildPayload(true);
 
-   // ── Resolve the stock item + the linked movement row ─────────────────
+   // -- Resolve the stock item + the linked movement row -----------------
    const receivedQty      = parseQty(entry.f_wt);
    const materialCodeText = entry.material_code.trim();
    const materialsText    = entry.materials.trim();
@@ -1920,14 +1899,14 @@ function ReceivedSection() {
    }
    const oldQty = linked ? (linked.qty_received ?? 0) : 0;
 
-   // ── 1. Update the logbook row ────────────────────────────────────────
+   // -- 1. Update the logbook row ----------------------------------------
    const { error } = await supabase
     .from("stores_stock_ledger")
     .update({ transaction_date: entry.date, remark: JSON.stringify(payload) })
     .eq("id", editId);
    if (error) { showToast("Update failed: " + error.message, true); return; }
 
-   // ── 2. Update the linked stock movement row (no double count) ────────
+   // -- 2. Update the linked stock movement row (no double count) --------
    // The balance is the SUM of genuine movement rows, so changing this
    // row's qty in place recalculates the balance correctly, whether the
    // qty, the material, or both changed.
@@ -2041,7 +2020,7 @@ function ReceivedSection() {
    }
    const payload = buildPayload(false);
 
-   // ── 1. Logbook row (audit record — qty all 0) ─────────────────────────
+   // -- 1. Logbook row (audit record � qty all 0) -------------------------
    // Its id is captured so the genuine movement row (step 2) can reference
    // it. Editing the entry later updates the SAME movement row.
    const { data: logRow, error } = await supabase.from("stores_stock_ledger").insert({
@@ -2059,7 +2038,7 @@ function ReceivedSection() {
    }).select("id").single();
    if (error) { showToast("Save failed: " + error.message, true); return; }
 
-   // ── 2. Stock ledger update — ADD received qty to the existing stock ──
+   // -- 2. Stock ledger update � ADD received qty to the existing stock --
    // New Stock = Previous Stock + Received Quantity. The previous stock is
    // summed from every earlier genuine movement (see stock-balance.ts), so
    // nothing is overwritten and concurrent receivers cannot clobber each
@@ -2160,7 +2139,7 @@ function ReceivedSection() {
 
  return (
   <>
-   {/* ── Entry form ── */}
+   {/* -- Entry form -- */}
    <div className="card">
     <h3>{editId ? "Edit Received Entry" : "Received Entry Book"}</h3>
 
@@ -2174,7 +2153,7 @@ function ReceivedSection() {
      </div>
     )}
 
-    {/* Row 1 — Date | Material Type | Particular / Supplier Name */}
+    {/* Row 1 � Date | Material Type | Particular / Supplier Name */}
     <div className="row3">
      <div>
       <label>Date *</label>
@@ -2213,7 +2192,7 @@ function ReceivedSection() {
      </div>
     </div>
 
-    {/* Row 2 — Transport | Materials | Vehicle No. */}
+    {/* Row 2 � Transport | Materials | Vehicle No. */}
     <div className="row3">
      <div>
       <label>Transport</label>
@@ -2243,7 +2222,7 @@ function ReceivedSection() {
      </div>
     </div>
 
-    {/* Row 3 — O/WT | F/WT | Bags / Loose */}
+    {/* Row 3 � O/WT | F/WT | Bags / Loose */}
     <div className="row3">
      <div>
       <label>O/WT (Gross Weight)</label>
@@ -2257,7 +2236,7 @@ function ReceivedSection() {
       <input type="text" placeholder="e.g. 24900 kg | 2034 Nos | 500 MT"
        value={entry.f_wt}
        onChange={e => setField("f_wt", e.target.value)} />
-      <div className="field-hint">Final net weight — used for stock ledger update.</div>
+      <div className="field-hint">Final net weight � used for stock ledger update.</div>
      </div>
      <div>
       <label>Bags / Loose</label>
@@ -2271,7 +2250,7 @@ function ReceivedSection() {
      </div>
     </div>
 
-    {/* Row 4 — INV No. | Material Code / Old Code | Remarks */}
+    {/* Row 4 � INV No. | Material Code / Old Code | Remarks */}
     <div className="row3">
      <div>
       <label>INV No. (Invoice / Challan)</label>
@@ -2298,7 +2277,7 @@ function ReceivedSection() {
      </div>
     </div>
 
-    {/* Row 5 — PO No. | Additional Remarks / QC Status */}
+    {/* Row 5 � PO No. | Additional Remarks / QC Status */}
     <div className="row3">
      <div>
       <label>PO No.</label>
@@ -2314,13 +2293,13 @@ function ReceivedSection() {
        suggestions={QC_STATUS_SUGGESTIONS}
        placeholder="e.g. COA Received | QC Approved | COA Pending..." />
       <div className="field-hint">
-       COA and QC receiving information — select from common values or type freely.
+       COA and QC receiving information � select from common values or type freely.
       </div>
      </div>
     </div>
    </div>
 
-   {/* ── Action buttons ── */}
+   {/* -- Action buttons -- */}
    <button className="btn btn-primary" type="button"
     disabled={submitting}
     onClick={editId ? handleUpdate : handleSave}>
@@ -2335,7 +2314,7 @@ function ReceivedSection() {
     </button>
    )}
 
-   {/* ── History table ── */}
+   {/* -- History table -- */}
    <div className="card" style={{ marginTop: 16 }}>
     <div className="helper-row">
      <h3 style={{ margin: 0 }}>
@@ -2459,7 +2438,7 @@ function ReceivedSection() {
                 : row.material_type === "Maintenance" ? "Maint."
                 : row.material_type_other || "Other"}
                </span>
-              ) : <span style={{ color: "var(--line)", fontSize: 11 }}>—</span>}
+              ) : <span style={{ color: "var(--line)", fontSize: 11 }}>�</span>}
              </td>
              <td style={{ fontSize: 12, maxWidth: 140, whiteSpace: "normal" }}>{nilText(row.particular)}</td>
              <td style={{ fontSize: 12 }}>{nilText(row.transport)}</td>
@@ -2491,7 +2470,7 @@ function ReceivedSection() {
                }}>
                {row.qc_status}
                </span>
-              ) : <span style={{ color: "var(--line)", fontSize: 11 }}>—</span>}
+              ) : <span style={{ color: "var(--line)", fontSize: 11 }}>�</span>}
              </td>
              <td>
               <button type="button"
@@ -2544,30 +2523,10 @@ function ReceivedSection() {
 
 // =============================================================================
 // TAB 4 -- SUPPLIED
-// Same structure as Received but for outgoing/supplied entries.
-// Code dropdown has its own list (shorter, supply-focused codes).
+// The Material Code / Old Code dropdown uses MATERIAL_CODE_SUGGESTIONS
+// directly � the same list as the Received section's autocomplete �
+// so both sections always show identical codes with no duplicates.
 // =============================================================================
-
-const SUPPLIED_CODES = [
- "Ceat108 bag",
- "M2615 bag",
- "Lanxess bag",
- "R5299 bag",
- "Apollo bag",
- "W10 bag",
- "Rubber bag",
- "JKI bag",
- "Jumbo bag",
- "old bag",
- "Export Bag",
- "Wooden Pallet",
- "Chem Grind Oil",
- "Gear oil 320",
- "Power Oil M4150",
- "ELASTO 541 OIL",
- "Magnesium Carbonate",
- "Liquid Sulphur(Molten)",
-] as const;
 
 interface SuppliedEntry {
  date: string;
@@ -2612,8 +2571,11 @@ function SuppliedSection() {
  const [filterCodes, setFilterCodes] = useState<string[]>([]);
  const [filterDropOpen, setFilterDropOpen] = useState(false);
  const [filterDate, setFilterDate] = useState("");
- // Edit state
+
  const [editId, setEditId] = useState<string | null>(null);
+
+ // Ref to focus Material Type after save
+ const materialTypeRef = useRef<HTMLSelectElement>(null);
 
  const setField = (k: keyof SuppliedEntry, v: string) =>
   setEntry(prev => ({ ...prev, [k]: v }));
@@ -2634,6 +2596,7 @@ function SuppliedSection() {
   setEditId(null);
   setEntry(blankSuppliedEntry(entry.date));
   draft.clear();
+  setTimeout(() => materialTypeRef.current?.focus(), 50);
  };
 
  const loadHistory = useCallback(async () => {
@@ -2715,12 +2678,14 @@ function SuppliedSection() {
     .eq("id", editId);
    if (error) { showToast("Update failed: " + error.message, true); return; }
 
-   // ── Update the linked stock movement row (deduction) ─────────────────
+   // -- Update the linked stock movement row (deduction) -----------------
    // Balance is summed over genuine movement rows, so changing this row's
    // issued qty in place recalculates the stock correctly.
    const suppliedQty   = parseQty(entry.f_wt);
    const materialsText = entry.materials.trim();
-   const stockItem     = await resolveStockItem(supabase, "", materialsText, entry.code);
+   // Pass entry.code as materialCodeText so codes selected from Received
+   // records resolve directly by item_code before falling back to name matching.
+   const stockItem     = await resolveStockItem(supabase, entry.code, materialsText, entry.code);
    const { data: logRow } = await supabase
     .from("stores_stock_ledger")
     .select("id, created_at")
@@ -2871,7 +2836,9 @@ function SuppliedSection() {
    const suppliedQty   = parseQty(entry.f_wt);
    const materialsText = entry.materials.trim();
    if (suppliedQty != null) {
-    const stockItem = await resolveStockItem(supabase, "", materialsText, entry.code);
+    // Pass entry.code as materialCodeText so codes selected from Received
+    // records resolve directly by item_code before falling back to name matching.
+    const stockItem = await resolveStockItem(supabase, entry.code, materialsText, entry.code);
     if (stockItem) {
      const prevBal = await fetchCurrentStock(supabase, stockItem.id);
      const newBal  = prevBal - suppliedQty;
@@ -2935,7 +2902,9 @@ function SuppliedSection() {
 
    showToast("Supplied entry saved -- " + entry.date + " " + (entry.particular || entry.materials));
    draft.clear();
-   setEntry(blankSuppliedEntry(entry.date)); loadHistory();
+   setEntry(blankSuppliedEntry(entry.date));
+   loadHistory();
+   setTimeout(() => materialTypeRef.current?.focus(), 50);
   } catch (e: unknown) {
    showToast("Error: " + (e instanceof Error ? e.message : String(e)), true);
   } finally { setSubmitting(false); }
@@ -2961,7 +2930,7 @@ function SuppliedSection() {
      </div>
      <div>
       <label>Material Type *</label>
-      <select value={entry.material_type}
+      <select ref={materialTypeRef} value={entry.material_type}
        onChange={e => {
         const t = e.target.value as "RM" | "PM" | "FG" | "Maintenance" | "Other" | "";
         setField("material_type", t);
@@ -3040,9 +3009,12 @@ function SuppliedSection() {
        value={entry.inv_chl_no} onChange={e => setField("inv_chl_no", e.target.value)} />
      </div>
      <div>
-      <label>Code</label>
-      <CodeDropdown codes={SUPPLIED_CODES} value={entry.code}
-       onChange={v => setField("code", v)} placeholder="-- Select code --" />
+      <label>Material Code / Old Code</label>
+      <AutocompleteInput
+       value={entry.code}
+       onChange={v => setField("code", v)}
+       suggestions={MATERIAL_CODE_SUGGESTIONS}
+       placeholder="e.g. CRUDE_SULPHUR | BAG_CEAT_108_EXPORT | C-108..." />
      </div>
      <div>
       <label>Remarks (free text)</label>
@@ -3105,7 +3077,7 @@ function SuppliedSection() {
        </button>
        {filterDropOpen && (
         <CodeFilterDropdown
-         codes={SUPPLIED_CODES}
+         codes={MATERIAL_CODE_SUGGESTIONS}
          selected={filterCodes}
          onToggle={v => setFilterCodes(prev => prev.includes(v) ? prev.filter(x => x !== v) : [...prev, v])}
          onClear={() => setFilterCodes([])}
@@ -3140,7 +3112,7 @@ function SuppliedSection() {
           <th style={{ textAlign: "right" }}>O/WT</th>
           <th style={{ textAlign: "right" }}>F/Wt</th>
           <th>Bags/Loose</th><th>INV/CHL No.</th>
-          <th>Code</th><th>Remarks</th><th>PO No.</th>
+          <th>Material Code</th><th>Remarks</th><th>PO No.</th>
           <th>Action</th>
          </tr>
         </thead>
@@ -3180,7 +3152,7 @@ function SuppliedSection() {
                : row.material_type === "Maintenance" ? "Maintenance"
                : row.material_type_other || "Others"}
              </span>
-            ) : <span style={{ color: "var(--line)", fontSize: 11 }}>�</span>}
+            ) : <span style={{ color: "var(--line)", fontSize: 11 }}>?</span>}
            </td>
            <td style={{ fontSize: 12 }}>{nilText(row.particular)}</td>
            <td style={{ fontSize: 12 }}>{nilText(row.transport)}</td>
@@ -3313,7 +3285,7 @@ interface FetchedBatchData {
  }[];
 }
 
-/** Saved ledger row � v2 (batch-driven). Stored as JSON in remark. */
+/** Saved ledger row ? v2 (batch-driven). Stored as JSON in remark. */
 interface SavedDailyProdRowV2 {
  id: string;
  version: 2;
@@ -3342,7 +3314,7 @@ interface SavedDailyProdRow {
  total_mt: number;
 }
 
-/** Union � what we show in history */
+/** Union ? what we show in history */
 type DailyProdHistoryRow =
  | (SavedDailyProdRowV2 & { legacy: false })
  | (SavedDailyProdRow   & { legacy: true  });
@@ -3578,14 +3550,14 @@ function DailyProductionSection() {
      .eq("id", editId);
 
     if (updErr) {
-     // UPDATE blocked (migration 047 not yet deployed) � try delete + re-insert
+     // UPDATE blocked (migration 047 not yet deployed) ? try delete + re-insert
      const { error: delErr } = await supabase
       .from("stores_stock_ledger")
       .delete()
       .eq("id", editId);
 
      if (delErr) {
-      // Both UPDATE and DELETE blocked � guide user to run the migration
+      // Both UPDATE and DELETE blocked ? guide user to run the migration
       showToast(
        "Edit requires a one-time DB setup. Visit /api/migrate-047 in your browser to apply it, then try again.",
        true
@@ -3617,7 +3589,7 @@ function DailyProductionSection() {
   <>
    {/* -- Entry form -- */}
    <div className="card">
-    <h3>{editId ? "Edit Daily Production Record" : "Daily Production � Batch Lookup"}</h3>
+    <h3>{editId ? "Edit Daily Production Record" : "Daily Production ? Batch Lookup"}</h3>
 
     {/* Edit mode banner */}
     {editId && (
@@ -3627,7 +3599,7 @@ function DailyProductionSection() {
       display: "flex", justifyContent: "space-between", alignItems: "center",
      }}>
       <span style={{ fontSize: 13, fontWeight: 700, color: "var(--warn)" }}>
-       Editing existing record � only Record Date and Store Remark are editable.
+       Editing existing record ? only Record Date and Store Remark are editable.
       </span>
       <button type="button" className="btn btn-ghost"
        style={{ width: "auto", padding: "6px 14px", marginTop: 0, fontSize: 12 }}
@@ -3637,7 +3609,7 @@ function DailyProductionSection() {
      </div>
     )}
 
-    {/* Step 1 � Batch Number input */}
+    {/* Step 1 ? Batch Number input */}
     <div style={{ marginBottom: 14 }}>
      <label style={{ fontWeight: 700 }}>Batch Number *</label>
      <div style={{ display: "flex", gap: 8, alignItems: "flex-start", flexWrap: "wrap" }}>
@@ -3679,7 +3651,7 @@ function DailyProductionSection() {
      </div>
     )}
 
-    {/* Step 2 � Auto-fetched production details (read-only) */}
+    {/* Step 2 ? Auto-fetched production details (read-only) */}
     {fetched && (
      <>
       <div style={{
@@ -3687,7 +3659,7 @@ function DailyProductionSection() {
        borderRadius: 8, padding: "12px 14px", marginBottom: 14,
        fontSize: 12, color: "var(--ok)", fontWeight: 700,
       }}>
-       ? Production data loaded from finalized QC Job Card � all fields are read-only.
+       ? Production data loaded from finalized QC Job Card ? all fields are read-only.
       </div>
 
       {/* Production info grid */}
@@ -3723,7 +3695,7 @@ function DailyProductionSection() {
        <div style={{ gridColumn: "1 / -1", marginTop: 4, paddingTop: 6,
         borderTop: "1px solid var(--line)", fontSize: 11,
         color: "var(--ink-soft)", fontStyle: "italic" }}>
-        QC Status: Finalized ? � Production data is locked and cannot be changed.
+        QC Status: Finalized ? ? Production data is locked and cannot be changed.
        </div>
       </div>
 
@@ -3750,10 +3722,10 @@ function DailyProductionSection() {
            {fetched.readings.map((r, idx) => (
             <tr key={idx}>
              <td style={{ whiteSpace: "nowrap", fontSize: 12 }}>{fmtDate(r.reading_date)}</td>
-             <td style={{ fontSize: 12 }}>{r.start_time ?? "�"}</td>
-             <td style={{ fontSize: 12 }}>{r.stop_time ?? "�"}</td>
-             <td style={{ textAlign: "right", fontSize: 12 }}>{r.total_hours ?? "�"}</td>
-             <td style={{ fontSize: 12 }}>{r.batch_no ?? "�"}</td>
+             <td style={{ fontSize: 12 }}>{r.start_time ?? "?"}</td>
+             <td style={{ fontSize: 12 }}>{r.stop_time ?? "?"}</td>
+             <td style={{ textAlign: "right", fontSize: 12 }}>{r.total_hours ?? "?"}</td>
+             <td style={{ fontSize: 12 }}>{r.batch_no ?? "?"}</td>
              <td style={{ textAlign: "right", fontWeight: 600, fontSize: 12 }}>{r.bags ?? 0}</td>
             </tr>
            ))}
@@ -3767,7 +3739,7 @@ function DailyProductionSection() {
        </div>
       )}
 
-      {/* Step 3 � Store-editable fields */}
+      {/* Step 3 ? Store-editable fields */}
       <div style={{
        border: "2px solid var(--clay)", borderRadius: 8,
        padding: "14px 16px", marginBottom: 4,
@@ -3831,13 +3803,13 @@ function DailyProductionSection() {
          <tbody>
           {history.map(row => {
            if (row.legacy) {
-            // Legacy manual row � display old data, no edit
+            // Legacy manual row ? display old data, no edit
             const legacyMt = row.total_mt;
             return (
              <tr key={row.id} style={{ background: "#f8f8f8" }}>
               <td style={{ whiteSpace: "nowrap", fontSize: 12 }}>{fmtDate(row.date)}</td>
               <td colSpan={6} style={{ fontSize: 11, color: "var(--ink-soft)", fontStyle: "italic" }}>
-               Legacy entry � {DAILY_PROD_COLS.filter(c => (row.values[c.key] ?? 0) > 0)
+               Legacy entry ? {DAILY_PROD_COLS.filter(c => (row.values[c.key] ?? 0) > 0)
                 .map(c => c.shortLabel + ": " + row.values[c.key])
                 .join(" | ")}
               </td>
@@ -3859,13 +3831,13 @@ function DailyProductionSection() {
              <td style={{ whiteSpace: "nowrap", fontWeight: 600 }}>{fmtDate(row.record_date)}</td>
              <td style={{ fontWeight: 700, color: "var(--clay)" }}>{row.batch_no}</td>
              <td style={{ fontSize: 12 }}>{row.product ?? "N/A"}</td>
-             <td style={{ fontSize: 12 }}>{row.machine_number ?? "�"}</td>
-             <td style={{ fontSize: 12 }}>{row.shift ?? "�"}</td>
+             <td style={{ fontSize: 12 }}>{row.machine_number ?? "?"}</td>
+             <td style={{ fontSize: 12 }}>{row.shift ?? "?"}</td>
              <td style={{ textAlign: "right", fontWeight: 600 }}>{row.total_bags}</td>
              <td style={{ textAlign: "right", fontWeight: 700, color: "var(--ok)" }}>
-              {row.actual_mt != null ? (row.actual_mt * 1000).toFixed(0) : "�"}
+              {row.actual_mt != null ? (row.actual_mt * 1000).toFixed(0) : "?"}
              </td>
-             <td style={{ fontSize: 11, color: "var(--ink-soft)" }}>{row.store_remark || "�"}</td>
+             <td style={{ fontSize: 11, color: "var(--ink-soft)" }}>{row.store_remark || "?"}</td>
              <td>
               <button type="button"
                onClick={() => startEdit(row)}
@@ -4316,7 +4288,7 @@ const STOCK_THRESHOLD_FALLBACK: { fragment: string; threshold: number | null; ca
  { fragment: "old bags",                 threshold: 1000, category: "packaging_material" },
 ];
 
-/** Get effective threshold for a stock item � DB value takes priority, fallback map second. */
+/** Get effective threshold for a stock item ? DB value takes priority, fallback map second. */
 function getEffectiveThreshold(item: StoresStockItem): number | null {
  if (item.min_threshold !== null && item.min_threshold !== undefined) return item.min_threshold;
  const nameLower = item.item_name.toLowerCase();
@@ -4350,7 +4322,7 @@ const PM_THRESHOLDS: Record<string, number | null> = {
 function computePmStatus(product: string, clBal: number | null): string {
   if (clBal == null) return "";
   const threshold = PM_THRESHOLDS[product];
-  if (threshold == null) return "";          // WOODEN PALLETS � no rule
+  if (threshold == null) return "";          // WOODEN PALLETS ? no rule
   return clBal >= threshold ? "GOOD" : "LESS";
 }
 
@@ -4553,7 +4525,7 @@ function PackingMaterialSection() {
       if (!isNaN(n) && n > 0) {
        sources.push({
         date: p.date ?? date,
-        particular: p.particular ?? p.materials ?? "�",
+        particular: p.particular ?? p.materials ?? "?",
         o_wt: p.o_wt,
         qty: n,
        });
@@ -4674,7 +4646,7 @@ function PackingMaterialSection() {
       display: "flex", justifyContent: "space-between", alignItems: "center",
      }}>
       <span style={{ fontSize: 13, fontWeight: 700, color: "var(--warn)" }}>
-       Editing existing entry � save to update, or cancel to discard.
+       Editing existing entry ? save to update, or cancel to discard.
       </span>
       <button type="button" className="btn btn-ghost"
        style={{ width: "auto", padding: "6px 14px", marginTop: 0, fontSize: 12 }}
@@ -4710,7 +4682,7 @@ function PackingMaterialSection() {
      </div>
     </div>
 
-    {/* Auto-fill banner � shown when Received entries were found */}
+    {/* Auto-fill banner ? shown when Received entries were found */}
     {autoFillLoading && (
      <div className="field-hint" style={{ marginBottom: 8 }}>
       Checking Received entries for {entry.product}...
@@ -4733,14 +4705,14 @@ function PackingMaterialSection() {
          color: i === 0 ? "var(--ok)" : "var(--ink-soft)",
         }}>
          {i === 0 && <span style={{ marginRight: 6 }}>? Latest:</span>}
-         {s.particular} � O/WT: <b>{s.o_wt}</b>
+         {s.particular} ? O/WT: <b>{s.o_wt}</b>
          {i > 0 && <span style={{ marginLeft: 6, fontSize: 10, color: "var(--ink-soft)" }}>(earlier entry)</span>}
         </div>
        ))}
       </div>
       <div style={{ fontSize: 11, color: "var(--ink-soft)", marginBottom: 6 }}>
        Using latest entry: <b>{autoFillQty?.toFixed(0)}</b> bags
-       {autoFillSources.length > 1 && <span> � {autoFillSources.length} entries found for this code today</span>}
+       {autoFillSources.length > 1 && <span> ? {autoFillSources.length} entries found for this code today</span>}
       </div>
       <div style={{ display: "flex", gap: 12 }}>
        <button type="button" onClick={() => {
@@ -4870,7 +4842,7 @@ function PackingMaterialSection() {
          : entry.status === "LESS" ? "color-mix(in srgb, var(--warn) 30%, transparent)"
          : "var(--line)"),
        }}>
-        {entry.status || "�"}
+        {entry.status || "?"}
         {entry.status && (
          <div style={{ fontSize: 11, fontWeight: 400, marginTop: 2, opacity: 0.8 }}>
           Threshold: {PM_THRESHOLDS[entry.product]?.toLocaleString()} bags
@@ -5315,7 +5287,7 @@ function FinishedGoodsSection() {
       display: "flex", justifyContent: "space-between", alignItems: "center",
      }}>
       <span style={{ fontSize: 13, fontWeight: 700, color: "var(--warn)" }}>
-       Editing existing entry � save to update, or cancel to discard.
+       Editing existing entry ? save to update, or cancel to discard.
       </span>
       <button type="button" className="btn btn-ghost"
        style={{ width: "auto", padding: "6px 14px", marginTop: 0, fontSize: 12 }}
@@ -5550,7 +5522,7 @@ function FinishedGoodsSection() {
 //
 // Mirrors the BALL MILL PRODUCTION 2026-27 tab in the DPR Excel.
 //
-// LEFT SIDE � Ball Mill Manufacturing Details:
+// LEFT SIDE ? Ball Mill Manufacturing Details:
 //  A Date of Ball Milling
 //  B SHIFT (1ST / 2ND)
 //  C Party (Lanxess / W10)
@@ -5559,7 +5531,7 @@ function FinishedGoodsSection() {
 //  F KG = E * 25
 //  G Total weight MT = F / 1000
 //
-// RIGHT SIDE � Dispatch Details with Closing Stock:
+// RIGHT SIDE ? Dispatch Details with Closing Stock:
 //  H Dispatch Date
 //  I LOCATION
 //  J BATCH NO (dispatch)
@@ -5585,12 +5557,12 @@ interface BmProdRow {
  shift: BallMillShift | "";
  party: BallMillParty | "";
  batch_no: string;
- qty_mfg: string;    // E � Qty. MFG. Ball Mill (bags)
+ qty_mfg: string;    // E ? Qty. MFG. Ball Mill (bags)
  kg: number | null;   // F = E * 25
  total_mt: number | null; // G = F / 1000
 }
 
-/** One dispatch row (right side) � can be on the same or different date */
+/** One dispatch row (right side) ? can be on the same or different date */
 interface BmDispatchRow {
  dispatch_date: string;
  location: string;
@@ -5604,7 +5576,7 @@ interface SavedBmEntry {
  date: string;
  prod_rows: BmProdRow[];
  dispatch_rows: BmDispatchRow[];
- balance_bags: number; // L � running balance stored
+ balance_bags: number; // L ? running balance stored
 }
 
 function blankProdRow(): BmProdRow {
@@ -6133,7 +6105,7 @@ interface DispatchSlot {
 
 interface BatchWiseEntry {
  batch_no: string;
- qty_bags: string;     // B � supports "12+49+51" arithmetic
+ qty_bags: string;     // B ? supports "12+49+51" arithmetic
  code: BatchCode | "";
  mfg_date: string;
  dispatches: DispatchSlot[];
@@ -6415,14 +6387,14 @@ function BatchWiseSection() {
        <div className="row3">
         <div>
          <label style={{ fontSize: 11 }}>
-          {idx === 0 ? "F" : idx === 1 ? "I" : idx === 2 ? "L" : String.fromCharCode(70 + idx*3)} � Dispatch Date
+          {idx === 0 ? "F" : idx === 1 ? "I" : idx === 2 ? "L" : String.fromCharCode(70 + idx*3)} ? Dispatch Date
         </label>
          <DateField value={d.date}
           onChange={v => updateDispatch(idx, { date: v })} />
         </div>
         <div>
          <label style={{ fontSize: 11 }}>
-          {idx === 0 ? "G" : idx === 1 ? "J" : idx === 2 ? "M" : "-"} � Inv No.
+          {idx === 0 ? "G" : idx === 1 ? "J" : idx === 2 ? "M" : "-"} ? Inv No.
         </label>
          <input type="text" placeholder="e.g. C/119/26-27"
           value={d.inv_no}
@@ -6430,7 +6402,7 @@ function BatchWiseSection() {
         </div>
         <div>
          <label style={{ fontSize: 11 }}>
-          {idx === 0 ? "H" : idx === 1 ? "K" : idx === 2 ? "N" : "-"} � Qty in Bags (arithmetic ok)
+          {idx === 0 ? "H" : idx === 1 ? "K" : idx === 2 ? "N" : "-"} ? Qty in Bags (arithmetic ok)
         </label>
          <input type="text" placeholder="e.g. 28 or 2+12+26"
           value={d.qty_bags}
@@ -6965,7 +6937,7 @@ function OilConsumptionSection() {
 // =============================================================================
 // APPROVED / REJECTED SECTION
 //
-// Read-only view of ALL QC decisions made by chemists/lab � auto-populated
+// Read-only view of ALL QC decisions made by chemists/lab ? auto-populated
 // from two sources:
 //
 //   1. pulveriser_job_card_reviews  (result = 'ok' | 'not_ok')
@@ -6975,7 +6947,7 @@ function OilConsumptionSection() {
 //   2. product_qc  (overall_result = 'pass' | 'fail')
 //      Product QC results set by the DB trigger fn_evaluate_product_qc.
 //
-// Stores CANNOT edit anything here � this is purely a live feed of what
+// Stores CANNOT edit anything here ? this is purely a live feed of what
 // the chemist decided. The manual entry form has been removed.
 // =============================================================================
 
@@ -7088,7 +7060,7 @@ function ApprovalSection() {
       }
     }
 
-    // -- Source 3: rm_qc � Grade A / Grade B from incoming_grade -------------
+    // -- Source 3: rm_qc ? Grade A / Grade B from incoming_grade -------------
     const { data: rmqc, error: rmqcErr } = await supabase
       .from("rm_qc")
       .select(`
@@ -7132,7 +7104,7 @@ function ApprovalSection() {
       }
     }
 
-    // -- Source 4: batch_analysis � Grade A / Grade B from rework_action ------
+    // -- Source 4: batch_analysis ? Grade A / Grade B from rework_action ------
     const { data: ba, error: baErr } = await supabase
       .from("batch_analysis")
       .select(`
@@ -7376,8 +7348,8 @@ function ApprovalSection() {
 // Read-only overview + stock update capability.
 // Each item shows current balance. Clicking an item opens the detail view with:
 //   - Current balance + threshold warning
-//   - "Add Stock" form � for receiving new stock (adds to balance)
-//   - "Deduct Stock" form � for manual adjustments or recording production use
+//   - "Add Stock" form ? for receiving new stock (adds to balance)
+//   - "Deduct Stock" form ? for manual adjustments or recording production use
 //   - Full transaction history (last 100 rows) with color-coded movements
 // =============================================================================
 function StockLedgerSection() {
@@ -7541,7 +7513,7 @@ function StockLedgerSection() {
    setBalances(prev => ({ ...prev, [activeItem.id]: newBal }));
    showToast(
     (isAdd ? "Stock added" : "Stock deducted") +
-    " � " + activeItem.item_name + " " +
+    " ? " + activeItem.item_name + " " +
     (isAdd ? "+" : "-") + qty.toFixed(3) + " " + displayUnit(activeItem.unit, activeItem.category) +
     " | New balance: " + newBal.toFixed(3)
    );
@@ -7687,13 +7659,13 @@ function StockLedgerSection() {
   }
   // reference_type takes precedence for production rows inserted by the lab page
   // (which must use transaction_source='manual' due to RLS)
-  if (row.reference_type === "production_fg")  return "QC OK � Production";
+  if (row.reference_type === "production_fg")  return "QC OK ? Production";
   if (row.reference_type === "received_entry") return "Received";
   if (row.reference_type === "supplied_entry") return "Supplied";
   if (row.reference_type === "slip")           return "Issue Slip";
   if (row.reference_type === "oil_issue")      return "Oil Issue";
   switch (row.transaction_source) {
-   case "production_fg":      return "QC OK � Production";
+   case "production_fg":      return "QC OK ? Production";
    case "production_rm_oil":  return "Auto Oil Deduct";
    case "production_rm_sul":  return "Auto Sulphur Deduct";
    case "dispatch":           return "Dispatch";
@@ -7736,14 +7708,14 @@ function StockLedgerSection() {
       <div style={{ fontWeight: 700, fontSize: 15 }}>
        {activeItem.item_name}
        <span style={{ fontSize: 12, fontWeight: 400, color: "var(--ink-soft)", marginLeft: 8 }}>
-        ({activeItem.item_code}) � {CATEGORY_LABEL[activeItem.category]}
+        ({activeItem.item_code}) ? {CATEGORY_LABEL[activeItem.category]}
        </span>
       </div>
       {threshold != null && (
        <div style={{ fontSize: 12, marginTop: 2,
         color: below ? "var(--warn)" : "var(--ink-soft)" }}>
         {below ? "? Material Required" : "? Above minimum threshold"}
-        {" � "}Min: {threshold} {displayUnit(activeItem.unit, activeItem.category)}
+        {" ? "}Min: {threshold} {displayUnit(activeItem.unit, activeItem.category)}
        </div>
       )}
      </div>
@@ -7772,7 +7744,7 @@ function StockLedgerSection() {
      </div>
     )}
 
-    {/* FG info banner � shown alongside the manual buttons */}
+    {/* FG info banner ? shown alongside the manual buttons */}
     {mode === "view" && activeItem.category === "finished_good" && (
      <div style={{
       padding: "10px 14px", borderRadius: 8, marginBottom: 16,
@@ -7791,7 +7763,7 @@ function StockLedgerSection() {
       marginBottom: 16,
      }}>
       <h3 style={{ color: mode === "add" ? "var(--ok)" : "var(--warn)" }}>
-       {mode === "add" ? "Add Stock � " : "Deduct Stock � "}{activeItem.item_name}
+       {mode === "add" ? "Add Stock ? " : "Deduct Stock ? "}{activeItem.item_name}
       </h3>
       <div className="field-hint" style={{ marginBottom: 12 }}>
        {mode === "add"
@@ -8015,16 +7987,16 @@ function StockLedgerSection() {
                   {type === "received" ? "+" : type === "issued" ? "-" : ""}{fmt(qty, 3)} {unit}
                  </td>
                  <td style={{ fontSize: 12, fontWeight: 600, color: meta.batchNo ? "var(--clay)" : "var(--ink-soft)" }}>
-                  {meta.batchNo || "—"}
+                  {meta.batchNo || "�"}
                  </td>
                  <td style={{ fontSize: 12, fontWeight: 600, color: meta.jobCard ? "var(--clay)" : "var(--ink-soft)" }}>
-                  {meta.jobCard || "—"}
+                  {meta.jobCard || "�"}
                  </td>
                  <td style={{ fontSize: 12, color: meta.slipNo ? "var(--ink)" : "var(--ink-soft)" }}>
-                  {meta.slipNo || "—"}
+                  {meta.slipNo || "�"}
                  </td>
                  <td style={{ fontSize: 11, color: "var(--ink-soft)", maxWidth: 200, whiteSpace: "normal" }}>
-                  {meta.remarkText || (meta.invChlNo ? `Inv/Chl: ${meta.invChlNo}` : (meta.material ? meta.material : "—"))}
+                  {meta.remarkText || (meta.invChlNo ? `Inv/Chl: ${meta.invChlNo}` : (meta.material ? meta.material : "�"))}
                  </td>
                 </tr>
                );
@@ -8084,7 +8056,7 @@ function StockLedgerSection() {
       background: "var(--warn-soft)", fontSize: 13, color: "var(--warn)",
       fontWeight: 600, border: "1px solid var(--warn)",
      }}>
-      ? {itemsBelow.length} item{itemsBelow.length > 1 ? "s" : ""} � Material Required:{" "}
+      ? {itemsBelow.length} item{itemsBelow.length > 1 ? "s" : ""} ? Material Required:{" "}
       {itemsBelow.map(i => i.item_name).join(", ")}
      </div>
     ) : null;
@@ -8109,7 +8081,7 @@ function StockLedgerSection() {
         </div>
         <div className="pi-sub">
          {CATEGORY_LABEL[item.category]}
-         <span style={{ color: "var(--ink-soft)", margin: "0 6px" }}>�</span>
+         <span style={{ color: "var(--ink-soft)", margin: "0 6px" }}>?</span>
          Code: {item.item_code}
          {below && (
           <span style={{ color: "var(--warn)", fontWeight: 700, marginLeft: 8 }}>
