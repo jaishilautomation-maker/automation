@@ -207,21 +207,24 @@ export default function SelectModulePage() {
     if (loading) return;
     if (!IS_FACTORY_SCOPED) return;
 
+    // For single-role deployments on Vercel, skip waiting for activeFactory
+    // when we already know the redirect target from env + role alone.
+    const directRoles: AppRole[] = ["operator", "stores", "production_incharge", "viewer"];
+    if (role && directRoles.includes(role)) {
+      setActiveModule("job_card");
+      router.replace(landingPath("job_card", role, effectiveCode));
+      return;
+    }
+
     // On Vercel the module-context populates activeFactory from the DB.
     // In local dev (sessionStorage selection) there is no env var so the
     // module-context fast path is skipped and activeFactory stays null.
-    // We only gate on activeFactory when we're in a true Vercel deployment.
+    // We only gate on activeFactory when we're in a true Vercel deployment
+    // AND the redirect logic needs it (admin role picker, lab role logic).
     if (IS_FACTORY_SCOPED_ENV && !activeFactory) return;
 
     // factory_admin / company_admin → show role picker (rendered below)
     if (isAdmin) return;
-
-    const directRoles: AppRole[] = ["operator", "stores", "production_incharge", "viewer"];
-    if (role && directRoles.includes(role)) {
-      setActiveModule("job_card");
-      router.replace(landingPath("job_card", role));
-      return;
-    }
 
     // A-20 chemist / lab_manager: straight to Lab QC
     if (labGoesToLabQc) {
