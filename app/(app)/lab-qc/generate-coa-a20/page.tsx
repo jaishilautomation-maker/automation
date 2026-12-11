@@ -428,7 +428,13 @@ export default function GenerateCoaA20Page() {
                       <td style={td}>{r.specText}</td>
                       <td style={{ ...td, color, fontWeight: 600 }}>
                         {r.source === "qc" ? (
-                          r.qcValue == null ? "—" : r.decimals != null ? (r.qcValue as number).toFixed(r.decimals) : String(r.qcValue)
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            style={{ width: 140, fontSize: 13, padding: "3px 6px", textAlign: "center" }}
+                            value={values[r.key] ?? (r.qcValue == null ? "" : r.decimals != null ? (r.qcValue as number).toFixed(r.decimals) : String(r.qcValue))}
+                            onChange={(e) => setValues((v) => ({ ...v, [r.key]: e.target.value }))}
+                          />
                         ) : (
                           <input
                             type="text"
@@ -441,7 +447,7 @@ export default function GenerateCoaA20Page() {
                         )}
                       </td>
                       <td style={{ ...td, fontSize: 11, color: "var(--ink-soft)" }}>
-                        {r.source === "qc" ? "Product QC" : r.source === "appearance" ? "QC (editable)" : "Typed"}
+                        {r.source === "qc" ? "Product QC (editable)" : r.source === "appearance" ? "QC (editable)" : "Typed"}
                       </td>
                     </tr>
                   );

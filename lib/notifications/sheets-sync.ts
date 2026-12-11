@@ -386,6 +386,10 @@ function getSheetsClient(): ReturnType<typeof google.sheets> {
  * Resolve the spreadsheet ID for a department.
  * Falls back to the legacy single-sheet GOOGLE_SHEET_ID if the
  * department-specific var isn't set yet (keeps things working mid-migration).
+ *
+ * NOTE for multi-factory: every deployment (A-20/1 and A-20) resolves this
+ * from its OWN environment, so the A-20 deployment simply sets
+ * GOOGLE_SHEET_ID_LAB to the A-20 lab spreadsheet ID.
  */
 function getSheetId(target: SheetTarget): string {
   const envVar   = TARGET_ENV_VAR[target];
@@ -613,9 +617,43 @@ export async function bootstrapHeaders(
       continue;
     }
 
+    // Fetch existing tab titles once per spreadsheet, so we can auto-create
+    // any tab that doesn't exist yet (needed for brand-new spreadsheets,
+    // e.g. the A-20 lab sheet that starts completely empty).
+    let existingTitles: Set<string>;
+    try {
+      const meta = await sheets.spreadsheets.get({
+        spreadsheetId: sheetId,
+        fields:        "sheets.properties.title",
+      });
+      existingTitles = new Set(
+        (meta.data.sheets ?? [])
+          .map(s => s.properties?.title)
+          .filter((t): t is string => typeof t === "string")
+      );
+    } catch (err) {
+      outcome[`${target} (all tabs)`] =
+        "FAILED: could not read spreadsheet metadata: " +
+        (err instanceof Error ? err.message : String(err));
+      continue;
+    }
+
     for (const [tab, headers] of Object.entries(SHEET_TABS[target])) {
       const label = `${target} / ${tab}`;
       try {
+        if (!existingTitles.has(tab)) {
+          await sheets.spreadsheets.batchUpdate({
+            spreadsheetId: sheetId,
+            requestBody:   {
+              requests: [
+                { addSheet: { properties: { title: tab } } },
+              ],
+            },
+          });
+          existingTitles.add(tab);
+          outcome[label] = "created tab";
+        }
+
         const res = await sheets.spreadsheets.values.get({
           spreadsheetId: sheetId,
           range:         `${tab}!A1`,
@@ -633,7 +671,9 @@ export async function bootstrapHeaders(
           valueInputOption: "USER_ENTERED",
           requestBody:      { values: [headers] },
         });
-        outcome[label] = `wrote ${headers.length} headers`;
+        outcome[label] = outcome[label] === "created tab"
+          ? `created tab + wrote ${headers.length} headers`
+          : `wrote ${headers.length} headers`;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         outcome[label] = "FAILED: " + msg;

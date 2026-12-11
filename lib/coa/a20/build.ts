@@ -154,10 +154,16 @@ export interface FinalizeResult {
 }
 
 /**
- * Turn preview rows + chemist-typed values into the printable rows. Enforces
- * the same guards for every row: a value must exist, be numeric where the spec
- * is numeric, and sit inside the spec. QC-sourced values are never taken from
- * `typed` - they always come from the saved QC record.
+ * Turn preview rows + chemist-typed values into the printable rows.
+ *
+ * All rows are included in the output (never skipped), so the PDF always shows
+ * the full parameter list. Each field is validated:
+ *   - Appearance: required unless skipped (optional fields can be left blank)
+ *   - Manual/QC: required unless optional and left blank
+ *   - Required fields out-of-spec are errors
+ *   - Optional fields that ARE filled must still pass spec
+ *
+ * Typed values override QC values entirely (chemist can override QC readings).
  */
 export function finalizeRows(
   tpl: A20ProductTemplate,
@@ -172,42 +178,56 @@ export function finalizeRows(
     const def = tpl.rows.find((d) => d.key === r.key)!;
     let actual: string;
     let numeric: number | null = null;
+    const typedVal = (typed[r.key] ?? "").trim();
+    const hasTypedVal = typedVal.length > 0;
 
-    if (r.source === "qc") {
-      if (r.qcValue == null) {
-        problems.push(`${r.label}: no value in the saved Product QC record.`);
-        continue;
-      }
-      numeric = r.qcValue as number;
-      actual = r.decimals != null ? numeric.toFixed(r.decimals) : String(numeric);
-    } else if (r.source === "appearance") {
-      const t = (typed[r.key] ?? "").replace(/\s+/g, " ").trim();
-      actual = t || (typeof r.qcValue === "string" ? r.qcValue : "");
+    if (r.source === "appearance") {
+      // Appearance: use typed value if provided, fall back to QC prefill
+      actual = typedVal || (typeof r.qcValue === "string" ? r.qcValue : "");
       if (!actual) {
         problems.push(`${r.label}: enter the appearance.`);
-        continue;
+        actual = "-";
+      }
+    } else if (hasTypedVal) {
+      // Typed value provided (manual override of QC or manual-only field)
+      const n = Number(typedVal);
+      if (!Number.isFinite(n)) {
+        problems.push(`${r.label}: "${typedVal}" is not a number.`);
+        actual = typedVal;
+      } else {
+        numeric = n;
+        actual = typedVal;
+      }
+    } else if (r.source === "qc") {
+      // No typed value, use QC-sourced (or leave blank if optional + no QC value)
+      if (r.qcValue == null) {
+        if (r.optional) {
+          actual = "";
+        } else {
+          problems.push(`${r.label}: no value in the saved Product QC record.`);
+          actual = "-";
+        }
+      } else {
+        numeric = r.qcValue as number;
+        actual = r.decimals != null ? numeric.toFixed(r.decimals) : String(numeric);
       }
     } else {
-      const t = (typed[r.key] ?? "").trim();
-      if (!t) {
-        if (r.optional) continue;
+      // Manual field with no typed value
+      if (r.optional) {
+        actual = "";
+      } else {
         problems.push(`${r.label}: enter the result.`);
-        continue;
+        actual = "-";
       }
-      const n = Number(t);
-      if (!Number.isFinite(n)) {
-        problems.push(`${r.label}: "${t}" is not a number.`);
-        continue;
-      }
-      numeric = n;
-      actual = t;
     }
 
+    // Validate spec bounds (only if numeric value exists)
     if (numeric != null) {
       if (r.specMin != null && numeric < r.specMin) problems.push(`${r.label}: ${actual} is below the minimum ${trim(r.specMin)}.`);
       if (r.specMax != null && numeric > r.specMax) problems.push(`${r.label}: ${actual} is above the maximum ${trim(r.specMax)}.`);
     }
 
+    // Always include the row in output (never skip)
     rows.push({
       sr: ++sr,
       label: r.label,
