@@ -98,6 +98,9 @@ CREATE INDEX IF NOT EXISTS idx_coa_formula_inputs_report
 ALTER TABLE public.coa_formula_inputs ENABLE ROW LEVEL SECURITY;
 
 -- RLS: readable/writable like coa_documents
+DROP POLICY IF EXISTS "coa_formula_inputs_select" ON public.coa_formula_inputs;
+DROP POLICY IF EXISTS "coa_formula_inputs_write" ON public.coa_formula_inputs;
+
 CREATE POLICY "coa_formula_inputs_select" ON public.coa_formula_inputs
     FOR SELECT TO authenticated USING (true);
 
