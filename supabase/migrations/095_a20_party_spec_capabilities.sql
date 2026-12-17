@@ -171,12 +171,51 @@ VALUES
    'numeric', NULL);
 
 -- ─── RUBBER INDUSTRIES ──────────────────────────────────────────────────────
--- Per handwritten note: mesh 100/200/325 = selectable (passing or residue).
--- Keep existing parity + acidity + ash + melting + heat_loss specs from 055.
--- Add selectable mesh_basis.
-UPDATE public.coa_customer_specs
-SET mesh_basis = 'selectable'
-WHERE party_code = 'Rubber' AND parameter IN ('mesh100_pct', 'mesh200_pct', 'mesh325_pct');
+-- ─── RUBBER INDUSTRIES ───────────────────────────────────────────────────────
+-- Per test report (Test Report No. 362): Standard format with full date
+-- Specs: Purity 99.0, Acidity 0.01 max, Ash 0.15 max, Mesh 100/200 selectable
+DELETE FROM public.coa_customer_specs WHERE party_code = 'Rubber';
+
+INSERT INTO public.coa_customer_specs
+  (party_code, customer_name, parameter, parameter_label, unit,
+   min_value, max_value, target_value, test_method, remarks,
+   sort_order, needs_verification, display_as_passing, is_active,
+   mesh_basis)
+VALUES
+  ('Rubber', 'Rubber Industries', 'purity_percent',
+   '% Purity solubility in CS2', '%',
+   99.0, NULL, NULL, 'IS – 6655', NULL, 1, FALSE, FALSE, TRUE,
+   NULL),
+
+  ('Rubber', 'Rubber Industries', 'acidity_percent',
+   '% Acidity as H2SO4', '%',
+   NULL, 0.01, NULL, 'IS – 6655', NULL, 2, FALSE, FALSE, TRUE,
+   NULL),
+
+  ('Rubber', 'Rubber Industries', 'ash_percent',
+   '% Ash content', '%',
+   NULL, 0.15, NULL, 'IS – 6655', NULL, 3, FALSE, FALSE, TRUE,
+   NULL),
+
+  ('Rubber', 'Rubber Industries', 'mesh100_pct',
+   '% passing on wet sieve (150µ) 100 mesh', '%',
+   99.0, NULL, NULL, 'IS – 7086', NULL, 4, FALSE, FALSE, TRUE,
+   'selectable'),
+
+  ('Rubber', 'Rubber Industries', 'mesh200_pct',
+   '% passing on wet sieve (75µ) 200 mesh', '%',
+   94.0, NULL, NULL, 'IS – 7086', NULL, 5, FALSE, FALSE, TRUE,
+   'selectable'),
+
+  ('Rubber', 'Rubber Industries', 'melting_point',
+   'Melting point', '°C',
+   113, 119, NULL, NULL, NULL, 6, FALSE, FALSE, TRUE,
+   NULL),
+
+  ('Rubber', 'Rubber Industries', 'heat_loss_percent',
+   'Heat Loss (70°C / 2 hrs)', '%',
+   NULL, 0.15, NULL, 'IS – 6655', NULL, 7, FALSE, FALSE, TRUE,
+   NULL);
 
 -- ─── JAYAM CHEMICAL ───────────────────────────────────────────────────────
 -- Per reference document (Batch No. 1115, Certificate of Analysis):
