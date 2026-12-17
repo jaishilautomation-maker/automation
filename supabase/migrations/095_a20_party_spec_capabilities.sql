@@ -61,7 +61,7 @@ COMMENT ON COLUMN public.coa_customer_specs.is_calculation_input IS
 
 -- ─── Part B: Schema extensions to coa_documents (for per-COA choices) ───────
 ALTER TABLE public.coa_documents
-    ADD COLUMN IF NOT EXISTS mesh_basis_choice record,    -- JSON map of row_index -> 'passing' | 'retained'
+    ADD COLUMN IF NOT EXISTS mesh_basis_choice jsonb,     -- JSON map of row_index -> 'passing' | 'retained'
     ADD COLUMN IF NOT EXISTS mfg_date_format text,        -- 'Mon-YYYY' | 'DD/MM/YYYY'
     ADD COLUMN IF NOT EXISTS expiry_date_format text;     -- 'Mon-YYYY' | 'DD/MM/YYYY'
 
