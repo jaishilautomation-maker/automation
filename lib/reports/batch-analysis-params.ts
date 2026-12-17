@@ -27,6 +27,7 @@ export interface BatchAnalysisParam {
  */
 export const BATCH_ANALYSIS_PARAMS: BatchAnalysisParam[] = [
   { resultKey: "purity_percent",        label: "Purity / Solubility in CS2", unit: "%",  rawInputs: ["purity_e", "purity_w1", "purity_w2"] },
+  { resultKey: "active_ingredient_percent", label: "Active Ingredient (Sulphur Content)", unit: "%", rawInputs: [] },
   { resultKey: "insolubility_toluene",  label: "Insolubility in Toluene",    unit: "%",  rawInputs: [] },
   { resultKey: "acidity_percent",       label: "Acidity (as H2SO4)",         unit: "%",  rawInputs: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"] },
   // Bridgestone only: replaces Acidity (own method - mL x F x 0.00049 / W x 100)
@@ -49,6 +50,9 @@ export const BATCH_ANALYSIS_PARAMS: BatchAnalysisParam[] = [
   { resultKey: "acetone_solubility",    label: "Acetone Solubility",         unit: "%",  rawInputs: [] },
   { resultKey: "colour_appearance",     label: "Colour & Appearance",        unit: null, rawInputs: [] },
   { resultKey: "oil_type",              label: "Oil type (Oil used in Product)", unit: null, rawInputs: [] },
+  { resultKey: "modulus",               label: "Modulus",                    unit: null, rawInputs: [] },
+  { resultKey: "hardness",              label: "Hardness",                   unit: null, rawInputs: [] },
+  { resultKey: "gravity_dispersing",    label: "Gravity Dispersing",         unit: null, rawInputs: [] },
 ];
 
 const BY_RESULT_KEY = new Map(BATCH_ANALYSIS_PARAMS.map((p) => [p.resultKey, p]));
@@ -145,19 +149,10 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
     "oil_type",
   ],
   "WE-15": [
-    "mesh200_pct",
-    "mesh100_pct",
-    "insoluble_pct_bridgestone",
-    "ash_percent",
+    "purity_percent",
+    "insoluble_toluene_percent",
     "heat_loss_percent",
-    "free_acid_percent",
-    "colour_appearance",
-    "oil_percent",
-    "softening_point",
-    "acetone_solubility",
-    "melting_point",
-    "total_sulphur_percent",
-    "oil_type",
+    "bd_value",
   ],
 
   // ── CEAT R5299 ─────────────────────────────────────────────────────────
@@ -220,13 +215,14 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
   //  9. Bulk Density g/l                            → bd_value
   // 10. Appearance                                  → colour_appearance
   "BT-CS01": [
+    "colour_appearance",
+    "insoluble_toluene_percent",
+    "ash_percent",
     "heat_loss_percent",
     "acidity_percent",
-    "ash_percent",
     "mesh170_pct",
-    "oil_percent",
     "bd_value",
-    "colour_appearance",
+    "oil_percent",
   ],
 
   // ── CEAT 108 (A/C CEAT resellers) ──────────────────────────────────────
@@ -246,6 +242,67 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
     "mesh200_pct",
     "sg_value",
     "heat_loss_percent",
+  ],
+
+  // ── Ceyenar Chemical ───────────────────────────────────────────────────
+  // Document rows (Test Report No. 202, dated 14-06-2022):
+  //  1. Soluble in CS2                     → purity_percent (result_mode: complies)
+  //  2. Active Ingredient (Sulphur content) → active_ingredient_percent (numeric)
+  //  3. % Acidity as H2SO4                 → acidity_percent
+  //  4. % Ash content                      → ash_percent
+  //  5a) % passing in Wet sieve (150µ) 100 → mesh100_pct
+  //  5b) % passing in Wet sieve (75µ) 200  → mesh200_pct
+  //  6. % Heat of loss at 70 °C 2 hrs      → heat_loss_percent
+  //  7. Melting point                      → melting_point
+  "Ceyenar": [
+    "purity_percent",
+    "active_ingredient_percent",
+    "acidity_percent",
+    "ash_percent",
+    "mesh100_pct",
+    "mesh200_pct",
+    "heat_loss_percent",
+    "melting_point",
+  ],
+
+  // ── Punjab Chemicals ───────────────────────────────────────────────────────
+  // Document rows (Handwritten specs):
+  //  1. Purity (Soluble in CS2)      → purity_percent (min 99.0)
+  //  2. Acidity as H2SO4             → acidity_percent (max 0.15)
+  //  3. Ash content                  → ash_percent (max 0.5)
+  //  4. Modulus                      → modulus (max 20)
+  //  5. Hardness                     → hardness (max 50)
+  //  6. Melting point                → melting_point
+  //  7. Oil & Separating fluid       → oil_percent
+  //  8. Gravity Dispersing           → gravity_dispersing
+  "Punjab": [
+    "purity_percent",
+    "acidity_percent",
+    "ash_percent",
+    "modulus",
+    "hardness",
+    "melting_point",
+    "oil_percent",
+    "gravity_dispersing",
+  ],
+
+  // ── Jayam Chemical (FF Grade) ──────────────────────────────────────────────
+  // Document rows (Certificate of Analysis, Batch No. 1115):
+  //  1. Appearance                              → colour_appearance
+  //  2. Solubility in CS2                       → purity_percent (fixed_pass_text)
+  //  3. Residue on 325 mesh (wet sieve) %      → mesh325_pct (max 6)
+  //  4. Residue on 200 mesh (wet sieve) %      → mesh200_pct (max 1)
+  //  5. Moisture Content %                     → heat_loss_percent (max 0.3)
+  //  6. Melting point °C                       → melting_point (116-119)
+  //  7. Oil content %                          → oil_percent
+  "Jayam": [
+    "colour_appearance",
+    "purity_percent",
+    "mesh325_pct",
+    "mesh200_pct",
+    "heat_loss_percent",
+    "melting_point",
+    "oil_percent",
   ],
 };
 

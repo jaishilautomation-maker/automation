@@ -74,6 +74,14 @@ export interface GenerateCoaInput {
    * (edited) limits so a failing value can never be certified.
    */
   rowOverrides?: Array<RowOverride | null>;
+  /** C1: For parties with mesh_basis='selectable', map row index → chosen basis. */
+  meshBasisChoice?: Record<string, "passing" | "retained">;
+  /** C7: Mfg date format for this COA ("Mon-YYYY" or "DD/MM/YYYY", default "DD/MM/YYYY"). */
+  mfgDateFormat?: "Mon-YYYY" | "DD/MM/YYYY";
+  /** C7: Expiry date format for this COA ("Mon-YYYY" or "DD/MM/YYYY", default "DD/MM/YYYY"). */
+  expiryDateFormat?: "Mon-YYYY" | "DD/MM/YYYY";
+  /** C4: Per-batch editable-at-COA values, indexed by row and batch. */
+  editableValues?: Record<string, Record<string, string>>;
 }
 
 export interface RowOverride {

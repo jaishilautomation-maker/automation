@@ -22,7 +22,7 @@ import {
   type CoaCatalogRow,
 } from "./catalog";
 
-/** A party spec row as stored in coa_customer_specs (070 adds method/remarks/order). */
+/** A party spec row as stored in coa_customer_specs (095 adds per-party capabilities). */
 export interface CoaSpec {
   parameter:        string;        // == qc_source_field (batch_analysis test_key)
   parameter_label:  string;        // display label on the certificate
@@ -41,6 +41,15 @@ export interface CoaSpec {
    * so callers that don't select the column still type-check.
    */
   display_as_passing?: boolean;
+  // ─ C1–C7 Capabilities (095) ──────────────────────────────────────────
+  mesh_basis?:        "passing" | "retained" | "selectable";
+  result_mode?:       "numeric" | "complies" | "numeric_and_complies";
+  is_hidden_row?:     boolean;
+  editable_at_coa?:   boolean;
+  container_type?:    "Crucible" | "Petri dish";
+  heat_loss_temp?:    number;         // 70, 65, 105 etc.
+  fixed_pass_text?:   string;         // e.g. "Clear solution – complies"
+  is_calculation_input?: boolean;
 }
 
 /** A resolved batch: its number + the batch_analysis.test_results JSONB. */
@@ -86,6 +95,23 @@ export interface ResolvedRow {
   passing?: boolean;
   /** Overall row status (fail if ANY batch fails). */
   rowStatus: RowStatus;
+  // ─ C1–C7 Capabilities (095) ──────────────────────────────────────────
+  /** C1: mesh basis (passing | retained | selectable). */
+  meshBasis?: "passing" | "retained" | "selectable";
+  /** C2: how the result is printed (numeric | complies | numeric_and_complies). */
+  resultMode?: "numeric" | "complies" | "numeric_and_complies";
+  /** C3: not printed; not required in Batch Analysis / Final Inspection. */
+  isHidden?: boolean;
+  /** C4: value typed at COA generation, not from QC. */
+  editableAtCoa?: boolean;
+  /** C5: heat-loss container type. */
+  containerType?: "Crucible" | "Petri dish";
+  /** C5: heat-loss temperature (70, 65, 105 etc.). */
+  heatLossTemp?: number;
+  /** Fixed text printed instead of numeric actual (e.g., "Clear solution – complies"). */
+  fixedPassText?: string;
+  /** C4–C6: this row is an input to a multi-row formula, not printed independently. */
+  isCalculationInput?: boolean;
 }
 
 export interface ResolveResult {
@@ -189,13 +215,21 @@ export function resolveCoa(
     allRows.push(row);
   }
 
-  // Filter to only rows the party actually specs (hasSpec = true)
+  // Filter to only rows the party actually specs (hasSpec = true) and NOT hidden
   // This removes unnecessary parameters not in the party's document
-  const specedRows = allRows.filter(r => r.hasSpec);
+  const specedRows = allRows.filter(r => r.hasSpec && !r.isHidden);
 
   // Sort rows according to party's document order (from batch-analysis-params.ts)
   // This ensures the COA PDF matches the batch analysis form order exactly.
   const rows = sortRowsByPartyOrder(specedRows, partyCode ?? null);
+  
+  // C3: Renumber Sr. No. sequentially (1..n) over the printed rows only
+  // Hidden rows are excluded, so Sr. numbering has no gaps
+  const renumberedRows = rows.map((r, i) => {
+    // For mesh sub-rows (a/b/c/d), all use the same Sr. number
+    const isMeshSub = r.sub && i > 0 && rows[i - 1].sr === r.sr;
+    return { ...r, sr: isMeshSub ? r.sr : i + 1 };
+  });
 
   const lotNos = Array.from(
     new Set(batches.map((b) => b.lotNo).filter((x): x is string => !!x && x.trim() !== "")),
@@ -205,7 +239,7 @@ export function resolveCoa(
     .filter((x): x is string => !!x && x.trim() !== "");
 
   return {
-    rows,
+    rows: renumberedRows,
     missingBatches,
     gaps,
     outOfSpec,
@@ -355,6 +389,15 @@ function resolveSlot(
     decimals,
     passing: asPassing,
     rowStatus,
+    // ─ C1–C7 Capabilities (095) ──────────────────────────────────────────
+    meshBasis: spec?.mesh_basis,
+    resultMode: spec?.result_mode,
+    isHidden: spec?.is_hidden_row,
+    editableAtCoa: spec?.editable_at_coa,
+    containerType: spec?.container_type,
+    heatLossTemp: spec?.heat_loss_temp,
+    fixedPassText: spec?.fixed_pass_text,
+    isCalculationInput: spec?.is_calculation_input,
   };
 }
 

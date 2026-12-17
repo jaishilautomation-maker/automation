@@ -27,19 +27,28 @@ export interface SnapshotRow {
   /** Average across batches (printed only when batchNumbers.length > 1). "-" if none. */
   average?: string;
   hasSpec: boolean;
+  // ─ C1–C7 Capabilities (095) ──────────────────────────────────────────
+  meshBasis?: "passing" | "retained" | "selectable";
+  resultMode?: "numeric" | "complies" | "numeric_and_complies";
+  isHidden?: boolean;
+  editableAtCoa?: boolean;
+  containerType?: "Crucible" | "Petri dish";
+  heatLossTemp?: number;
+  fixedPassText?: string;
+  isCalculationInput?: boolean;
 }
 
 export interface CoaSnapshot {
   testReportNo: number;
-  coaDate:      string;        // dd-mm-yyyy
+  coaDate:      string;        // dd-mm-yyyy or as per C7 format
   docLabel:     string;        // "Invoice No." | "Challan No."
   docValue:     string;        // the invoice/challan number
   vehicleNo:    string;
   lotNo:        string;        // may be "-"
   qty:          string;        // e.g. "10.000 MT"
   batchNumbers: string[];      // e.g. ["347","349"]
-  mfgDates:     string[];      // dd-mm-yyyy each
-  expiryDate:   string;        // dd-mm-yyyy (earliest mfg + 2 years), or "-"
+  mfgDates:     string[];      // dd-mm-yyyy each or as per C7 format
+  expiryDate:   string;        // dd-mm-yyyy or as per C7 format (earliest mfg + 2 years), or "-"
   customerName: string;
   shipTo:       string;        // multi-line ship-to block
   rows:         SnapshotRow[];
@@ -50,6 +59,9 @@ export interface CoaSnapshot {
   poNo?:        string;
   /** C9: true for the review-step PDF; prints a DRAFT marker, never emailed. */
   draft?:       boolean;
+  /** C7: Date format used on this COA. "Mon-YYYY" (Dec-2026) or "DD/MM/YYYY" (17/12/2026). */
+  mfgDateFormat?:   "Mon-YYYY" | "DD/MM/YYYY";
+  expiryDateFormat?: "Mon-YYYY" | "DD/MM/YYYY";
 }
 
 const A4 = { w: 595.28, h: 841.89 };
