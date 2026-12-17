@@ -305,27 +305,8 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
     "oil_percent",
   ],
 
-  // ── Rubber Industries ──────────────────────────────────────────────────────
-  // Document rows (Test Report No. 362):
-  //  1. Purity (Soluble in CS2)              → purity_percent (min 99.0)
-  //  2. Acidity as H2SO4                    → acidity_percent (max 0.01)
-  //  3. Ash content                          → ash_percent (max 0.15)
-  //  4a. Mesh 100 (selectable)              → mesh100_pct (min 99.0)
-  //  4b. Mesh 200 (selectable)              → mesh200_pct (min 94.0)
-  //  5. Melting point                       → melting_point (113-119°C)
-  //  6. Heat Loss (70°C, 2 hrs)             → heat_loss_percent (max 0.15)
-  "Rubber": [
-    "purity_percent",
-    "acidity_percent",
-    "ash_percent",
-    "mesh100_pct",
-    "mesh200_pct",
-    "melting_point",
-    "heat_loss_percent",
-  ],
-
   // ── Avik Polychem ──────────────────────────────────────────────────────────
-  // Rubber variant: 200 mesh passing only, Petri dish heat loss
+  // Rubber variant: 200 mesh passing only, Petri dish heat loss, DD/MM/YYYY dates
   "Avik": [
     "purity_percent",
     "mesh200_pct",

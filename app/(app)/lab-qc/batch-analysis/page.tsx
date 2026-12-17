@@ -602,17 +602,6 @@ export default function BatchAnalysisPage() {
     { heading: "Melting point °C",                                    inputKeys: [],                                                                      resultKey: "melting_point" },
   ];
 
-  // ── A-20/1 Rubber Industries ──────────────────────────────────────────────
-  const RUBBER_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string }> = [
-    { heading: "% Purity solubility in CS2",             inputKeys: ["purity_e", "purity_w1", "purity_w2"],               resultKey: "purity_percent" },
-    { heading: "% Acidity as H2SO4",                     inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"], resultKey: "acidity_percent" },
-    { heading: "% Ash content",                          inputKeys: ["ash_m1", "ash_m"],                                   resultKey: "ash_percent" },
-    { heading: "Mesh size - % passing on wet sieve (150µ) 100 mesh", inputKeys: ["mesh100_m", "mesh100_m_ret"],            resultKey: "mesh100_pct" },
-    { heading: "Mesh size - % passing on wet sieve (75µ) 200 mesh",  inputKeys: ["mesh200_m", "mesh200_m_ret"],            resultKey: "mesh200_pct" },
-    { heading: "Melting Point °C",                       inputKeys: [],                                                    resultKey: "melting_point" },
-    { heading: "% Heat of loss at 70°C 2 hrs.",          inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
-  ];
-
   // ── A-20/1 Avik Polychem ──────────────────────────────────────────────────
   const AVIK_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string }> = [
     { heading: "% Purity solubility in CS2",                         inputKeys: ["purity_e", "purity_w1", "purity_w2"],               resultKey: "purity_percent" },
@@ -665,7 +654,6 @@ export default function BatchAnalysisPage() {
   const isCeat108     = partyCode === "Ceat 108";
   // A-20/1 parties
   const isCeyenar     = partyCode === "Ceyenar";
-  const isRubber      = partyCode === "Rubber";
   const isAvik        = partyCode === "Avik";
   const isExport      = partyCode === "Export-Rubber";
   const isJayam       = partyCode === "Jayam";
@@ -689,7 +677,7 @@ export default function BatchAnalysisPage() {
     // For Bridgestone/R5299/MRF/Dalmia/Ceat108/A-20/1 parties, only show fields whose result key
     // (or parent result key) appears in the party's COA order.
     if (isBridgestone || isCeatR5299 || isMRF || isDalmia || isCeat108 ||
-        isCeyenar || isRubber || isAvik || isExport || isJayam || isPunjab) {
+        isCeyenar || isAvik || isExport || isJayam || isPunjab) {
       const docOrder = PARTY_PARAM_ORDER[partyCode];
       if (docOrder) {
         const orderSet = new Set(docOrder);
@@ -1553,7 +1541,7 @@ export default function BatchAnalysisPage() {
                 );
               })}
             </div>
-          ) : isMRF || isDalmia || isCeat108 || isCeyenar || isRubber || isAvik || isExport || isJayam || isPunjab ? (
+          ) : isMRF || isDalmia || isCeat108 || isCeyenar || isAvik || isExport || isJayam || isPunjab ? (
             /* ── MRF / Dalmia / Ceat 108 / A-20/1 parties: grouped render (heading → inputs → output) ── */
             (() => {
               // Pick the right group definition for the active party
@@ -1562,7 +1550,6 @@ export default function BatchAnalysisPage() {
                 isDalmia   ? DALMIA_BT_CS01_GROUPS  :
                 isCeat108  ? CEAT_108_GROUPS         :
                 isCeyenar  ? CEYENAR_GROUPS          :
-                isRubber   ? RUBBER_GROUPS           :
                 isAvik     ? AVIK_GROUPS             :
                 isExport   ? EXPORT_RUBBER_GROUPS    :
                 isJayam    ? JAYAM_GROUPS            :
@@ -1666,7 +1653,7 @@ export default function BatchAnalysisPage() {
                 // Suppressed for parties with custom grouped layouts.
                 const sectionHeader =
                   !isBridgestone && !isCeatR5299 && !isMRF && !isDalmia && !isCeat108 &&
-                  !isCeyenar && !isRubber && !isAvik && !isExport && !isJayam && !isPunjab &&
+                  !isCeyenar && !isAvik && !isExport && !isJayam && !isPunjab &&
                   def.section_label && def.section_label !== (visibleDefs[idx - 1]?.section_label ?? null) ? (
                     <div style={{
                       margin: "20px 0 10px", padding: "7px 12px",

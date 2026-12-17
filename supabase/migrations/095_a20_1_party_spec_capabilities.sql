@@ -173,53 +173,6 @@ VALUES
    110, NULL, NULL, NULL, NULL, 8, FALSE, FALSE, TRUE,
    'numeric', NULL);
 
--- ─── RUBBER INDUSTRIES ──────────────────────────────────────────────────────
--- ─── RUBBER INDUSTRIES ───────────────────────────────────────────────────────
--- Per test report (Test Report No. 362): Standard format with full date
--- Specs: Purity 99.0, Acidity 0.01 max, Ash 0.15 max, Mesh 100/200 selectable
-DELETE FROM public.coa_customer_specs WHERE party_code = 'Rubber';
-
-INSERT INTO public.coa_customer_specs
-  (party_code, customer_name, parameter, parameter_label, unit,
-   min_value, max_value, target_value, test_method, remarks,
-   sort_order, needs_verification, display_as_passing, is_active,
-   mesh_basis)
-VALUES
-  ('Rubber', 'Rubber Industries', 'purity_percent',
-   '% Purity solubility in CS2', '%',
-   99.0, NULL, NULL, 'IS – 6655', NULL, 1, FALSE, FALSE, TRUE,
-   NULL),
-
-  ('Rubber', 'Rubber Industries', 'acidity_percent',
-   '% Acidity as H2SO4', '%',
-   NULL, 0.01, NULL, 'IS – 6655', NULL, 2, FALSE, FALSE, TRUE,
-   NULL),
-
-  ('Rubber', 'Rubber Industries', 'ash_percent',
-   '% Ash content', '%',
-   NULL, 0.15, NULL, 'IS – 6655', NULL, 3, FALSE, FALSE, TRUE,
-   NULL),
-
-  ('Rubber', 'Rubber Industries', 'mesh100_pct',
-   '% passing on wet sieve (150µ) 100 mesh', '%',
-   99.0, NULL, NULL, 'IS – 7086', NULL, 4, FALSE, FALSE, TRUE,
-   'selectable'),
-
-  ('Rubber', 'Rubber Industries', 'mesh200_pct',
-   '% passing on wet sieve (75µ) 200 mesh', '%',
-   94.0, NULL, NULL, 'IS – 7086', NULL, 5, FALSE, FALSE, TRUE,
-   'selectable'),
-
-  ('Rubber', 'Rubber Industries', 'melting_point',
-   'Melting point', '°C',
-   113, 119, NULL, NULL, NULL, 6, FALSE, FALSE, TRUE,
-   NULL),
-
-  ('Rubber', 'Rubber Industries', 'heat_loss_percent',
-   'Heat Loss (70°C / 2 hrs)', '%',
-   NULL, 0.15, NULL, 'IS – 6655', NULL, 7, FALSE, FALSE, TRUE,
-   NULL);
-
 -- ─── JAYAM CHEMICAL ───────────────────────────────────────────────────────
 -- Per reference document (Batch No. 1115, Certificate of Analysis):
 --  1. Appearance                              → colour_appearance (Complies)
@@ -478,7 +431,6 @@ VALUES
 INSERT INTO public.parties (party_code, customer_name, is_active)
 VALUES
   ('Ceyenar',       'Ceyenar Chemical Pvt Ltd',  true),
-  ('Rubber',        'Rubber Industries',          true),
   ('Avik',          'Avik Polychem Pvt Ltd',      true),
   ('Export-Rubber', 'Export – Rubber Ind',        true),
   ('Jayam',         'Jayam Chemical Pvt Ltd',     true),
@@ -487,10 +439,8 @@ ON CONFLICT (party_code) DO UPDATE
   SET customer_name = EXCLUDED.customer_name,
       is_active     = true;
 
--- Rename Plain-2615 → Plain-2615 / Jayam Chemicals in the parties master
-UPDATE public.parties
-SET customer_name = 'Plain-2615 / Jayam Chemicals'
-WHERE party_code = 'Plain-2615';
+-- Deactivate duplicate/legacy party codes
+UPDATE public.parties SET is_active = false WHERE party_code IN ('Plain-2615', 'Rubber', 'Punjab Chem');
 
 -- =============================================================================
 -- END MIGRATION 095 A-20/1
