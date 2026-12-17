@@ -154,7 +154,7 @@ function todayDdMmYyyy(): string {
 async function loadSpecs(db: DB, partyCode: string): Promise<CoaSpec[]> {
   const { data, error } = await db
     .from("coa_customer_specs")
-    .select("parameter, parameter_label, unit, min_value, max_value, target_value, test_method, remarks, sort_order, needs_verification, display_as_passing")
+    .select("parameter, parameter_label, unit, min_value, max_value, target_value, test_method, remarks, sort_order, needs_verification, display_as_passing, mesh_basis, result_mode, is_hidden_row, editable_at_coa, container_type, heat_loss_temp, fixed_pass_text, is_calculation_input")
     .eq("party_code", partyCode)
     .eq("is_active", true);
   if (error) throw error;
@@ -207,22 +207,39 @@ function buildSnapshot(
 ): CoaSnapshot {
   // C11: print each actual at the party's COA decimals (PARTY_COA_FORMAT /
   // catalog), so the PDF matches the issued certificates digit for digit.
-  const rows: SnapshotRow[] = resolved.rows.map((r) => ({
-    sr: r.sr,
-    sub: r.sub,
-    label: r.label,
-    min: r.min,
-    max: r.max,
-    method: r.method,
-    remarks: r.remarks,
-    hasSpec: r.hasSpec,
-    actuals: r.actuals.map((a) => {
+  const rows: SnapshotRow[] = resolved.rows.map((r, rowIdx) => {
+    const actuals = r.actuals.map((a, batchIdx) => {
+      // C4: editable-at-COA rows — use the chemist-typed value if provided
+      if (r.editableAtCoa) {
+        const typed = input.editableValues?.[String(rowIdx)]?.[input.batchNumbers[batchIdx]];
+        if (typed != null && typed.trim() !== "") return typed.trim();
+      }
       // For text fields (softening point range, oil_type, etc.) use rawValue directly
       if (a.value == null && a.rawValue) return a.rawValue;
       return a.value == null ? "-" : formatCoaValue(a.value, r.decimals, r.passing);
-    }),
-    average: r.average,
-  }));
+    });
+    return {
+      sr: r.sr,
+      sub: r.sub,
+      label: r.label,
+      min: r.min,
+      max: r.max,
+      method: r.method,
+      remarks: r.remarks,
+      hasSpec: r.hasSpec,
+      actuals,
+      average: r.average,
+      // ─ C1–C7 Capabilities ───────────────────────────────────────────────
+      meshBasis:         r.meshBasis,
+      resultMode:        r.resultMode,
+      isHidden:          r.isHidden,
+      editableAtCoa:     r.editableAtCoa,
+      containerType:     r.containerType,
+      heatLossTemp:      r.heatLossTemp,
+      fixedPassText:     r.fixedPassText,
+      isCalculationInput: r.isCalculationInput,
+    };
+  });
 
   // C9: apply review-step edits (every field is editable).
   (input.rowOverrides ?? []).forEach((o, i) => {

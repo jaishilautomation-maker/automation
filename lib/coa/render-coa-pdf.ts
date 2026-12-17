@@ -311,9 +311,20 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
 
   // body rows
   for (const r of snap.rows) {
+    // C5: Heat loss label — append container type and temperature when set
+    let rowLabel = r.label;
+    if (r.containerType && /heat.loss|heat.of.loss/i.test(r.label)) {
+      const temp = r.heatLossTemp ?? 70;
+      rowLabel = r.label.replace(/\(.*?\)/, `(${temp}°C / 2 hrs.)`);
+      // Append container type if not already in label
+      if (!/crucible|petri/i.test(rowLabel)) {
+        rowLabel = rowLabel.replace(/heat.of.loss|heat.loss/i, (m) => `${m} in ${r.containerType}`);
+      }
+    }
+
     // Use smaller font for very long labels (>60 chars) to prevent overflow
-    const paramFontSize = r.label.length > 60 ? 6.5 : 7;
-    const paramLines = wrap(reg, srLabel(r), paramFontSize, wParam - 6);
+    const paramFontSize = rowLabel.length > 60 ? 6.5 : 7;
+    const paramLines = wrap(reg, srLabel({ ...r, label: rowLabel }), paramFontSize, wParam - 6);
     const rowH = Math.max(16, paramLines.length * 9 + 6);
     const top = ctx.y;
     const bot = top - rowH;
@@ -324,7 +335,7 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
     text(ctx, srTxt, xSr + 3, baseY, 7, reg);
 
     // Sulphur purity (CS2 solubility) is the key result: bold the row.
-    const isPurity = /purity/i.test(r.label);
+    const isPurity = /purity/i.test(rowLabel);
     const rowFont = isPurity ? bold : reg;
 
     // Parameter label (wrapped)
@@ -338,12 +349,28 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
       ly -= 9; 
     }
 
-    // Per-batch actuals (red if the row is a fail for that batch — but we only
-    // store strings in the snapshot; failing rows never reach the PDF because
-    // generation is blocked on out-of-spec. So all printed actuals are passing.)
+    // Per-batch actuals.
+    // C2: result_mode = 'complies' → print compliance text derived from pass/fail.
+    //     fixed_pass_text → always print that fixed string (e.g. "Almost clear-clear solution").
+    //     result_mode = 'numeric' (default) → print the stored numeric value.
     for (let i = 0; i < nB; i++) {
       const bx = xActual + i * wActualCol;
-      const val = r.actuals[i] ?? "-";
+      let val: string;
+      if (r.fixedPassText) {
+        val = r.fixedPassText;
+      } else if (r.resultMode === "complies") {
+        const raw = r.actuals[i] ?? "-";
+        // Derive pass/fail from the numeric value vs spec limits
+        const n = raw === "-" ? NaN : Number(raw);
+        if (!Number.isFinite(n)) {
+          val = raw; // already text (e.g. "-")
+        } else {
+          const failed = (r.min != null && n < r.min) || (r.max != null && n > r.max);
+          val = failed ? "does not comply" : "complies";
+        }
+      } else {
+        val = r.actuals[i] ?? "-";
+      }
       fitText(ctx, val, bx + 1, baseY, wActualCol, actualSize, rowFont);
       if (i > 0) vline(ctx, bx, bot, top, 0.4, faint);
     }

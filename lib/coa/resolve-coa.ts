@@ -223,12 +223,14 @@ export function resolveCoa(
   // This ensures the COA PDF matches the batch analysis form order exactly.
   const rows = sortRowsByPartyOrder(specedRows, partyCode ?? null);
   
-  // C3: Renumber Sr. No. sequentially (1..n) over the printed rows only
-  // Hidden rows are excluded, so Sr. numbering has no gaps
+  // C3: Renumber Sr. No. sequentially (1..n) over the printed rows only.
+  // Hidden rows are excluded so there are no gaps. Mesh sub-rows (a/b/c/d)
+  // share the Sr. number of their group and must NOT increment the counter.
+  let srCounter = 0;
   const renumberedRows = rows.map((r, i) => {
-    // For mesh sub-rows (a/b/c/d), all use the same Sr. number
-    const isMeshSub = r.sub && i > 0 && rows[i - 1].sr === r.sr;
-    return { ...r, sr: isMeshSub ? r.sr : i + 1 };
+    const isMeshSub = r.sub != null && i > 0 && rows[i - 1].sr === r.sr;
+    if (!isMeshSub) srCounter += 1;
+    return { ...r, sr: srCounter };
   });
 
   const lotNos = Array.from(
