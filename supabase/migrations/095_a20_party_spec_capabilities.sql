@@ -81,7 +81,7 @@ COMMENT ON COLUMN public.coa_documents.expiry_date_format IS
 -- by test_report_no for audit + re-render.
 CREATE TABLE IF NOT EXISTS public.coa_formula_inputs (
     id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    test_report_no  integer     NOT NULL REFERENCES public.coa_documents(test_report_no) ON DELETE CASCADE,
+    coa_document_id uuid        NOT NULL REFERENCES public.coa_documents(id) ON DELETE CASCADE,
     formula_key     text        NOT NULL,                 -- e.g. 'bridgestone_insoluble_toluene'
     batch_number    text        NOT NULL,
     input_name      text        NOT NULL,                 -- 'gross', 'tare', 'sample_weight' etc.
@@ -89,11 +89,11 @@ CREATE TABLE IF NOT EXISTS public.coa_formula_inputs (
     unit            text,
     created_at      timestamptz NOT NULL DEFAULT now(),
     created_by      uuid        REFERENCES auth.users(id),
-    UNIQUE (test_report_no, formula_key, batch_number, input_name)
+    UNIQUE (coa_document_id, formula_key, batch_number, input_name)
 );
 
 CREATE INDEX IF NOT EXISTS idx_coa_formula_inputs_report
-    ON public.coa_formula_inputs (test_report_no);
+    ON public.coa_formula_inputs (coa_document_id);
 
 ALTER TABLE public.coa_formula_inputs ENABLE ROW LEVEL SECURITY;
 
@@ -104,12 +104,12 @@ CREATE POLICY "coa_formula_inputs_select" ON public.coa_formula_inputs
 CREATE POLICY "coa_formula_inputs_write" ON public.coa_formula_inputs
     FOR ALL TO authenticated
     USING (
-        test_report_no IN (SELECT id FROM public.coa_documents
+        coa_document_id IN (SELECT id FROM public.coa_documents
                            WHERE factory_id IN (SELECT fn_user_factory_ids()))
         AND fn_has_role(ARRAY['chemist','factory_admin','company_admin']::app_role[])
     )
     WITH CHECK (
-        test_report_no IN (SELECT id FROM public.coa_documents
+        coa_document_id IN (SELECT id FROM public.coa_documents
                            WHERE factory_id IN (SELECT fn_user_factory_ids()))
         AND fn_has_role(ARRAY['chemist','factory_admin','company_admin']::app_role[])
     );
