@@ -487,15 +487,10 @@ ON CONFLICT (party_code) DO UPDATE
   SET customer_name = EXCLUDED.customer_name,
       is_active     = true;
 
--- Rename Plain-2615 → Plain-2615/Jayam Chemicals in the parties master
+-- Rename Plain-2615 → Plain-2615 / Jayam Chemicals in the parties master
 UPDATE public.parties
 SET customer_name = 'Plain-2615 / Jayam Chemicals'
 WHERE party_code = 'Plain-2615';
-
--- Also update M2615 label to match
-UPDATE public.parties
-SET customer_name = 'Plain-2615 / Jayam Chemicals'
-WHERE party_code = 'M2615';
 
 -- =============================================================================
 -- END MIGRATION 095 A-20/1
