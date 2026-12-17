@@ -590,6 +590,66 @@ export default function BatchAnalysisPage() {
     },
   ];
 
+  // ── A-20/1 Ceyenar Chemical ───────────────────────────────────────────────
+  const CEYENAR_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string }> = [
+    { heading: "% Purity solubility in CS2",                          inputKeys: ["purity_e", "purity_w1", "purity_w2"],                                  resultKey: "purity_percent" },
+    { heading: "Active Ingredient (Sulphur content) %",               inputKeys: [],                                                                      resultKey: "active_ingredient_percent" },
+    { heading: "% Acidity as H2SO4",                                  inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"],                  resultKey: "acidity_percent" },
+    { heading: "% Ash content",                                       inputKeys: ["ash_m1", "ash_m"],                                                     resultKey: "ash_percent" },
+    { heading: "% passing on wet sieve (150µ) 100 mesh",              inputKeys: ["mesh100_m", "mesh100_m_ret"],                                          resultKey: "mesh100_pct" },
+    { heading: "% passing on wet sieve (75µ) 200 mesh",               inputKeys: ["mesh200_m", "mesh200_m_ret"],                                          resultKey: "mesh200_pct" },
+    { heading: "% Heat of loss at 70°C 2 hrs.",                       inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
+    { heading: "Melting point °C",                                    inputKeys: [],                                                                      resultKey: "melting_point" },
+  ];
+
+  // ── A-20/1 Rubber Industries ──────────────────────────────────────────────
+  const RUBBER_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string }> = [
+    { heading: "% Purity solubility in CS2",             inputKeys: ["purity_e", "purity_w1", "purity_w2"],               resultKey: "purity_percent" },
+    { heading: "% Acidity as H2SO4",                     inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"], resultKey: "acidity_percent" },
+    { heading: "% Ash content",                          inputKeys: ["ash_m1", "ash_m"],                                   resultKey: "ash_percent" },
+    { heading: "Mesh size - % passing on wet sieve (150µ) 100 mesh", inputKeys: ["mesh100_m", "mesh100_m_ret"],            resultKey: "mesh100_pct" },
+    { heading: "Mesh size - % passing on wet sieve (75µ) 200 mesh",  inputKeys: ["mesh200_m", "mesh200_m_ret"],            resultKey: "mesh200_pct" },
+    { heading: "Melting Point °C",                       inputKeys: [],                                                    resultKey: "melting_point" },
+    { heading: "% Heat of loss at 70°C 2 hrs.",          inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
+  ];
+
+  // ── A-20/1 Avik Polychem ──────────────────────────────────────────────────
+  const AVIK_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string }> = [
+    { heading: "% Purity solubility in CS2",                         inputKeys: ["purity_e", "purity_w1", "purity_w2"],               resultKey: "purity_percent" },
+    { heading: "% passing on wet sieve (75µ) 200 mesh",              inputKeys: ["mesh200_m", "mesh200_m_ret"],                        resultKey: "mesh200_pct" },
+    { heading: "% Heat of loss at 70°C 2 hrs.",                      inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
+  ];
+
+  // ── A-20/1 Export-Rubber ──────────────────────────────────────────────────
+  const EXPORT_RUBBER_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string }> = [
+    { heading: "% Purity solubility in CS2",                         inputKeys: ["purity_e", "purity_w1", "purity_w2"],               resultKey: "purity_percent" },
+    { heading: "% passing on wet sieve (75µ) 200 mesh",              inputKeys: ["mesh200_m", "mesh200_m_ret"],                        resultKey: "mesh200_pct" },
+    { heading: "% passing on wet sieve (45µ) 325 mesh",              inputKeys: ["mesh325_m", "mesh325_m_ret"],                        resultKey: "mesh325_pct" },
+  ];
+
+  // ── A-20/1 Jayam Chemical (FF Grade) ─────────────────────────────────────
+  const JAYAM_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string }> = [
+    { heading: "Appearance",                                          inputKeys: [],                                                   resultKey: "colour_appearance" },
+    { heading: "Solubility in CS2",                                   inputKeys: ["purity_e", "purity_w1", "purity_w2"],               resultKey: "purity_percent" },
+    { heading: "Residue on 325 mesh (wet sieve) %",                   inputKeys: ["mesh325_m", "mesh325_m_ret"],                        resultKey: "mesh325_pct" },
+    { heading: "Residue on 200 mesh (wet sieve) %",                   inputKeys: ["mesh200_m", "mesh200_m_ret"],                        resultKey: "mesh200_pct" },
+    { heading: "Moisture Content %",                                  inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
+    { heading: "Melting point °C",                                    inputKeys: [],                                                   resultKey: "melting_point" },
+    { heading: "Oil content %",                                       inputKeys: ["oil_mass_loss", "oil_original_mass"],                resultKey: "oil_percent" },
+  ];
+
+  // ── A-20/1 Punjab Chemicals ───────────────────────────────────────────────
+  const PUNJAB_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string }> = [
+    { heading: "% Purity solubility in CS2",             inputKeys: ["purity_e", "purity_w1", "purity_w2"],               resultKey: "purity_percent" },
+    { heading: "% Acidity as H2SO4",                     inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"], resultKey: "acidity_percent" },
+    { heading: "% Ash content",                          inputKeys: ["ash_m1", "ash_m"],                                   resultKey: "ash_percent" },
+    { heading: "Modulus",                                inputKeys: [],                                                    resultKey: "modulus" },
+    { heading: "Hardness",                               inputKeys: [],                                                    resultKey: "hardness" },
+    { heading: "Melting point °C",                       inputKeys: [],                                                    resultKey: "melting_point" },
+    { heading: "Oil & Separating fluid",                 inputKeys: ["oil_mass_loss", "oil_original_mass"],                resultKey: "oil_percent" },
+    { heading: "Gravity Dispersing",                     inputKeys: [],                                                    resultKey: "gravity_dispersing" },
+  ];
+
   // Bridgestone (WE-10 / WE-15) field label overrides: the COA prints these
   // exact labels for mesh and purity fields (not the generic test_def labels).
   const BRIDGESTONE_LABEL_OVERRIDES: Record<string, string> = {
@@ -600,9 +660,16 @@ export default function BatchAnalysisPage() {
   };
   const isBridgestone = partyCode === "WE-10" || partyCode === "WE-15";
   const isCeatR5299   = partyCode === "Ceat R5299";
-  const isMRF         = partyCode === "M2615";
+  const isMRF         = partyCode === "M2615" || partyCode === "Plain-2615";
   const isDalmia      = partyCode === "BT-CS01";
   const isCeat108     = partyCode === "Ceat 108";
+  // A-20/1 parties
+  const isCeyenar     = partyCode === "Ceyenar";
+  const isRubber      = partyCode === "Rubber";
+  const isAvik        = partyCode === "Avik";
+  const isExport      = partyCode === "Export-Rubber";
+  const isJayam       = partyCode === "Jayam";
+  const isPunjab      = partyCode === "Punjab";
   const getLabelOverride = (testKey: string, defaultLabel: string): string => {
     return isBridgestone && BRIDGESTONE_LABEL_OVERRIDES[testKey]
       ? BRIDGESTONE_LABEL_OVERRIDES[testKey]
@@ -619,9 +686,10 @@ export default function BatchAnalysisPage() {
   const filteredDefs = testDefs.filter(d => {
     if (d.only_parties && d.only_parties.length > 0 && !d.only_parties.includes(partyCode)) return false;
     if (d.hide_parties && d.hide_parties.length > 0 && d.hide_parties.includes(partyCode)) return false;
-    // For Bridgestone/R5299/MRF/Dalmia/Ceat108, only show fields whose result key
+    // For Bridgestone/R5299/MRF/Dalmia/Ceat108/A-20/1 parties, only show fields whose result key
     // (or parent result key) appears in the party's COA order.
-    if (isBridgestone || isCeatR5299 || isMRF || isDalmia || isCeat108) {
+    if (isBridgestone || isCeatR5299 || isMRF || isDalmia || isCeat108 ||
+        isCeyenar || isRubber || isAvik || isExport || isJayam || isPunjab) {
       const docOrder = PARTY_PARAM_ORDER[partyCode];
       if (docOrder) {
         const orderSet = new Set(docOrder);
@@ -1485,11 +1553,21 @@ export default function BatchAnalysisPage() {
                 );
               })}
             </div>
-          ) : isMRF || isDalmia || isCeat108 ? (
-            /* ── MRF / Dalmia / Ceat 108: grouped render (heading → inputs → output) ── */
+          ) : isMRF || isDalmia || isCeat108 || isCeyenar || isRubber || isAvik || isExport || isJayam || isPunjab ? (
+            /* ── MRF / Dalmia / Ceat 108 / A-20/1 parties: grouped render (heading → inputs → output) ── */
             (() => {
               // Pick the right group definition for the active party
-              const activeGroups = isMRF ? MRF_M2615_GROUPS : isDalmia ? DALMIA_BT_CS01_GROUPS : CEAT_108_GROUPS;
+              const activeGroups =
+                isMRF      ? MRF_M2615_GROUPS      :
+                isDalmia   ? DALMIA_BT_CS01_GROUPS  :
+                isCeat108  ? CEAT_108_GROUPS         :
+                isCeyenar  ? CEYENAR_GROUPS          :
+                isRubber   ? RUBBER_GROUPS           :
+                isAvik     ? AVIK_GROUPS             :
+                isExport   ? EXPORT_RUBBER_GROUPS    :
+                isJayam    ? JAYAM_GROUPS            :
+                isPunjab   ? PUNJAB_GROUPS           :
+                             [];
               const meshGroupKey  = isCeat108 ? "mesh_group_108" : "mesh_group";
 
               const defByKey = new Map(filteredDefs.map(d => [d.test_key, d]));
@@ -1587,7 +1665,9 @@ export default function BatchAnalysisPage() {
                 // D2: section header whenever the section changes.
                 // Suppressed for parties with custom grouped layouts.
                 const sectionHeader =
-                  !isBridgestone && !isCeatR5299 && !isMRF && !isDalmia && !isCeat108 && def.section_label && def.section_label !== (visibleDefs[idx - 1]?.section_label ?? null) ? (
+                  !isBridgestone && !isCeatR5299 && !isMRF && !isDalmia && !isCeat108 &&
+                  !isCeyenar && !isRubber && !isAvik && !isExport && !isJayam && !isPunjab &&
+                  def.section_label && def.section_label !== (visibleDefs[idx - 1]?.section_label ?? null) ? (
                     <div style={{
                       margin: "20px 0 10px", padding: "7px 12px",
                       background: "var(--bg-soft)", borderLeft: "4px solid var(--accent)",
