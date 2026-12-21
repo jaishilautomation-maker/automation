@@ -14,21 +14,21 @@
 
 UPDATE public.qc_test_definitions
 SET label = '100 Mesh: % passing (100 - retained)'
-WHERE test_key  = 'mesh100_pct'
-  AND material  = (SELECT id FROM public.materials WHERE code = 'SULPHUR_POWDER' LIMIT 1)
-  AND phase     = 'B';
+WHERE test_key    = 'mesh100_pct'
+  AND material_id = (SELECT id FROM public.materials WHERE code = 'SULPHUR_POWDER' LIMIT 1)
+  AND phase       = 'B';
 
 UPDATE public.qc_test_definitions
 SET label = '200 Mesh: % passing (100 - retained)'
-WHERE test_key  = 'mesh200_pct'
-  AND material  = (SELECT id FROM public.materials WHERE code = 'SULPHUR_POWDER' LIMIT 1)
-  AND phase     = 'B';
+WHERE test_key    = 'mesh200_pct'
+  AND material_id = (SELECT id FROM public.materials WHERE code = 'SULPHUR_POWDER' LIMIT 1)
+  AND phase       = 'B';
 
 UPDATE public.qc_test_definitions
 SET label = '325 Mesh: % passing (100 - retained)'
-WHERE test_key  = 'mesh325_pct'
-  AND material  = (SELECT id FROM public.materials WHERE code = 'SULPHUR_POWDER' LIMIT 1)
-  AND phase     = 'B';
+WHERE test_key    = 'mesh325_pct'
+  AND material_id = (SELECT id FROM public.materials WHERE code = 'SULPHUR_POWDER' LIMIT 1)
+  AND phase       = 'B';
 
 -- =============================================================================
 -- END MIGRATION 099
