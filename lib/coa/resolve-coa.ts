@@ -219,9 +219,11 @@ export function resolveCoa(
 
   // Filter to only rows the party actually specs (hasSpec = true) and NOT hidden
   // This removes unnecessary parameters not in the party's document
-  // The Appearance slot is Jayam-only; every other party keeps its existing layout.
+  // The Appearance slot prints only for Jayam and Birla (BT-CS01); every other
+  // party keeps its existing layout.
   const specedRows = allRows.filter(
-    r => r.hasSpec && !r.isHidden && (r.qcSourceField !== "colour_appearance" || partyCode === "Jayam"),
+    r => r.hasSpec && !r.isHidden &&
+      (r.qcSourceField !== "colour_appearance" || partyCode === "Jayam" || partyCode === "BT-CS01"),
   );
 
   // Sort rows according to party's document order (from batch-analysis-params.ts)
@@ -290,9 +292,10 @@ function sortRowsByPartyOrder(rows: ResolvedRow[], partyCode: string | null): Re
       "mesh100_pct", "mesh200_pct", "mesh325_pct",
       "oil_percent", "melting_point", "sg_value", "heat_loss_percent",
     ],
+    // Exact order of the Birla spec sheet (BT Code CS 01).
     "BT-CS01": [
-      "heat_loss_percent", "acidity_percent", "ash_percent",
-      "mesh170_pct", "oil_percent", "bd_value", "colour_appearance",
+      "colour_appearance", "insolubility_toluene", "ash_percent", "heat_loss_percent",
+      "acidity_percent", "mesh170_pct", "bd_value", "oil_percent",
     ],
     "Ceat 108": [
       "purity_percent", "acidity_percent", "ash_percent",

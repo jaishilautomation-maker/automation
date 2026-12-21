@@ -144,14 +144,15 @@ const JK_FORMAT: Record<string, PartyFieldFormat> = {
 
 // Birla Tyre BT-CS01 — issued JSCI COA (Dalmia Bharat, BT CODE: CS01) uses IS methods.
 // 170-mesh (88µm) now has its own key mesh170_pct (migration 084).
+// Test methods: exactly as on the Birla spec sheet (TEST METHODS column).
 const BIRLA_FORMAT: Record<string, PartyFieldFormat> = {
-  insolubility_toluene: { decimals: 3 },
-  ash_percent:          { decimals: 3 },
-  heat_loss_percent:    { decimals: 3 },
-  acidity_percent:      { decimals: 4 },
-  mesh170_pct:          { decimals: 2 },
-  oil_percent:          { decimals: 2 },
-  bd_value:             { decimals: 0 },
+  insolubility_toluene: { decimals: 3, method: "ASTM D 4578" },
+  ash_percent:          { decimals: 3, method: "ASTM D 4574" },
+  heat_loss_percent:    { decimals: 3, method: "ASTM D 4571" },
+  acidity_percent:      { decimals: 4, method: "ASTM D 4569" },
+  mesh170_pct:          { decimals: 2, method: "ASTM D 4572" },
+  bd_value:             { decimals: 0, method: "MP/009/P" },
+  oil_percent:          { decimals: 2, method: "ASTM D 4573" },
 };
 
 // BKT (Balkrishna Industries) — no issued JSCI COA in reference file.

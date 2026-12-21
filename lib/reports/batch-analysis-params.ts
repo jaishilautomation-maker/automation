@@ -214,9 +214,10 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
   //  5. Oil content                                 → oil_percent
   //  9. Bulk Density g/l                            → bd_value
   // 10. Appearance                                  → colour_appearance
+  // Exact order of the Birla spec sheet (BT Code CS 01, SPECIFICATION PARAMETERS).
   "BT-CS01": [
     "colour_appearance",
-    "insoluble_toluene_percent",
+    "insolubility_toluene",
     "ash_percent",
     "heat_loss_percent",
     "acidity_percent",

@@ -68,14 +68,20 @@ interface SpecRow {
 // A-20/1: result fields entered as a dropdown (Complies / Does not comply / Other)
 // instead of raw inputs. The stored value is the chosen text, never calculated.
 const COMPLIES_KEYS: Record<string, string[]> = {
-  Ceyenar: ["purity_percent"],
-  Jayam:   ["purity_percent", "colour_appearance"],
+  Ceyenar:   ["purity_percent"],
+  Jayam:     ["purity_percent", "colour_appearance"],
+  "BT-CS01": ["colour_appearance"],
+};
+// Raw input → result key, for inputs the suffix-stripping rules can't map.
+const EXTRA_INPUTS: Record<string, string> = {
+  insol_toluene_residual_mass: "insolubility_toluene",
+  insol_toluene_sample_mass:   "insolubility_toluene",
 };
 const isCompliesKey = (party: string, key: string): boolean =>
   !!COMPLIES_KEYS[party]?.includes(key);
-// Ceyenar's issued COA prints lower-case "complies"; Jayam's prints "Complies".
+// Ceyenar's issued COA prints lower-case "complies"; Jayam / Birla print "Complies".
 const compliesChoices = (party: string): [string, string] =>
-  party === "Jayam" ? ["Complies", "Does not comply"] : ["complies", "does not comply"];
+  party === "Jayam" || party === "BT-CS01" ? ["Complies", "Does not comply"] : ["complies", "does not comply"];
 
 type RiskStatus = "pass" | "fail" | "none";
 
@@ -534,46 +540,22 @@ export default function BatchAnalysisPage() {
   ];
 
   // ── Dalmia BT-CS01: explicit field groups (heading + inputs + result) ──
+  // Birla Tyre BT-CS01 — exact order + headings of the Birla spec sheet
+  // (SPECIFICATION PARAMETERS, BT Code CS 01).
   const DALMIA_BT_CS01_GROUPS: Array<{
     heading: string;
     inputKeys: string[];
     resultKey: string;
+    isCompliesDropdown?: boolean;
   }> = [
-    {
-      heading: "% Purity solubility in CS2 (Heat loss at 65°C, purity row on this COA)",
-      inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"],
-      resultKey: "heat_loss_percent",
-    },
-    {
-      heading: "% Mineral Acidity as H2SO4",
-      inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"],
-      resultKey: "acidity_percent",
-    },
-    {
-      heading: "% Ash content @ 600°C, 20 min",
-      inputKeys: ["ash_m1", "ash_m"],
-      resultKey: "ash_percent",
-    },
-    {
-      heading: "Mesh size - % passing in % residue on wet sieve(88µ )170 mesh",
-      inputKeys: ["mesh170_m", "mesh170_m_ret"],
-      resultKey: "mesh170_pct",
-    },
-    {
-      heading: "% Oil content",
-      inputKeys: ["oil_mass_loss", "oil_original_mass"],
-      resultKey: "oil_percent",
-    },
-    {
-      heading: "Bulk Density g/l",
-      inputKeys: ["bd_mass", "bd_volume"],
-      resultKey: "bd_value",
-    },
-    {
-      heading: "Appearance",
-      inputKeys: [],
-      resultKey: "colour_appearance",
-    },
+    { heading: "Appearance*",                         inputKeys: [],                                                                             resultKey: "colour_appearance", isCompliesDropdown: true },
+    { heading: "Toluene insolubility *",              inputKeys: ["insol_toluene_residual_mass", "insol_toluene_sample_mass"],                   resultKey: "insolubility_toluene" },
+    { heading: "Ash (@600°C, 20 min) *",              inputKeys: ["ash_m1", "ash_m"],                                                            resultKey: "ash_percent" },
+    { heading: "Heat loss(@70°C, 2 hr) *",            inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
+    { heading: "Mineral acidity (as H2SO4)",          inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"],                         resultKey: "acidity_percent" },
+    { heading: "Sieve residue (88 µm), 170 mesh *",   inputKeys: ["mesh170_m", "mesh170_m_ret"],                                                 resultKey: "mesh170_pct" },
+    { heading: "Bulk density * (g/l)",                inputKeys: ["bd_mass", "bd_volume"],                                                       resultKey: "bd_value" },
+    { heading: "Oil content (Nominal value 1%)",      inputKeys: ["oil_mass_loss", "oil_original_mass"],                                         resultKey: "oil_percent" },
   ];
 
   // ── Ceat 108 (A/C CEAT): explicit field groups (heading + inputs + result) ──
@@ -742,6 +724,9 @@ export default function BatchAnalysisPage() {
           .replace(/_m_ret$/, "_pct")
           .replace(/_m$/, "_pct");
         if (orderSet.has(strippedPct)) return true;
+        // Raw inputs whose key doesn't follow the suffix pattern
+        // (e.g. insol_toluene_residual_mass → insolubility_toluene).
+        if (EXTRA_INPUTS[d.test_key] && orderSet.has(EXTRA_INPUTS[d.test_key])) return true;
         // Check if this input key shares a prefix with a result key in the order
         // e.g. insoluble_residual_mass / insoluble_original_mass → insoluble_pct_bridgestone
         for (const orderedKey of orderSet) {
