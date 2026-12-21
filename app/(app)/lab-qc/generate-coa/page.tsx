@@ -173,6 +173,9 @@ export default function GenerateCoaPage() {
   const [rowEdits, setRowEdits] = useState<Record<number, RowEdit>>({});
   const [draftUrl, setDraftUrl] = useState<string | null>(null);
   const [draftLoading, setDraftLoading] = useState(false);
+  // C7: date format — Export-Rubber defaults to Mon-YYYY; all others DD/MM/YYYY.
+  const [mfgDateFormat, setMfgDateFormat]     = useState<"Mon-YYYY" | "DD/MM/YYYY">("DD/MM/YYYY");
+  const [expiryDateFormat, setExpiryDateFormat] = useState<"Mon-YYYY" | "DD/MM/YYYY">("DD/MM/YYYY");
 
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -373,6 +376,8 @@ export default function GenerateCoaPage() {
     ...(partyCode === "WE-10" || partyCode === "WE-15" ? { poNo: poNo.trim() } : {}),
     testReportNo: reportNoInput.trim() === "" ? undefined : Number(reportNoInput),
     rowOverrides: buildOverrides(),
+    mfgDateFormat,
+    expiryDateFormat,
   });
 
   // C9: render the DRAFT PDF from the current (edited) values without issuing.
@@ -673,7 +678,14 @@ export default function GenerateCoaPage() {
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginTop: 16 }}>
           <div>
             <label>Party / customer</label>
-            <select value={partyCode} onChange={(e) => setPartyCode(e.target.value)}>
+            <select value={partyCode} onChange={(e) => {
+              const p = e.target.value;
+              setPartyCode(p);
+              // C7: Export-Rubber uses Mon-YYYY; all others use DD/MM/YYYY
+              const isExportRubber = p === "Export-Rubber";
+              setMfgDateFormat(isExportRubber ? "Mon-YYYY" : "DD/MM/YYYY");
+              setExpiryDateFormat(isExportRubber ? "Mon-YYYY" : "DD/MM/YYYY");
+            }}>
               <option value="">— select —</option>
               {parties.map((p) => (
                 <option key={p.party_code} value={p.party_code}>{p.customer_name || p.party_code}</option>

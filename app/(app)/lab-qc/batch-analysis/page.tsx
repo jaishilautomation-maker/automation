@@ -606,17 +606,28 @@ export default function BatchAnalysisPage() {
   ];
 
   // ── A-20/1 Avik Polychem ──────────────────────────────────────────────────
+  // Source: JSCI/QC/17 Report 362 (Rubber Industries). Same spec as Export-Rubber.
+  // Date format: DD/MM/YYYY. Heat loss container: Petri dish.
   const AVIK_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string }> = [
-    { heading: "% Purity solubility in CS2",                         inputKeys: ["purity_e", "purity_w1", "purity_w2"],               resultKey: "purity_percent" },
-    { heading: "% passing on wet sieve (75µ) 200 mesh",              inputKeys: ["mesh200_m", "mesh200_m_ret"],                        resultKey: "mesh200_pct" },
-    { heading: "% Heat of loss at 70°C 2 hrs.",                      inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
+    { heading: "% Purity solubility in CS2",                         inputKeys: ["purity_e", "purity_w1", "purity_w2"],                                           resultKey: "purity_percent" },
+    { heading: "% Acidity as H2SO4",                                 inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"],                           resultKey: "acidity_percent" },
+    { heading: "% Ash content",                                      inputKeys: ["ash_m1", "ash_m"],                                                              resultKey: "ash_percent" },
+    { heading: "% passing on wet sieve (150µ) 100 mesh",             inputKeys: ["mesh100_m", "mesh100_m_ret"],                                                   resultKey: "mesh100_pct" },
+    { heading: "% passing on wet sieve (75µ) 200 mesh",              inputKeys: ["mesh200_m", "mesh200_m_ret"],                                                   resultKey: "mesh200_pct" },
+    { heading: "Melting Point °C",                                   inputKeys: [],                                                                               resultKey: "melting_point" },
+    { heading: "% Heat of loss at 70°C 2 hrs.",                      inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"],   resultKey: "heat_loss_percent" },
   ];
 
   // ── A-20/1 Export-Rubber ──────────────────────────────────────────────────
+  // Same spec as Avik. Date format: Mon-YYYY (e.g. Dec-2026).
   const EXPORT_RUBBER_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string }> = [
-    { heading: "% Purity solubility in CS2",                         inputKeys: ["purity_e", "purity_w1", "purity_w2"],               resultKey: "purity_percent" },
-    { heading: "% passing on wet sieve (75µ) 200 mesh",              inputKeys: ["mesh200_m", "mesh200_m_ret"],                        resultKey: "mesh200_pct" },
-    { heading: "% passing on wet sieve (45µ) 325 mesh",              inputKeys: ["mesh325_m", "mesh325_m_ret"],                        resultKey: "mesh325_pct" },
+    { heading: "% Purity solubility in CS2",                         inputKeys: ["purity_e", "purity_w1", "purity_w2"],                                           resultKey: "purity_percent" },
+    { heading: "% Acidity as H2SO4",                                 inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"],                           resultKey: "acidity_percent" },
+    { heading: "% Ash content",                                      inputKeys: ["ash_m1", "ash_m"],                                                              resultKey: "ash_percent" },
+    { heading: "% passing on wet sieve (150µ) 100 mesh",             inputKeys: ["mesh100_m", "mesh100_m_ret"],                                                   resultKey: "mesh100_pct" },
+    { heading: "% passing on wet sieve (75µ) 200 mesh",              inputKeys: ["mesh200_m", "mesh200_m_ret"],                                                   resultKey: "mesh200_pct" },
+    { heading: "Melting Point °C",                                   inputKeys: [],                                                                               resultKey: "melting_point" },
+    { heading: "% Heat of loss at 70°C 2 hrs.",                      inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"],   resultKey: "heat_loss_percent" },
   ];
 
   // ── A-20/1 Jayam Chemical (FF Grade) ─────────────────────────────────────

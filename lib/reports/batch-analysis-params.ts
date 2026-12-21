@@ -304,19 +304,34 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
   ],
 
   // ── Avik Polychem ──────────────────────────────────────────────────────────
-  // Rubber variant: 200 mesh passing only, Petri dish heat loss, DD/MM/YYYY dates
+  // Source: JSCI/QC/17 Report 362 (Rubber Industries). DD/MM/YYYY date format.
+  //  1. Purity / CS2       → purity_percent
+  //  2. Acidity as H2SO4   → acidity_percent
+  //  3. Ash content        → ash_percent
+  //  4a. 100 mesh passing  → mesh100_pct
+  //  4b. 200 mesh passing  → mesh200_pct
+  //  6. Melting point      → melting_point
+  //  8. Heat loss 70°C     → heat_loss_percent
   "Avik": [
     "purity_percent",
+    "acidity_percent",
+    "ash_percent",
+    "mesh100_pct",
     "mesh200_pct",
+    "melting_point",
     "heat_loss_percent",
   ],
 
   // ── Export-Rubber (Export variant with Mon-YYYY date format) ────────────────
-  // Rubber export variant: 200 & 325 mesh passing, mfg_date_format = Mon-YYYY
+  // Same spec as Avik. Only difference: mfg_date_format = Mon-YYYY (e.g. Dec-2026).
   "Export-Rubber": [
     "purity_percent",
+    "acidity_percent",
+    "ash_percent",
+    "mesh100_pct",
     "mesh200_pct",
-    "mesh325_pct",
+    "melting_point",
+    "heat_loss_percent",
   ],
 };
 
