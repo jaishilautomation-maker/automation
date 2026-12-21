@@ -246,12 +246,13 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
 
   // ── Ceyenar Chemical ───────────────────────────────────────────────────
   // Document rows (Test Report No. 202, dated 14-06-2022):
-  //  1. Soluble in CS2                     → purity_percent (result_mode: complies)
+  //  1. Soluble in CS2                     → purity_percent (result_mode: complies, dropdown)
   //  2. Active Ingredient (Sulphur content) → active_ingredient_percent (numeric)
   //  3. % Acidity as H2SO4                 → acidity_percent
   //  4. % Ash content                      → ash_percent
   //  5a) % passing in Wet sieve (150µ) 100 → mesh100_pct
   //  5b) % passing in Wet sieve (75µ) 200  → mesh200_pct
+  //  5c) % passing in Wet sieve (45µ) 325  → mesh325_pct
   //  6. % Heat of loss at 70 °C 2 hrs      → heat_loss_percent
   //  7. Melting point                      → melting_point
   "Ceyenar": [
@@ -261,29 +262,26 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
     "ash_percent",
     "mesh100_pct",
     "mesh200_pct",
+    "mesh325_pct",
     "heat_loss_percent",
     "melting_point",
   ],
 
   // ── Punjab Chemicals ───────────────────────────────────────────────────────
-  // Document rows (Handwritten specs):
-  //  1. Purity (Soluble in CS2)      → purity_percent (min 99.0)
-  //  2. Acidity as H2SO4             → acidity_percent (max 0.15)
-  //  3. Ash content                  → ash_percent (max 0.5)
-  //  4. Modulus                      → modulus (max 20)
-  //  5. Hardness                     → hardness (max 50)
-  //  6. Melting point                → melting_point
-  //  7. Oil & Separating fluid       → oil_percent
-  //  8. Gravity Dispersing           → gravity_dispersing
+  // Document rows (Handwritten spec note — migration 098):
+  //  1. Purity (Soluble in CS2)      → purity_percent (min 99.5)
+  //  2. Melting point                → melting_point (117–118)
+  //  3. Moisture content             → moisture_percent (max 0.20, via heat_loss alias)
+  //  4. Ash content                  → ash_percent (max 0.15)
+  //  5. Acidity as H2SO4             → acidity_percent (max 0.0157)
+  //  6. 325 mesh passing             → mesh325_pct (min 90%)
   "Punjab": [
     "purity_percent",
-    "acidity_percent",
-    "ash_percent",
-    "modulus",
-    "hardness",
     "melting_point",
-    "oil_percent",
-    "gravity_dispersing",
+    "moisture_percent",
+    "ash_percent",
+    "acidity_percent",
+    "mesh325_pct",
   ],
 
   // ── Jayam Chemical (FF Grade) ──────────────────────────────────────────────

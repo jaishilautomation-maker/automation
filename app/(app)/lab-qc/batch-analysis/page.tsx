@@ -591,13 +591,16 @@ export default function BatchAnalysisPage() {
   ];
 
   // ── A-20/1 Ceyenar Chemical ───────────────────────────────────────────────
-  const CEYENAR_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string }> = [
-    { heading: "% Purity solubility in CS2",                          inputKeys: ["purity_e", "purity_w1", "purity_w2"],                                  resultKey: "purity_percent" },
+  // "Soluble in CS2" is a dropdown (complies / does not comply) — no raw inputs.
+  // "Active Ingredient" is a direct numeric entry — no raw inputs.
+  const CEYENAR_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string; isCompliesDropdown?: boolean }> = [
+    { heading: "Soluble in CS2",                                      inputKeys: [],                                                                      resultKey: "purity_percent",             isCompliesDropdown: true },
     { heading: "Active Ingredient (Sulphur content) %",               inputKeys: [],                                                                      resultKey: "active_ingredient_percent" },
     { heading: "% Acidity as H2SO4",                                  inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"],                  resultKey: "acidity_percent" },
     { heading: "% Ash content",                                       inputKeys: ["ash_m1", "ash_m"],                                                     resultKey: "ash_percent" },
     { heading: "% passing on wet sieve (150µ) 100 mesh",              inputKeys: ["mesh100_m", "mesh100_m_ret"],                                          resultKey: "mesh100_pct" },
     { heading: "% passing on wet sieve (75µ) 200 mesh",               inputKeys: ["mesh200_m", "mesh200_m_ret"],                                          resultKey: "mesh200_pct" },
+    { heading: "% passing on wet sieve (45µ) 325 mesh",               inputKeys: ["mesh325_m", "mesh325_m_ret"],                                          resultKey: "mesh325_pct" },
     { heading: "% Heat of loss at 70°C 2 hrs.",                       inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
     { heading: "Melting point °C",                                    inputKeys: [],                                                                      resultKey: "melting_point" },
   ];
@@ -630,13 +633,11 @@ export default function BatchAnalysisPage() {
   // ── A-20/1 Punjab Chemicals ───────────────────────────────────────────────
   const PUNJAB_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string }> = [
     { heading: "% Purity solubility in CS2",             inputKeys: ["purity_e", "purity_w1", "purity_w2"],               resultKey: "purity_percent" },
-    { heading: "% Acidity as H2SO4",                     inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"], resultKey: "acidity_percent" },
-    { heading: "% Ash content",                          inputKeys: ["ash_m1", "ash_m"],                                   resultKey: "ash_percent" },
-    { heading: "Modulus",                                inputKeys: [],                                                    resultKey: "modulus" },
-    { heading: "Hardness",                               inputKeys: [],                                                    resultKey: "hardness" },
     { heading: "Melting point °C",                       inputKeys: [],                                                    resultKey: "melting_point" },
-    { heading: "Oil & Separating fluid",                 inputKeys: ["oil_mass_loss", "oil_original_mass"],                resultKey: "oil_percent" },
-    { heading: "Gravity Dispersing",                     inputKeys: [],                                                    resultKey: "gravity_dispersing" },
+    { heading: "% Moisture content",                     inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "moisture_percent" },
+    { heading: "% Ash content",                          inputKeys: ["ash_m1", "ash_m"],                                   resultKey: "ash_percent" },
+    { heading: "% Acidity as H2SO4",                     inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"], resultKey: "acidity_percent" },
+    { heading: "% passing on wet sieve (45µ) 325 mesh",  inputKeys: ["mesh325_m", "mesh325_m_ret"],                        resultKey: "mesh325_pct" },
   ];
 
   // Bridgestone (WE-10 / WE-15) field label overrides: the COA prints these
@@ -1454,7 +1455,7 @@ export default function BatchAnalysisPage() {
                       {/* a) 100 mesh */}
                       <div style={{ marginLeft: 16, marginTop: 8 }}>
                         <div style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-soft)", marginBottom: 4 }}>
-                          a) %-passing-in % residue on wet sieve(150µ )100 mesh
+                          a) % passing on wet sieve (150µ) 100 mesh
                         </div>
                         {mesh100InputDefs.map(d => renderField(d))}
                         {mesh100Def && renderField(mesh100Def)}
@@ -1462,7 +1463,7 @@ export default function BatchAnalysisPage() {
                       {/* b) 200 mesh */}
                       <div style={{ marginLeft: 16, marginTop: 12 }}>
                         <div style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-soft)", marginBottom: 4 }}>
-                          b) %-passing-in % residue on wet sieve(75µ )200 mesh
+                          b) % passing on wet sieve (75µ) 200 mesh
                         </div>
                         {mesh200InputDefs.map(d => renderField(d))}
                         {mesh200Def && renderField(mesh200Def)}
@@ -1470,7 +1471,7 @@ export default function BatchAnalysisPage() {
                       {/* c) 325 mesh */}
                       <div style={{ marginLeft: 16, marginTop: 12 }}>
                         <div style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-soft)", marginBottom: 4 }}>
-                          c) %-passing-in % residue on wet sieve(45µ )325 mesh
+                          c) % passing on wet sieve (45µ) 325 mesh
                         </div>
                         {mesh325InputDefs.map(d => renderField(d))}
                         {mesh325Def && renderField(mesh325Def)}
@@ -1610,9 +1611,9 @@ export default function BatchAnalysisPage() {
                             { label: "b) % residue on wet sieve(75µ) 200 mesh",  sampleKey: "mesh200_m", retKey: "mesh200_m_ret", resultKey: "mesh200_pct" },
                           ]
                         : [
-                            { label: "a) % residue on wet sieve(150µ) 100 mesh", sampleKey: "mesh100_m", retKey: "mesh100_m_ret", resultKey: "mesh100_pct" },
-                            { label: "b) % residue on wet sieve(75µ) 200 mesh",  sampleKey: "mesh200_m", retKey: "mesh200_m_ret", resultKey: "mesh200_pct" },
-                            { label: "c) % residue on wet sieve(45µ) 325 mesh",  sampleKey: "mesh325_m", retKey: "mesh325_m_ret", resultKey: "mesh325_pct" },
+                            { label: "a) % passing on wet sieve (150µ) 100 mesh", sampleKey: "mesh100_m", retKey: "mesh100_m_ret", resultKey: "mesh100_pct" },
+                            { label: "b) % passing on wet sieve (75µ) 200 mesh",  sampleKey: "mesh200_m", retKey: "mesh200_m_ret", resultKey: "mesh200_pct" },
+                            { label: "c) % passing on wet sieve (45µ) 325 mesh",  sampleKey: "mesh325_m", retKey: "mesh325_m_ret", resultKey: "mesh325_pct" },
                           ];
                       return (
                         <div key={group.resultKey} style={{ marginBottom: 20, paddingBottom: 16, borderBottom: "1px solid var(--line, #eee)" }}>
@@ -1628,6 +1629,32 @@ export default function BatchAnalysisPage() {
                     const resultDef = defByKey.get(group.resultKey);
                     if (!resultDef) return null;
                     const inputDefs = group.inputKeys.map(k => defByKey.get(k)).filter((d): d is QcTestDefinition => d !== undefined);
+
+                    // ── Ceyenar "Soluble in CS2" — complies dropdown ──────
+                    if ((group as { isCompliesDropdown?: boolean }).isCompliesDropdown) {
+                      const specBadge = partyCode ? buildSpecBadge(group.resultKey) : null;
+                      const current = String(values[group.resultKey] ?? "");
+                      return (
+                        <div key={group.resultKey} style={{ marginBottom: 20, paddingBottom: 16, borderBottom: "1px solid var(--line, #eee)" }}>
+                          <div style={{ margin: "4px 0 10px", padding: "6px 12px", background: "var(--bg-soft, #f5f5f5)", borderLeft: "4px solid var(--accent, #2563eb)", borderRadius: "0 6px 6px 0" }}>
+                            <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>{group.heading}</span>
+                          </div>
+                          <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 6 }}>
+                            <label style={{ fontSize: 13, color: "var(--ink-soft)", minWidth: 180 }}>Soluble in CS2</label>
+                            <select
+                              value={current}
+                              onChange={e => { handleChange(group.resultKey, e.target.value); audit.record(group.resultKey, e.target.value); }}
+                              style={{ flex: 1, padding: "6px 10px", borderRadius: 6, border: "1px solid var(--line, #ccc)", fontSize: 13, background: "var(--bg)", color: "var(--ink)" }}
+                            >
+                              <option value="">— select —</option>
+                              <option value="complies">complies</option>
+                              <option value="does not comply">does not comply</option>
+                            </select>
+                            {specBadge && <span style={{ fontSize: 11, color: "var(--ink-soft)" }}>{specBadge}</span>}
+                          </div>
+                        </div>
+                      );
+                    }
 
                     return (
                       <div key={group.resultKey} style={{ marginBottom: 20, paddingBottom: 16, borderBottom: "1px solid var(--line, #eee)" }}>
