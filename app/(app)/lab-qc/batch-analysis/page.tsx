@@ -61,7 +61,21 @@ interface SpecRow {
   target_value: number | null;
   needs_verification: boolean;
   display_as_passing: boolean;
+  /** Text specification (e.g. Jayam "Almost clear-clear solution"); no numeric limits. */
+  fixed_pass_text?: string | null;
 }
+
+// A-20/1: result fields entered as a dropdown (Complies / Does not comply / Other)
+// instead of raw inputs. The stored value is the chosen text, never calculated.
+const COMPLIES_KEYS: Record<string, string[]> = {
+  Ceyenar: ["purity_percent"],
+  Jayam:   ["purity_percent", "colour_appearance"],
+};
+const isCompliesKey = (party: string, key: string): boolean =>
+  !!COMPLIES_KEYS[party]?.includes(key);
+// Ceyenar's issued COA prints lower-case "complies"; Jayam's prints "Complies".
+const compliesChoices = (party: string): [string, string] =>
+  party === "Jayam" ? ["Complies", "Does not comply"] : ["complies", "does not comply"];
 
 type RiskStatus = "pass" | "fail" | "none";
 
@@ -116,6 +130,8 @@ export default function BatchAnalysisPage() {
 
   // Form state
   const [values, setValues]             = useState<Record<string, string>>({});
+  // Dropdown result fields where the chemist picked "Other" (free text).
+  const [otherKeys, setOtherKeys]       = useState<Set<string>>(new Set());
   const [analysisDate, setAnalysisDate] = useState(d0?.analysisDate ?? new Date().toISOString().slice(0, 10));
   // Manufacturing date — defaults to today, chemist can override if the batch
   // was produced on a different day than the analysis.
@@ -198,7 +214,7 @@ export default function BatchAnalysisPage() {
     if (!partyCode) { setSpecs([]); return; }
     supabase
       .from("coa_customer_specs")
-      .select("parameter, parameter_label, unit, min_value, max_value, target_value, needs_verification, display_as_passing")
+      .select("parameter, parameter_label, unit, min_value, max_value, target_value, needs_verification, display_as_passing, fixed_pass_text")
       .eq("party_code", partyCode)
       .eq("is_active", true)
       // moisture_percent specs are checked against the Heat Loss field (073)
@@ -247,6 +263,14 @@ export default function BatchAnalysisPage() {
     if (!spec) return null;
     // Spec row exists but carries no limits → neutral "No spec", never "Pass"
     if (spec.min_value == null && spec.max_value == null) {
+      if (spec.fixed_pass_text) {
+        return (
+          <div style={{ fontSize: 12, lineHeight: 1.4 }}>
+            <div style={{ color: "var(--ink-soft)" }}>{spec.parameter_label}</div>
+            <div style={{ color: "var(--ink-soft)" }}>Spec: <strong>{spec.fixed_pass_text}</strong></div>
+          </div>
+        );
+      }
       return (
         <div style={{ fontSize: 12, lineHeight: 1.4 }}>
           <div style={{ color: "var(--ink-soft)" }}>
@@ -631,9 +655,11 @@ export default function BatchAnalysisPage() {
   ];
 
   // ── A-20/1 Jayam Chemical (FF Grade) ─────────────────────────────────────
-  const JAYAM_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string }> = [
-    { heading: "Appearance",                                          inputKeys: [],                                                   resultKey: "colour_appearance" },
-    { heading: "Solubility in CS2",                                   inputKeys: ["purity_e", "purity_w1", "purity_w2"],               resultKey: "purity_percent" },
+  // Appearance and Solubility in CS2 are dropdowns (Complies / Does not comply / Other),
+  // as on the Jayam Certificate of Analysis (both print "Complies").
+  const JAYAM_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string; isCompliesDropdown?: boolean }> = [
+    { heading: "Appearance",                                          inputKeys: [],                                                   resultKey: "colour_appearance",  isCompliesDropdown: true },
+    { heading: "Solubility in CS2",                                   inputKeys: [],                                                   resultKey: "purity_percent",     isCompliesDropdown: true },
     { heading: "Residue on 325 mesh (wet sieve) %",                   inputKeys: ["mesh325_m", "mesh325_m_ret"],                        resultKey: "mesh325_pct" },
     { heading: "Residue on 200 mesh (wet sieve) %",                   inputKeys: ["mesh200_m", "mesh200_m_ret"],                        resultKey: "mesh200_pct" },
     { heading: "Moisture Content %",                                  inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
@@ -908,7 +934,8 @@ export default function BatchAnalysisPage() {
   const recalcAll = useCallback(
     (next: Record<string, string>, party: string, keepIfIncomplete = false) => {
       testDefs
-        .filter(d => d.is_calculated && d.formula)
+        // dropdown result fields (Complies etc.) are typed, never calculated
+        .filter(d => d.is_calculated && d.formula && !isCompliesKey(party, d.test_key))
         .forEach(d => {
           const dp = resultDecimals(d.test_key, party);
           const result = evalFormula(d.formula!, next, undefined, dp);
@@ -1009,6 +1036,11 @@ export default function BatchAnalysisPage() {
       visibleDefs.forEach(d => {
         const raw = values[d.test_key];
         if (raw === "" || raw === undefined) return;
+        if (isCompliesKey(partyCode, d.test_key)) {
+          // dropdown text result: store as typed (a number-typed def would drop it)
+          if (raw.trim() !== "") testResults[d.test_key] = raw.trim();
+          return;
+        }
         if (d.input_type === "number") {
           const n = parseFloat(raw);
           if (!isNaN(n)) testResults[d.test_key] = n;
@@ -1645,22 +1677,47 @@ export default function BatchAnalysisPage() {
                     if ((group as { isCompliesDropdown?: boolean }).isCompliesDropdown) {
                       const specBadge = partyCode ? buildSpecBadge(group.resultKey) : null;
                       const current = String(values[group.resultKey] ?? "");
+                      const [okText, failText] = compliesChoices(partyCode);
+                      const isOther = otherKeys.has(group.resultKey) || (current !== "" && current !== okText && current !== failText);
+                      const selectValue = isOther ? "__other__" : current;
+                      const fieldStyle = { padding: "6px 10px", borderRadius: 6, border: "1px solid var(--line, #ccc)", fontSize: 13, background: "var(--bg)", color: "var(--ink)" } as const;
                       return (
                         <div key={group.resultKey} style={{ marginBottom: 20, paddingBottom: 16, borderBottom: "1px solid var(--line, #eee)" }}>
                           <div style={{ margin: "4px 0 10px", padding: "6px 12px", background: "var(--bg-soft, #f5f5f5)", borderLeft: "4px solid var(--accent, #2563eb)", borderRadius: "0 6px 6px 0" }}>
                             <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>{group.heading}</span>
                           </div>
-                          <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 6 }}>
-                            <label style={{ fontSize: 13, color: "var(--ink-soft)", minWidth: 180 }}>Soluble in CS2</label>
+                          <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 6, flexWrap: "wrap" }}>
+                            <label style={{ fontSize: 13, color: "var(--ink-soft)", minWidth: 80 }}>Result</label>
                             <select
-                              value={current}
-                              onChange={e => { handleChange(group.resultKey, e.target.value); audit.record(group.resultKey, e.target.value); }}
-                              style={{ flex: 1, padding: "6px 10px", borderRadius: 6, border: "1px solid var(--line, #ccc)", fontSize: 13, background: "var(--bg)", color: "var(--ink)" }}
+                              value={selectValue}
+                              onChange={e => {
+                                const v = e.target.value;
+                                if (v === "__other__") {
+                                  setOtherKeys(prev => new Set(prev).add(group.resultKey));
+                                  handleChange(group.resultKey, "");
+                                } else {
+                                  setOtherKeys(prev => { const n = new Set(prev); n.delete(group.resultKey); return n; });
+                                  handleChange(group.resultKey, v);
+                                  audit.record(group.resultKey, v);
+                                }
+                              }}
+                              style={{ flex: 1, minWidth: 160, ...fieldStyle }}
                             >
                               <option value="">— select —</option>
-                              <option value="complies">complies</option>
-                              <option value="does not comply">does not comply</option>
+                              <option value={okText}>{okText}</option>
+                              <option value={failText}>{failText}</option>
+                              <option value="__other__">Other…</option>
                             </select>
+                            {isOther && (
+                              <input
+                                type="text"
+                                placeholder="Type result"
+                                value={current}
+                                onChange={e => handleChange(group.resultKey, e.target.value)}
+                                onBlur={e => audit.record(group.resultKey, e.target.value)}
+                                style={{ flex: 1, minWidth: 160, ...fieldStyle }}
+                              />
+                            )}
                             {specBadge && <span style={{ fontSize: 11, color: "var(--ink-soft)" }}>{specBadge}</span>}
                           </div>
                         </div>

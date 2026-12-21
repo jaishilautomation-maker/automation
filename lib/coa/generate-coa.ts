@@ -35,6 +35,8 @@ import {
 import { MAX_BATCHES_PER_COA, formatCoaValue } from "./catalog";
 import { renderCoaPdf, type CoaSnapshot, type SnapshotRow } from "./render-coa-pdf";
 import { renderBridgestoneCoaPdf, snapshotToBridgestone } from "./render-bridgestone-pdf";
+import { renderJayamCoaPdf } from "./render-jayam-pdf";
+import { formatCoaDate } from "./coa-formatters";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type DB = SupabaseClient<any>;
@@ -227,6 +229,7 @@ function buildSnapshot(
       method: r.method,
       remarks: r.remarks,
       hasSpec: r.hasSpec,
+      unit: r.unit ?? null,
       actuals,
       average: r.average,
       // ─ C1–C7 Capabilities ───────────────────────────────────────────────
@@ -271,8 +274,15 @@ function buildSnapshot(
     lotNo,
     qty: `${input.quantityMt} MT`,
     batchNumbers: input.batchNumbers,
-    mfgDates: resolved.mfgDates.map(toDdMmYyyy),
-    expiryDate: resolved.expiryDate ? toDdMmYyyy(resolved.expiryDate) : "-",
+    // C7: a chosen date format (Avik DD/MM/YYYY, Export-Rubber Mon-YYYY) is
+    // applied here; without one the original dd-mm-yyyy printing is unchanged.
+    mfgDates: resolved.mfgDates.map((d) =>
+      input.mfgDateFormat ? formatCoaDate(d, input.mfgDateFormat) : toDdMmYyyy(d)),
+    expiryDate: resolved.expiryDate
+      ? (input.expiryDateFormat ? formatCoaDate(resolved.expiryDate, input.expiryDateFormat) : toDdMmYyyy(resolved.expiryDate))
+      : "-",
+    mfgDateFormat: input.mfgDateFormat,
+    expiryDateFormat: input.expiryDateFormat,
     customerName,
     shipTo: input.shipTo,
     rows,
@@ -481,7 +491,9 @@ async function renderAndSend(
     const isBridgestone = partyCode === "WE-10" || partyCode === "WE-15";
     const pdf = isBridgestone
       ? await renderBridgestoneCoaPdf(snapshotToBridgestone(snapshot, snapshot.poNo ?? "", "", snapshot.coaDate, partyCode as "WE-10" | "WE-15", rawTestResults))
-      : await renderCoaPdf(snapshot);
+      : partyCode === "Jayam"
+        ? await renderJayamCoaPdf(snapshot)
+        : await renderCoaPdf(snapshot);
     const filename = `COA-${testReportNo}-${customerName.replace(/[^\w-]+/g, "_")}.pdf`;
 
     const batches = snapshot.batchNumbers.join(", ");
@@ -618,7 +630,9 @@ export async function previewCoaPdf(input: GenerateCoaInput): Promise<PreviewPdf
     const isBridgestone = input.partyCode === "WE-10" || input.partyCode === "WE-15";
     const pdf = isBridgestone
       ? await renderBridgestoneCoaPdf(snapshotToBridgestone(snapshot, snapshot.poNo ?? "", "", snapshot.coaDate, input.partyCode as "WE-10" | "WE-15", batches[0]?.testResults ?? undefined))
-      : await renderCoaPdf(snapshot);
+      : input.partyCode === "Jayam"
+        ? await renderJayamCoaPdf(snapshot)
+        : await renderCoaPdf(snapshot);
     
     return { ok: true, pdf, testReportNo: shown, snapshot };
   } catch (err) {

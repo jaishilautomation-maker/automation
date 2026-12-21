@@ -55,7 +55,7 @@ export interface CoaPreviewResult {
   // guard flags
   missingBatches: string[];
   gaps: Array<{ label: string; field: string }>;
-  outOfSpec: Array<{ label: string; batchNumber: string; value: number }>;
+  outOfSpec: Array<{ label: string; batchNumber: string; value: number | string }>;
   noSpecRows: boolean;
   anyMissing: boolean;
   anyGap: boolean;

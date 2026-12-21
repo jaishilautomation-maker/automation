@@ -84,6 +84,8 @@ export interface ResolvedRow {
   remarks:   string | null;
   /** One entry per batch (per-batch columns — the confirmed layout). */
   actuals:   ResolvedActual[];
+  /** Unit from the party spec row (e.g. "%", "°C"), null if none. */
+  unit?:     string | null;
   /** Average across batches that have a value, at source precision. "-" if none. */
   average:   string;
   /** Does this row carry a party spec at all? */
@@ -121,7 +123,7 @@ export interface ResolveResult {
   /** Party spec rows whose qc_source_field has no batch_analysis key (gaps). */
   gaps: Array<{ label: string; field: string }>;
   /** Rows where at least one batch is out of spec. */
-  outOfSpec: Array<{ label: string; batchNumber: string; value: number }>;
+  outOfSpec: Array<{ label: string; batchNumber: string; value: number | string }>;
   /** Convenience flags for the UI/API guards. */
   anyMissing:   boolean;
   anyGap:       boolean;
@@ -208,8 +210,8 @@ export function resolveCoa(
   for (const slot of COA_CATALOG) {
     const row = resolveSlot(slot, batches, specByField, partyCode ?? null);
     for (const a of row.actuals) {
-      if (a.status === "fail" && a.value != null) {
-        outOfSpec.push({ label: row.label, batchNumber: a.batchNumber, value: a.value });
+      if (a.status === "fail" && (a.value != null || a.rawValue)) {
+        outOfSpec.push({ label: row.label, batchNumber: a.batchNumber, value: a.value ?? a.rawValue ?? "" });
       }
     }
     allRows.push(row);
@@ -217,7 +219,10 @@ export function resolveCoa(
 
   // Filter to only rows the party actually specs (hasSpec = true) and NOT hidden
   // This removes unnecessary parameters not in the party's document
-  const specedRows = allRows.filter(r => r.hasSpec && !r.isHidden);
+  // The Appearance slot is Jayam-only; every other party keeps its existing layout.
+  const specedRows = allRows.filter(
+    r => r.hasSpec && !r.isHidden && (r.qcSourceField !== "colour_appearance" || partyCode === "Jayam"),
+  );
 
   // Sort rows according to party's document order (from batch-analysis-params.ts)
   // This ensures the COA PDF matches the batch analysis form order exactly.
@@ -293,6 +298,11 @@ function sortRowsByPartyOrder(rows: ResolvedRow[], partyCode: string | null): Re
       "purity_percent", "acidity_percent", "ash_percent",
       "mesh100_pct", "mesh200_pct", "sg_value", "heat_loss_percent",
     ],
+    // Jayam Certificate of Analysis order (Batch 1115 reference COA).
+    "Jayam": [
+      "colour_appearance", "purity_percent", "mesh325_pct", "mesh200_pct",
+      "heat_loss_percent", "melting_point", "oil_percent",
+    ],
   };
 
   const docOrder = PARTY_PARAM_ORDER[partyCode];
@@ -342,7 +352,8 @@ function resolveSlot(
   // standard. Never the free-text method stored on the party spec row. A
   // parameter with no method prints blank, as on the certificates.
   const partyFmt = partyCode && field ? PARTY_COA_FORMAT[partyCode]?.[field] : undefined;
-  const decimals = partyFmt?.decimals ?? slotDecimals;
+  // Jayam's certificate prints values as measured (4.9, 0.1, 117, 0), not padded.
+  const decimals = partyCode === "Jayam" ? undefined : (partyFmt?.decimals ?? slotDecimals);
   const method = partyFmt?.method ?? slotMethod ?? null;
   const remarks = spec?.remarks ?? null;
   const hasSpec = !!spec;
@@ -366,7 +377,9 @@ function resolveSlot(
     const { value, rawForAvg } = toDisplay(raw);
     rawPerBatch.push(rawForAvg);
     const rawValue = raw != null && raw !== "" ? String(raw) : undefined;
-    return { batchNumber: b.batchNumber, value, rawValue, status: statusFor(value, min, max) };
+    // A typed "Does not comply" result must block a COA just like an out-of-spec number.
+    const failsText = value == null && rawValue != null && /^does not comply/i.test(rawValue.trim());
+    return { batchNumber: b.batchNumber, value, rawValue, status: failsText ? "fail" as const : statusFor(value, min, max) };
   });
 
   const rowStatus: RowStatus = actuals.some((a) => a.status === "fail")
@@ -384,6 +397,7 @@ function resolveSlot(
     max,
     method,
     remarks,
+    unit: spec?.unit ?? null,
     actuals,
     average: averageAtSourcePrecision(rawPerBatch),
     hasSpec,

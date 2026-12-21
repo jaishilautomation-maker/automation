@@ -27,6 +27,8 @@ export interface SnapshotRow {
   /** Average across batches (printed only when batchNumbers.length > 1). "-" if none. */
   average?: string;
   hasSpec: boolean;
+  /** Unit from the party spec (e.g. "%", "°C"); used by the Jayam layout. */
+  unit?: string | null;
   // ─ C1–C7 Capabilities (095) ──────────────────────────────────────────
   meshBasis?: "passing" | "retained" | "selectable";
   resultMode?: "numeric" | "complies" | "numeric_and_complies";
@@ -350,15 +352,15 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
     }
 
     // Per-batch actuals.
-    // C2: result_mode = 'complies' → print compliance text derived from pass/fail.
-    //     fixed_pass_text → always print that fixed string (e.g. "Almost clear-clear solution").
+    // C2: result_mode = 'complies' → print the chosen text (Complies / Other), or
+    //     derive it from pass/fail when a number was stored.
     //     result_mode = 'numeric' (default) → print the stored numeric value.
     for (let i = 0; i < nB; i++) {
       const bx = xActual + i * wActualCol;
       let val: string;
-      if (r.fixedPassText) {
-        val = r.fixedPassText;
-      } else if (r.resultMode === "complies") {
+      // fixedPassText is the SPECIFICATION text (e.g. "Almost clear-clear solution"),
+      // never the result; the result is the chemist's dropdown choice.
+      if (r.resultMode === "complies") {
         const raw = r.actuals[i] ?? "-";
         // Derive pass/fail from the numeric value vs spec limits
         const n = raw === "-" ? NaN : Number(raw);

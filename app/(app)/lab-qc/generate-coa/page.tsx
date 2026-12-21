@@ -103,7 +103,7 @@ interface PreviewResult {
   expiryDate: string | null;
   missingBatches: string[];
   gaps: Array<{ label: string; field: string }>;
-  outOfSpec: Array<{ label: string; batchNumber: string; value: number }>;
+  outOfSpec: Array<{ label: string; batchNumber: string; value: number | string }>;
   noSpecRows: boolean;
   anyMissing: boolean;
   anyGap: boolean;
@@ -376,8 +376,9 @@ export default function GenerateCoaPage() {
     ...(partyCode === "WE-10" || partyCode === "WE-15" ? { poNo: poNo.trim() } : {}),
     testReportNo: reportNoInput.trim() === "" ? undefined : Number(reportNoInput),
     rowOverrides: buildOverrides(),
-    mfgDateFormat,
-    expiryDateFormat,
+    // C7: only the two rubber parties carry a date format; all others keep
+    // the existing dd-mm-yyyy printing.
+    ...(partyCode === "Avik" || partyCode === "Export-Rubber" ? { mfgDateFormat, expiryDateFormat } : {}),
   });
 
   // C9: render the DRAFT PDF from the current (edited) values without issuing.

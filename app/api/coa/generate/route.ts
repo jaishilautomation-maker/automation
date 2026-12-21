@@ -125,6 +125,8 @@ export async function POST(req: NextRequest) {
       testReportNo: typedNo,
       coaDate:      typeof body.coaDate === "string" ? body.coaDate : undefined,
       rowOverrides: Array.isArray(body.rowOverrides) ? (body.rowOverrides as GenerateCoaInput["rowOverrides"]) : undefined,
+      mfgDateFormat:    body.mfgDateFormat    === "Mon-YYYY" || body.mfgDateFormat    === "DD/MM/YYYY" ? body.mfgDateFormat    : undefined,
+      expiryDateFormat: body.expiryDateFormat === "Mon-YYYY" || body.expiryDateFormat === "DD/MM/YYYY" ? body.expiryDateFormat : undefined,
     };
 
     // ── Bridgestone: use custom renderer ─────────────────────────────────
@@ -264,6 +266,9 @@ export async function POST(req: NextRequest) {
         const { renderBridgestoneCoaPdf, snapshotToBridgestone } = await import("@/lib/coa/render-bridgestone-pdf");
         const bsSnap = snapshotToBridgestone(snap, snap.poNo ?? "", "", snap.coaDate, partyCode as "WE-10" | "WE-15");
         pdf = await renderBridgestoneCoaPdf(bsSnap);
+      } else if (partyCode === "Jayam") {
+        const { renderJayamCoaPdf } = await import("@/lib/coa/render-jayam-pdf");
+        pdf = await renderJayamCoaPdf(snap);
       } else {
         pdf = await renderCoaPdf(snap);
       }

@@ -291,6 +291,9 @@ export const COA_CATALOG: CoaCatalogRow[] = [
   { sr: 11, defaultLabel: "% Acetone Solubility",              qcSourceField: "acetone_solubility" },
   { sr: 12, defaultLabel: "Softening Point °C",                qcSourceField: "softening_point" },
   { sr: 13, defaultLabel: "Oil type (Oil used in Product)",    qcSourceField: "oil_type" },
+  // Appearance: only printed for parties that use it in the standard layout
+  // (currently Jayam; resolveCoa drops this slot for every other party).
+  { sr: 14, defaultLabel: "Appearance",                        qcSourceField: "colour_appearance" },
 ];
 
 /**
