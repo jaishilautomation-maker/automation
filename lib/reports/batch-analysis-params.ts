@@ -88,7 +88,7 @@ const RAW_INPUT_LABELS: Record<string, string> = {
   heat_loss_temp: "Heat loss temp (°C)",
   heat_loss_crucible: "Empty Petri Dish Weight (E) (g)",
   heat_loss_m_before: "Sample taken W (g)",
-  heat_loss_w2: "Crucible + residue W2 (g)",
+  heat_loss_w2: "Petri Dish + residue W2 (g)",
   heat_loss_m_after: "Heat loss mass after (g) [old method]",
   sg_w1: "SG W1", sg_w2: "SG W2", sg_w3: "SG W3", sg_w4: "SG W4", sg_sl: "SG of liquid",
   bd_mass: "Bulk density mass (g)",
