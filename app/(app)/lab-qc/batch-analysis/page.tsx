@@ -38,6 +38,16 @@ import { applySpecAliases, coaDecimalsFor } from "@/lib/coa/catalog";
 // certificates; e.g. CEAT mesh 200 = 3, MRF = 2, Dalmia heat loss = 2,
 // Apollo oil = 2). Bridgestone free acid always keeps 5 (0.00035).
 // No party selected = the previous 4-decimal working precision.
+// Results cut off (not rounded) at the COA decimals, per party:
+// CEAT R5299 oil content 1.085 → 1.08 (lab rule), not 1.09.
+const TRUNCATE_RESULTS: Record<string, string[]> = {
+  "Ceat R5299": ["oil_percent"],
+};
+function truncTo(v: number, dp: number): number {
+  const f = Math.pow(10, dp);
+  // small epsilon so float noise (1.0799999…) doesn't drop a digit
+  return Math.trunc(v * f + (v >= 0 ? 1e-9 : -1e-9)) / f;
+}
 function resultDecimals(key: string, party: string): number | undefined {
   if (key === "free_acid_percent") return coaDecimalsFor(party || null, key) ?? 5;
   if (!party) return undefined;
@@ -947,11 +957,14 @@ export default function BatchAnalysisPage() {
         .filter(d => d.is_calculated && d.formula && !isCompliesKey(party, d.test_key))
         .forEach(d => {
           const dp = resultDecimals(d.test_key, party);
-          const result = evalFormula(d.formula!, next, undefined, dp);
-          if (result === null) {
+          const truncate = dp != null && !!TRUNCATE_RESULTS[party]?.includes(d.test_key);
+          // truncated keys: compute at full precision, then cut off
+          const raw = evalFormula(d.formula!, next, undefined, truncate ? 10 : dp);
+          if (raw === null) {
             if (!keepIfIncomplete) next[d.test_key] = "";
             return;
           }
+          const result = truncate ? truncTo(raw, dp!) : raw;
           next[d.test_key] = dp != null ? result.toFixed(dp) : String(result);
         });
       return next;
