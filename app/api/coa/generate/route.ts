@@ -240,21 +240,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, testReportNo: r.testReportNo, pdfBase64: r.pdf.toString("base64") });
     }
 
-    // ── Parties whose COA format is not yet implemented ───────────────────
-    // Birla BT-CS01 requires a 170-mesh field that is not yet in the batch
-    // analysis form. Block until migration 084 is run on this project.
-    // (Remove this guard after confirming migration 084 has been applied.)
-    const BLOCKED_PARTIES: Record<string, string> = {
-      "BT-CS01":"Birla Tyre COA requires a 170-mesh (88µm) measurement. Please run migration 084 to add the 170-mesh field to the batch analysis form, then try again.",
-    };
-    if (input.partyCode in BLOCKED_PARTIES) {
-      return NextResponse.json({
-        ok: false,
-        code: "not_implemented",
-        message: BLOCKED_PARTIES[input.partyCode],
-      }, { status: 422 });
-    }
-
     const result = await generateCoa(input);
     if (result.ok) await saveShipToIfNew(input.partyCode, input.shipTo);
     const status = result.ok ? 200 : (result.code === "error" ? 500 : 409);
