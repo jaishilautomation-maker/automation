@@ -355,10 +355,12 @@ async function buildBatchAnalysisWorkbook(
   let r = 5;
   for (const [label, value] of meta) {
     ws.getCell(`A${r}`).value = label; ws.getCell(`A${r}`).font = { bold: true };
+    // Label spans A:B (column A is only 8 wide and clipped the label); value spans C:end.
+    ws.mergeCells(`A${r}:B${r}`);
     ws.getCell(`A${r}`).alignment = { vertical: "middle" };
-    ws.mergeCells(`B${r}:${lastCol}${r}`);
-    ws.getCell(`B${r}`).value = value;
-    ws.getCell(`B${r}`).alignment = { vertical: "middle" };
+    ws.mergeCells(`C${r}:${lastCol}${r}`);
+    ws.getCell(`C${r}`).value = value;
+    ws.getCell(`C${r}`).alignment = { vertical: "middle", wrapText: true };
     for (const c of COLS) setBox(`${c}${r}`);
     r++;
   }
@@ -397,22 +399,34 @@ async function buildBatchAnalysisWorkbook(
     r++; sr++;
   }
 
+  // Label (A:B merged) + value (C:end merged, wrapped, row grows with the text) so
+  // nothing is clipped or overlapped.
+  const labelValueRow = (label: string, value: string) => {
+    ws.mergeCells(`A${r}:B${r}`);
+    ws.getCell(`A${r}`).value = label;
+    ws.getCell(`A${r}`).font = { bold: true };
+    ws.getCell(`A${r}`).alignment = { vertical: "middle", wrapText: true };
+    ws.mergeCells(`C${r}:${lastCol}${r}`);
+    ws.getCell(`C${r}`).value = value;
+    ws.getCell(`C${r}`).alignment = { vertical: "top", wrapText: true };
+    for (const col of COLS) setBox(`${col}${r}`);
+    const valueW = COLS.slice(2).reduce((w, _c, i) => w + (ws.getColumn(i + 3).width ?? 10), 0);
+    const lines = value.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / Math.max(1, valueW - 2))), 0);
+    ws.getRow(r).height = Math.max(20, lines * 15 + 4);
+    r++;
+  };
+
   // In-process: rework action + reasons/reassigned party.
   if (isInprocess) {
     r++;
+    ws.mergeCells(`A${r}:${lastCol}${r}`);
     ws.getCell(`A${r}`).value = "Confirmation / Non-Confirmation of Finish Goods";
     ws.getCell(`A${r}`).font = { bold: true }; r++;
-    ws.getCell(`A${r}`).value = "Rework Action:"; ws.getCell(`A${r}`).font = { bold: true };
-    ws.mergeCells(`B${r}:${lastCol}${r}`);
-    ws.getCell(`B${r}`).value = str(record.rework_label); setBox(`B${r}`); r++;
-    ws.getCell(`A${r}`).value = "Reasons / Reassigned Party:"; ws.getCell(`A${r}`).font = { bold: true };
-    ws.mergeCells(`B${r}:${lastCol}${r}`);
-    ws.getCell(`B${r}`).value = str(record.remarks); setBox(`B${r}`); r++;
+    labelValueRow("Rework Action:", str(record.rework_label));
+    labelValueRow("Reasons / Reassigned Party:", str(record.remarks));
   } else {
     r++;
-    ws.getCell(`A${r}`).value = "Remarks:"; ws.getCell(`A${r}`).font = { bold: true };
-    ws.mergeCells(`B${r}:${lastCol}${r}`);
-    ws.getCell(`B${r}`).value = str(record.remarks); setBox(`B${r}`); r++;
+    labelValueRow("Remarks:", str(record.remarks));
   }
 
   // Footer
