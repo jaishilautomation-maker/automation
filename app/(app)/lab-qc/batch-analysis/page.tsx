@@ -104,6 +104,8 @@ const compliesChoices = (party: string): [string, string] =>
 
 type RiskStatus = "pass" | "fail" | "none";
 
+const APOLLO_PARTY = "Apollo 160108";
+
 type ReworkAction = "downgrade_grade_b" | "reroute_repackaging";
 
 export default function BatchAnalysisPage() {
@@ -377,6 +379,10 @@ export default function BatchAnalysisPage() {
     return (100 - v).toFixed(dp);
   };
   const viewDef = (def: QcTestDefinition): QcTestDefinition => {
+    // Apollo: Total Sulphur is calculated (100 - Oil - Ash), not typed.
+    if (partyCode === APOLLO_PARTY && def.test_key === "total_sulphur_percent") {
+      return { ...def, is_calculated: true, label: "Total Sulphur Content (%) = [100 - Oil Content] - Ash Content" };
+    }
     const m = meshMatch(def.test_key);
     const override = getLabelOverride(def.test_key, def.label);
     if (!m || override !== def.label || !partyCode) return { ...def, label: override };
@@ -1034,6 +1040,16 @@ export default function BatchAnalysisPage() {
           const result = truncate ? truncTo(raw, dp!) : raw;
           next[d.test_key] = dp != null ? result.toFixed(dp) : String(result);
         });
+      // Apollo 160108: Total Sulphur (%) = [100 - Oil Content (%)] - Ash Content (%)
+      if (party === APOLLO_PARTY) {
+        const oil = parseFloat(next["oil_percent"] ?? "");
+        const ash = parseFloat(next["ash_percent"] ?? "");
+        if (Number.isFinite(oil) && Number.isFinite(ash)) {
+          next["total_sulphur_percent"] = ((100 - oil) - ash).toFixed(2);
+        } else if (!keepIfIncomplete) {
+          next["total_sulphur_percent"] = "";
+        }
+      }
       return next;
     },
     [testDefs]
