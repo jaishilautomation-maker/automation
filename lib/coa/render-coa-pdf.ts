@@ -383,8 +383,13 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
     }
 
     // Spec min/max
-    fitText(ctx, r.hasSpec ? fmtLimit(r.min) : "-", xMin + 2, baseY, wMin, 7, rowFont);
-    fitText(ctx, r.hasSpec ? fmtLimit(r.max) : "-", xMax + 2, baseY, wMax, 7, rowFont);
+    if (r.fixedPassText && r.min == null && r.max == null) {
+      // Text specification (e.g. Ceyenar "Soluble") spans the Min + Max cells.
+      fitText(ctx, r.fixedPassText, xMin + 2, baseY, wMin + wMax, 7, rowFont);
+    } else {
+      fitText(ctx, r.hasSpec ? fmtLimit(r.min) : "-", xMin + 2, baseY, wMin, 7, rowFont);
+      fitText(ctx, r.hasSpec ? fmtLimit(r.max) : "-", xMax + 2, baseY, wMax, 7, rowFont);
+    }
 
     // Method / remarks (wrapped, small)
     for (const [mx, mw, mtxt] of [

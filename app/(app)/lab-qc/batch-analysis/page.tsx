@@ -76,6 +76,9 @@ const COMPLIES_KEYS: Record<string, string[]> = {
 const EXTRA_INPUTS: Record<string, string> = {
   insol_toluene_residual_mass: "insolubility_toluene",
   insol_toluene_sample_mass:   "insolubility_toluene",
+  // Specific gravity (pycnometer) and bulk density inputs
+  sg_w1: "sg_value", sg_w2: "sg_value", sg_w3: "sg_value", sg_w4: "sg_value", sg_sl: "sg_value",
+  bd_mass: "bd_value", bd_volume: "bd_value",
 };
 const isCompliesKey = (party: string, key: string): boolean =>
   !!COMPLIES_KEYS[party]?.includes(key);

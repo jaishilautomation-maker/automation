@@ -301,6 +301,11 @@ function sortRowsByPartyOrder(rows: ResolvedRow[], partyCode: string | null): Re
       "purity_percent", "acidity_percent", "ash_percent",
       "mesh100_pct", "mesh200_pct", "sg_value", "heat_loss_percent",
     ],
+    // Ceyenar issued COA #202 order.
+    "Ceyenar": [
+      "purity_percent", "active_ingredient_percent", "acidity_percent", "ash_percent",
+      "mesh100_pct", "mesh200_pct", "heat_loss_percent", "melting_point",
+    ],
     // Jayam Certificate of Analysis order (Batch 1115 reference COA).
     "Jayam": [
       "colour_appearance", "purity_percent", "mesh325_pct", "mesh200_pct",

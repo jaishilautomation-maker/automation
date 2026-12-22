@@ -190,7 +190,22 @@ const BRIDGESTONE_FORMAT: Record<string, PartyFieldFormat> = {
   acetone_solubility:     { decimals: 2 },
 };
 
+// Ceyenar Chemical — issued COA #202 (14-06-2022). Soluble in CS2 and melting
+// point print no method; decimals as printed (99.93, 0.0083, 0.071, 100 / 98.20,
+// 0.075, 117.8).
+const CEYENAR_FORMAT: Record<string, PartyFieldFormat> = {
+  purity_percent:            { method: "" },
+  active_ingredient_percent: { decimals: 2, method: METHOD_IS_6655 },
+  acidity_percent:           { decimals: 4, method: METHOD_IS_6655 },
+  ash_percent:               { decimals: 3, method: METHOD_IS_6655 },
+  mesh100_pct:               { decimals: 2, method: METHOD_IS_7086 },
+  mesh200_pct:               { decimals: 2, method: METHOD_IS_7086 },
+  heat_loss_percent:         { decimals: 3, method: METHOD_IS_6655 },
+  melting_point:             { decimals: 1, method: "" },
+};
+
 export const PARTY_COA_FORMAT: Readonly<Record<string, Record<string, PartyFieldFormat>>> = {
+  Ceyenar:          CEYENAR_FORMAT,
   // CEAT R5299 uses "GTIC F 2405" (no hyphen); R108 uses "GTIC F - 2405".
   // Exactly as printed on the issued certificates.
   "Ceat R5299":     { ...CEAT_FORMAT, oil_percent: { decimals: 2, method: "GTIC F 2405" } },
@@ -271,6 +286,8 @@ export const COA_CATALOG: CoaCatalogRow[] = [
       { field: "insolubility_toluene", decimals: 3, method: METHOD_IS_6655 },
       { field: "insoluble_pct_bridgestone", decimals: 3, method: "ZEN-Z-ZAI-551-109.1,IS-6655" }
     ] },
+  // Ceyenar prints "Active Ingredient (Sulphur content)" right after Soluble in CS2.
+  { sr: 1,  defaultLabel: "Active Ingredient (Sulphur content)", qcSourceField: "active_ingredient_percent", decimals: 2, method: METHOD_IS_6655 },
   { sr: 2,  defaultLabel: "% Acidity as H2SO4",                qcSourceField: "acidity_percent", decimals: 4, method: METHOD_IS_6655,
     // Bridgestone (WE-10 / WE-15) specs "Free acid (as H2SO4)" measured by its
     // own method (mL x F x 0.00049 / W x 100); printed at stored precision.
@@ -308,6 +325,7 @@ export const COA_CATALOG: CoaCatalogRow[] = [
  */
 export const BATCH_ANALYSIS_KEYS: ReadonlySet<string> = new Set([
   "purity_percent",
+  "active_ingredient_percent",
   "acidity_percent",
   "free_acid_percent",
   "ash_percent",
