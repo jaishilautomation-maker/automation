@@ -1747,6 +1747,8 @@ export default function BatchAnalysisPage() {
                         ? [
                             { label: "a) % passing in Wet sieve(150µ)100 mesh", sampleKey: "mesh100_m", retKey: "mesh100_m_ret", resultKey: "mesh100_pct" },
                             { label: "b) % passing in Wet sieve(75µ)200 mesh",  sampleKey: "mesh200_m", retKey: "mesh200_m_ret", resultKey: "mesh200_pct" },
+                            // Optional: when filled, the Ceyenar COA prints this row and Code No. becomes 2615.
+                            { label: "c) % passing in Wet sieve(45µ)325 mesh (optional)",  sampleKey: "mesh325_m", retKey: "mesh325_m_ret", resultKey: "mesh325_pct" },
                           ]
                         : isAvik || isExport
                         ? [

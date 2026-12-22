@@ -28,6 +28,7 @@ import { coaRecipients } from "@/lib/reports/recipients";
 import { appendRow } from "@/lib/notifications/sheets-sync";
 import {
   resolveCoa,
+  defaultCodeNumberFor,
   headerFromTestResults,
   type CoaSpec,
   type ResolvedBatch,
@@ -398,7 +399,7 @@ export async function generateCoa(input: GenerateCoaInput): Promise<GenerateCoaR
       .select("code_number")
       .eq("party_code", input.partyCode)
       .maybeSingle();
-    codeNumber = (partyRow?.code_number as string) ?? null;
+    codeNumber = defaultCodeNumberFor(input.partyCode, batches, (partyRow?.code_number as string) ?? null);
   }
 
   const snapshot = buildSnapshot(input, testReportNo, customerName, resolved, codeNumber);
@@ -616,7 +617,7 @@ export async function previewCoaPdf(input: GenerateCoaInput): Promise<PreviewPdf
     const customerName = (party?.customer_name as string) || input.partyCode;
     // separate query: tolerates parties.code_number not existing until 075 is applied
     const { data: codeRow } = await db.from("parties").select("code_number").eq("party_code", input.partyCode).maybeSingle();
-    const codeNumber = clean(input.codeNumber) ?? ((codeRow?.code_number as string) || null);
+    const codeNumber = clean(input.codeNumber) ?? defaultCodeNumberFor(input.partyCode, batches, (codeRow?.code_number as string) || null);
 
     // Show the number the COA WOULD get (typed one, else next due); not claimed.
     const shown = input.testReportNo ?? (await peekNextReportNo()) ?? 0;

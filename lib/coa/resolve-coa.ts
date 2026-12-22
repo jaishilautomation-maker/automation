@@ -225,7 +225,10 @@ export function resolveCoa(
   // party keeps its existing layout.
   const specedRows = allRows.filter(
     r => r.hasSpec && !r.isHidden &&
-      (r.qcSourceField !== "colour_appearance" || partyCode === "Jayam" || partyCode === "BT-CS01"),
+      (r.qcSourceField !== "colour_appearance" || partyCode === "Jayam" || partyCode === "BT-CS01") &&
+      // Ceyenar: the 325 mesh row prints only when a 325 mesh result was entered.
+      !(partyCode === "Ceyenar" && r.qcSourceField === "mesh325_pct" &&
+        r.actuals.every((a) => a.value == null && !a.rawValue)),
   );
 
   // Sort rows according to party's document order (from batch-analysis-params.ts)
@@ -467,6 +470,26 @@ function parseFlexibleDate(s: string): Date | null {
  * the certificate never over-states shelf life for the oldest batch in the lot.
  * Returns null if no mfg date parses.
  */
+/**
+ * Default Code No. for a party. Ceyenar: "2615" when a 325 mesh result is
+ * entered for any selected batch, otherwise "Rubber Grade". Every other party
+ * keeps its stored default (parties.code_number).
+ */
+export function defaultCodeNumberFor(
+  partyCode: string | null | undefined,
+  batches: ResolvedBatch[],
+  storedDefault: string | null,
+): string | null {
+  if (partyCode === "Ceyenar") {
+    const has325 = batches.some((b) => {
+      const v = b.testResults?.["mesh325_pct"];
+      return v !== undefined && v !== null && String(v).trim() !== "";
+    });
+    return has325 ? "2615" : "Rubber Grade";
+  }
+  return storedDefault;
+}
+
 export function expiryFromMfgDates(mfgDates: string[]): string | null {
   const parsed = mfgDates.map(parseFlexibleDate).filter((d): d is Date => d != null);
   if (parsed.length === 0) return null;

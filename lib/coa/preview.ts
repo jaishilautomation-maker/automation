@@ -11,6 +11,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   resolveCoa,
+  defaultCodeNumberFor,
   headerFromTestResults,
   type CoaSpec,
   type ResolvedBatch,
@@ -148,7 +149,7 @@ export async function resolveCoaPreview(
     batchNumbers,
     customerName,
     defaultShipTo: (party.data?.default_ship_to as string) ?? null,
-    defaultCodeNumber: (codeRow?.code_number as string) ?? null,
+    defaultCodeNumber: defaultCodeNumberFor(partyCode, batches, (codeRow?.code_number as string) ?? null),
     shipToOptions: (shipTos.data ?? []) as Array<{ label: string; address: string }>,
     lotNos: resolved.lotNos,
     mfgDates: resolved.mfgDates,

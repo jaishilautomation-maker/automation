@@ -266,6 +266,7 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
     "ash_percent",
     "mesh100_pct",
     "mesh200_pct",
+    "mesh325_pct",
     "heat_loss_percent",
     "melting_point",
   ],
