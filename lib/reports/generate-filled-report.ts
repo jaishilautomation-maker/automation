@@ -45,6 +45,7 @@ import {
   type PartySpecLimits,
 } from "@/lib/reports/batch-analysis-params";
 import { applySpecAliases } from "@/lib/coa/catalog";
+import { fmtDMY } from "@/lib/format-date";
 
 const BUCKET = "report-templates";
 
@@ -340,8 +341,8 @@ async function buildBatchAnalysisWorkbook(
 
   // Meta block — two-column label/value grid (Mfg + Analysis dates included).
   const meta: [string, string][] = [
-    ["Manufacturing Date:", str(tr.mfg_date)],
-    ["Analysis Date:", str(record.analysis_date)],
+    ["Manufacturing Date:", fmtIsoDate(tr.mfg_date)],
+    ["Analysis Date:", fmtIsoDate(record.analysis_date)],
     ["Item:", "SULPHUR POWDER - 99.5%"],
     ["Sr No:", str(tr.sr_no)],
     ["Job No:", str(tr.job_no)],
@@ -429,9 +430,10 @@ async function buildBatchAnalysisWorkbook(
 /** Format an ISO "YYYY-MM-DD" as "DD/MM/YYYY"; pass through anything else. */
 function fmtIsoDate(v: unknown): string {
   const s = v === null || v === undefined ? "" : String(v);
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
+  return ISO_DATE_RE.test(s) ? fmtDMY(s, s) : s;
 }
+/** ISO date or timestamp ("2026-12-22", "2026-12-22T05:48:00Z"). */
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}([T ][\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 /** Coerce a record value to a display string (empty for null/undefined). */
 function str(v: unknown): string {
@@ -525,7 +527,7 @@ async function buildJobCardWorkbook(record: FlatRecord): Promise<Buffer> {
   // ── Production header grid (4 label-value pairs across 2 rows) ────────────
   // Row 1: Machine | Job Number | Shift | Job Date
   const hdrLabels1 = ["Machine Number", "Job Number", "Shift", "Job Date"];
-  const hdrVals1   = [str(d.machine_number), str(d.job_number), str(d.shift), str(d.job_date)];
+  const hdrVals1   = [str(d.machine_number), str(d.job_number), str(d.shift), fmtIsoDate(d.job_date)];
   // Columns A–B = Machine, C–D = Job Number, E–F = Shift, G–H = Job Date
   const hdrCols = [["A","B"],["C","D"],["E","F"],["G","H"]];
   for (let i = 0; i < 4; i++) {
@@ -586,7 +588,7 @@ async function buildJobCardWorkbook(record: FlatRecord): Promise<Buffer> {
     const sulRows = [
       ["Supplier",   str(d.sulphur_supplier)],
       ["Lot Number", str(d.sulphur_lot_number)],
-      ["Date RM Received", str(d.sulphur_empty_date)],
+      ["Date RM Received", fmtIsoDate(d.sulphur_empty_date)],
     ];
     const oilRows = [
       ["Supplier",       str(d.oil_supplier)],
@@ -639,7 +641,7 @@ async function buildJobCardWorkbook(record: FlatRecord): Promise<Buffer> {
     const opValues = [
       String(idx + 1),
       str(en.material_code),
-      [str(en.sulphur_supplier), str(en.sulphur_lot_number), str(en.sulphur_empty_date)].filter(Boolean).join(" / "),
+      [str(en.sulphur_supplier), str(en.sulphur_lot_number), fmtIsoDate(en.sulphur_empty_date)].filter(Boolean).join(" / "),
       [str(en.oil_supplier), fmtIsoDate(en.oil_batch_number)].filter(Boolean).join(" / "),
       str(en.classifier_vfd),
       [str(en.blower_inlet_valve), str(en.blower_outlet_valve)].filter(Boolean).join(" / "),
@@ -714,7 +716,7 @@ async function buildJobCardWorkbook(record: FlatRecord): Promise<Buffer> {
   } else {
     for (const rd of readings) {
       const row = [
-        str(rd.reading_date), str(rd.machine),
+        fmtIsoDate(rd.reading_date), str(rd.machine),
         str(rd.start_time), str(rd.stop_time), str(rd.total_hours),
         str(rd.planned_production), str(rd.batch_no), str(rd.bags),
       ];
@@ -829,7 +831,7 @@ async function buildJobCardWorkbook(record: FlatRecord): Promise<Buffer> {
     ["Lab Result",   labResult],
     ["Lab Remark",   str(d.__lab_remark)],
     ["Reviewed By",  str(d.__lab_by)],
-    ["Reviewed At",  str(d.__lab_at)],
+    ["Reviewed At",  fmtIsoDate(d.__lab_at)],
   ];
   for (const [lbl, val] of qcRows) {
     ws.getCell(`A${r}`).value = lbl; ws.getCell(`A${r}`).font = { bold: true };
@@ -971,7 +973,9 @@ function normaliseValue(
 ): string | number | boolean | undefined {
   if (v === null || v === undefined || v === "") return undefined;
   if (typeof v === "number" || typeof v === "boolean") return v;
-  if (typeof v === "string") return v;
+  // ISO dates/timestamps print as dd/mm/yyyy in every filled template.
+  if (typeof v === "string") return ISO_DATE_RE.test(v) ? fmtDMY(v, v) : v;
+  if (v instanceof Date) return fmtDMY(v);
   // dates / objects → string
   return String(v);
 }
@@ -1490,7 +1494,7 @@ function buildBodyHtml(
   if (date) {
     rows.push(
       `<tr><td style="padding:2px 8px;color:#555">Date</td><td style="padding:2px 8px">${escapeHtml(
-        date
+        fmtIsoDate(date)
       )}</td></tr>`
     );
   }

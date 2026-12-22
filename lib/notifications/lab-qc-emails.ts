@@ -21,6 +21,12 @@ function fmtDate(iso: string | null | undefined): string {
   return fmtDMY(iso);
 }
 
+/** Test-result values: ISO dates/timestamps (e.g. mfg_date) shown as dd/mm/yyyy. */
+function dateOrValue(v: unknown): string {
+  const s = String(v);
+  return /^\d{4}-\d{2}-\d{2}([T ][\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(s) ? fmtDMY(s, s) : s;
+}
+
 /** Wraps rows of key/value pairs in a simple HTML table. */
 function table(rows: [string, string][]): string {
   const inner = rows
@@ -47,7 +53,7 @@ function testResultsTable(tr: Record<string, unknown> | null | undefined): strin
     .map(([k, v]) => {
       const fmt = RESULT_LABELS[k];
       const label = fmt?.label ?? k.replace(/_/g, " ");
-      const val = v != null ? `${String(v)}${fmt?.suffix ?? ""}` : "—";
+      const val = v != null ? `${dateOrValue(v)}${fmt?.suffix ?? ""}` : "—";
       return `
       <tr style="border-top:1px solid #eee">
         <td style="padding:5px 8px;color:#666">${label}</td>
@@ -274,7 +280,7 @@ export function buildBatchAnalysisEmail(d: BatchAnalysisEmailArgs): { subject: s
           (k) => `
           <tr>
             <td style="padding:3px 8px 3px 20px;color:#888;font-size:12px">${rawInputLabel(k)}</td>
-            <td style="padding:3px 8px;font-size:12px">${String(tr[k])}</td>
+            <td style="padding:3px 8px;font-size:12px">${dateOrValue(tr[k])}</td>
           </tr>`
         )
         .join("");
@@ -312,7 +318,8 @@ export function buildBatchAnalysisEmail(d: BatchAnalysisEmailArgs): { subject: s
       ["Batch Number",   d.batchNumber],
       ["Analysis Date",  fmtDate(d.analysisDate)],
       ["Customer / Party", d.partyName || "— (no party — full parameter set)"],
-      ["Appearance",     d.appearance     || "—"],
+      // MRF (M2615) has no Appearance parameter — row omitted.
+      ...(d.partyCode === "M2615" ? [] : [["Appearance", d.appearance || "—"] as [string, string]]),
       ["Remarks",        d.remarks        || "—"],
       ["Saved By",       d.submittedByName],
       ["Saved At",       fmtTs(d.submittedAt)],

@@ -41,6 +41,10 @@ export function fmtDMY(v: string | Date | null | undefined, empty = "—"): stri
 /** dd/mm/yyyy HH:mm (24 h, IST) for timestamps. */
 export function fmtDMYTime(v: string | Date | null | undefined, empty = "—"): string {
   if (v == null || v === "") return empty;
+  // Local date-time with no zone (e.g. datetime-local "2026-12-22T11:18") is
+  // already IST wall time: print as written, no conversion.
+  const local = typeof v === "string" ? /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(:\d{2}(\.\d+)?)?$/.exec(v.trim()) : null;
+  if (local) return `${local[3]}/${local[2]}/${local[1]} ${local[4]}:${local[5]}`;
   const d = v instanceof Date ? v : new Date(String(v));
   if (isNaN(d.getTime())) return String(v);
   const x = istParts(d);
