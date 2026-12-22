@@ -579,8 +579,7 @@ export default function GenerateCoaPage() {
   return (
     <div className="module-wrap">
       <style>{`
-        .coa-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; max-width: 1320px; margin: 0 auto; align-items: start; }
-        @media (max-width: 960px) { .coa-layout { grid-template-columns: 1fr; } .coa-aside { position: static !important; order: -1; } }
+        .coa-layout { max-width: 980px; margin: 0 auto; }
         .coa-top label { display: block; font-size: 14px; font-weight: 800; color: var(--ink); margin-bottom: 6px; letter-spacing: 0.01em; }
         .coa-top input, .coa-top select, .coa-top textarea { font-size: 16px; font-weight: 700; padding: 11px 13px; border: 2px solid var(--line, #cfc9bd); border-radius: 8px; width: 100%; box-sizing: border-box; }
         .coa-top input:focus, .coa-top select:focus, .coa-top textarea:focus { outline: none; border-color: var(--accent, #b5541d); box-shadow: 0 0 0 3px rgba(181, 84, 29, 0.18); }
@@ -589,7 +588,11 @@ export default function GenerateCoaPage() {
         .coa-top .req-empty input, .coa-top .req-empty select, .coa-top .req-empty textarea { border-color: #e0a15e; background: #fffaf2; }
         .coa-sec { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 800; color: var(--ink); margin: 6px 0 14px; padding-bottom: 8px; border-bottom: 2px solid var(--line, #e2dccf); }
         .coa-sec span.num { display: inline-flex; width: 26px; height: 26px; border-radius: 50%; background: var(--accent, #b5541d); color: #fff; align-items: center; justify-content: center; font-size: 13px; }
-        .coa-aside { position: sticky; top: 16px; }
+        .coa-aside { position: fixed; right: 16px; bottom: 16px; top: auto; width: 250px; max-height: calc(100vh - 100px); overflow-y: auto; z-index: 50; padding: 12px 14px !important; margin: 0 !important; box-shadow: 0 6px 24px rgba(0,0,0,0.18); border: 2px solid var(--line, #d8d1c2); border-radius: 12px; background: var(--surface, #fff); }
+        .coa-aside summary { cursor: pointer; list-style: none; font-size: 15px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .coa-aside summary::-webkit-details-marker { display: none; }
+        .coa-aside summary .chev { font-size: 12px; color: var(--ink-soft); }
+        .coa-aside .item { padding: 6px 8px !important; font-size: 13px !important; }
         .coa-aside .item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 9px 10px; border-radius: 8px; border: 1px solid transparent; background: none; font-size: 14px; font-weight: 700; cursor: pointer; color: var(--ink); }
         .coa-aside .item:hover { background: var(--bg-soft, #f3efe6); }
         .coa-aside .dot { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex: none; }
@@ -898,9 +901,13 @@ export default function GenerateCoaPage() {
       </div>
 
       {/* ── Side checklist: what is still left to fill ── */}
-      <aside className="module-card coa-aside" aria-label="Checklist">
-        <div style={{ fontSize: 15, fontWeight: 800 }}>Checklist</div>
-        <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-soft)", marginTop: 2 }}>
+      <aside className="coa-aside" aria-label="Checklist">
+       <details open>
+        <summary>
+          <span>Checklist {pendingItems.length > 0 ? <span style={{ color: "#b36b00" }}>· {pendingItems.length} left</span> : <span style={{ color: "#2e7d32" }}>✓</span>}</span>
+          <span className="chev">▼ hide / show</span>
+        </summary>
+        <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-soft)", marginTop: 6 }}>
           {pendingItems.length === 0 ? "All required fields filled" : `${doneCount} of ${checklist.length} filled · ${pendingItems.length} left`}
         </div>
         <div className="bar"><div style={{ width: `${(doneCount / checklist.length) * 100}%` }} /></div>
@@ -924,6 +931,7 @@ export default function GenerateCoaPage() {
         <div style={{ marginTop: 12, fontSize: 12, color: "var(--ink-soft)", fontWeight: 600, lineHeight: 1.5 }}>
           Optional: COA date, Code No., Test Report No. (the next number is used if left blank).
         </div>
+       </details>
       </aside>
       </div>
 
