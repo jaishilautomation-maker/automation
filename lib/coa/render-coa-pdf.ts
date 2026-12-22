@@ -442,7 +442,7 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
 
   // ── Signatures ────────────────────────────────────────────────────────────
   text(ctx, "CHECKED BY", left, ctx.y, 8, bold);
-  text(ctx, snap.checkedBy || "", left + 2, ctx.y - 20, 8, reg);
+  // Checked By is left blank for a manual signature, like Approved By.
   hline(ctx, left, left + 130, ctx.y - 24, 0.6, soft);
 
   const apX = colR + 20;

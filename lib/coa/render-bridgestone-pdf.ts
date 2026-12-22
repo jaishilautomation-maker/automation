@@ -414,7 +414,7 @@ export async function renderBridgestoneCoaPdf(snap: BridgestoneSnapshot): Promis
 
   // ── Signatures ────────────────────────────────────────────────────────────
   text(ctx, "CHECKED BY", left, ctx.y, 8, bold);
-  text(ctx, snap.checkedBy || "", left + 2, ctx.y - 20, 8);
+  // Checked By is left blank for a manual signature, like Approved By.
   hline(ctx, left, left + 130, ctx.y - 24, 0.6, soft);
   const apX = colR + 20;
   text(ctx, "APPROVED BY", apX, ctx.y, 8, bold);
