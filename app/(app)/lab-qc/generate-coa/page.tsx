@@ -303,9 +303,13 @@ export default function GenerateCoaPage() {
     ];
   }, [partyCode]);
 
-  // Merge Bridgestone-specific addresses with DB addresses (Bridgestone overrides DB)
+  // Bridgestone built-in addresses first, then the addresses saved for the party
+  // (including ones typed under "Other" on earlier COAs, which are saved on issue).
   const effectiveShipToOptions = useMemo(() => {
-    return BRIDGESTONE_ADDRESSES.length > 0 ? BRIDGESTONE_ADDRESSES : (preview?.shipToOptions ?? []);
+    const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+    const seen = new Set(BRIDGESTONE_ADDRESSES.flatMap((o) => [o.label, norm(o.address)]));
+    const saved = (preview?.shipToOptions ?? []).filter((o) => !seen.has(o.label) && !seen.has(norm(o.address)));
+    return [...BRIDGESTONE_ADDRESSES, ...saved];
   }, [BRIDGESTONE_ADDRESSES, preview?.shipToOptions]);
 
   // ── resolved ship-to text ─────────────────────────────────────────────────
@@ -707,11 +711,11 @@ export default function GenerateCoaPage() {
               {effectiveShipToOptions.map((o) => (
                 <option key={o.label} value={o.label}>{o.label}</option>
               ))}
-              <option value="__manual__">Enter manually…</option>
+              <option value="__manual__">Other (type a new address)…</option>
             </select>
             {shipToSel === "__manual__" && (
               <textarea rows={4} style={{ marginTop: 8 }}
-                placeholder="Full ship-to address (required)"
+                placeholder="Full ship-to address (required). It is saved for this party and appears in the dropdown next time."
                 value={shipToManual}
                 onChange={(e) => setShipToManual(e.target.value)}
                 onBlur={() => audit.record("ship_to", shipToManual)} />

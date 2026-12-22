@@ -55,6 +55,34 @@ function serviceClient() {
   );
 }
 
+/**
+ * Save a ship-to address typed under "Other" so it appears in that party's
+ * dropdown from then on. Skipped when the same address (ignoring case and
+ * spacing) is already stored. Never blocks COA generation.
+ */
+async function saveShipToIfNew(partyCode: string, shipTo: string): Promise<void> {
+  try {
+    const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+    const address = shipTo.split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
+    if (!partyCode || !address) return;
+    const db = serviceClient();
+    const { data: existing } = await db
+      .from("party_ship_to_addresses")
+      .select("label, address, sort_order")
+      .eq("party_code", partyCode);
+    const rows = existing ?? [];
+    if (rows.some((r) => norm(String(r.address)) === norm(address))) return;
+    const first = address.split("\n")[0].slice(0, 60);
+    const taken = new Set(rows.map((r) => String(r.label)));
+    let label = first;
+    for (let i = 2; taken.has(label); i++) label = `${first} (${i})`;
+    const sortOrder = rows.reduce((m, r) => Math.max(m, Number(r.sort_order) || 0), 0) + 1;
+    await db.from("party_ship_to_addresses").insert({ party_code: partyCode, label, address, sort_order: sortOrder });
+  } catch {
+    /* saving the address must never block issuing a COA */
+  }
+}
+
 export async function POST(req: NextRequest) {
   const { user, roles } = await getUserAndRole();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -201,6 +229,7 @@ export async function POST(req: NextRequest) {
       if (!result.ok) {
         return NextResponse.json(result, { status: result.code === "error" ? 500 : 409 });
       }
+      await saveShipToIfNew(input.partyCode, input.shipTo);
       return NextResponse.json(result, { status: 200 });
     }
 
@@ -227,6 +256,7 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await generateCoa(input);
+    if (result.ok) await saveShipToIfNew(input.partyCode, input.shipTo);
     const status = result.ok ? 200 : (result.code === "error" ? 500 : 409);
     return NextResponse.json(result, { status });
   }
