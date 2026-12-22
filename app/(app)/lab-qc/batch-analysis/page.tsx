@@ -456,7 +456,7 @@ export default function BatchAnalysisPage() {
     resultKey: string;
   }> = [
     {
-      heading: "% Purity solubility in CS2, Insoluble in CS2, Insoluble in toluene",
+      heading: "% Purity solubility in CS2",
       inputKeys: ["purity_e", "purity_w1", "purity_w2"],
       resultKey: "purity_percent",
     },
@@ -524,7 +524,7 @@ export default function BatchAnalysisPage() {
     resultKey: string;
   }> = [
     {
-      heading: "% Purity solubility in CS2, Insoluble in CS2, Insoluble in toluene",
+      heading: "% Purity solubility in CS2",
       inputKeys: ["purity_e", "purity_w1", "purity_w2"],
       resultKey: "purity_percent",
     },
@@ -591,7 +591,7 @@ export default function BatchAnalysisPage() {
     resultKey: string;
   }> = [
     {
-      heading: "% Purity solubility in CS2, Insoluble in CS2, Insoluble in toluene",
+      heading: "% Purity solubility in CS2",
       inputKeys: ["purity_e", "purity_w1", "purity_w2"],
       resultKey: "purity_percent",
     },

@@ -11,7 +11,7 @@
 // =============================================================================
 
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import { COA_LETTERHEAD } from "./catalog";
+import { COA_LETTERHEAD, cleanPurityLabel } from "./catalog";
 import { JAISHIL_LOGO_JPEG_BASE64, JAISHIL_LOGO_WIDTH, JAISHIL_LOGO_HEIGHT } from "./logo-data";
 
 export interface SnapshotRow {
@@ -125,6 +125,15 @@ function fitText(ctx: Ctx, s: string, x: number, y: number, colW: number, size: 
   let sz = size;
   while (sz > 4.5 && f.widthOfTextAtSize(s, sz) > colW - 4) sz -= 0.25;
   text(ctx, s, x, y, sz, f);
+}
+
+/** Draw `s` centred in a cell of width colW starting at x, shrinking to fit. */
+function centerText(ctx: Ctx, s: string, x: number, y: number, colW: number, size: number, font?: PDFFont, color = ink) {
+  const f = font ?? ctx.reg;
+  let sz = size;
+  while (sz > 4.5 && f.widthOfTextAtSize(s, sz) > colW - 4) sz -= 0.25;
+  const w = f.widthOfTextAtSize(s, sz);
+  text(ctx, s, x + Math.max(2, (colW - w) / 2), y, sz, f, color);
 }
 
 export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
@@ -274,20 +283,21 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
   // outer box top
   hline(ctx, left, right, headTop, 1);
   // header texts
-  text(ctx, "SR", xSr + 3, headTop - 9, 6.5, bold);
-  text(ctx, "NO.", xSr + 2, headTop - 17, 6.5, bold);
-  text(ctx, "PARAMETERS", xParam + 4, headTop - 13, 7, bold);
-  text(ctx, "ACTUAL REPORT", xActual + 3, headTop - 8, 6.5, bold);
+  centerText(ctx, "SR", xSr, headTop - 9, wSr, 6.5, bold);
+  centerText(ctx, "NO.", xSr, headTop - 17, wSr, 6.5, bold);
+  centerText(ctx, "PARAMETERS", xParam, headTop - 14, wParam, 7, bold);
+  centerText(ctx, "ACTUAL REPORT", xActual, headTop - 8, wActualTotal, 6.5, bold);
   // batch sub-labels (shrink for 4–5 batches so "B-416" fits the narrow col)
   const subLabelSize = nB >= 5 ? 5 : nB === 4 ? 5.5 : 6;
+  hline(ctx, xActual, xActual + wActualTotal, headTop - 11, 0.5, faint);
   for (let i = 0; i < nB; i++) {
     const bx = xActual + i * wActualCol;
-    text(ctx, "B-" + snap.batchNumbers[i], bx + 2, headTop - 18, subLabelSize, reg);
-    if (i > 0) vline(ctx, bx, headBot, headTop - 10, 0.5, faint);
+    centerText(ctx, "B-" + snap.batchNumbers[i], bx, headTop - 19, wActualCol, subLabelSize, reg);
+    if (i > 0) vline(ctx, bx, headBot, headTop - 11, 0.5, faint);
   }
   // Average column header (only for multi-batch)
   if (showAvg) {
-    text(ctx, "AVG.", xAvg + 2, headTop - 13, 6, bold);
+    centerText(ctx, "AVG.", xAvg, headTop - 14, wAvg, 6, bold);
   }
   // "PARTY'S SPEC" is centred over the Min + Max columns; the Min|Max divider
   // starts below it (drawn after the body, see colXs handling) so the title is
@@ -299,9 +309,9 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
   const minW = bold.widthOfTextAtSize("MIN", 6), maxW = bold.widthOfTextAtSize("MAX", 6);
   text(ctx, "MIN", xMin + (wMin - minW) / 2, headTop - 19, 6, bold);
   text(ctx, "MAX", xMax + (wMax - maxW) / 2, headTop - 19, 6, bold);
-  text(ctx, "TEST", xMethod + 4, headTop - 8, 6, bold);
-  text(ctx, "METHOD", xMethod + 2, headTop - 18, 6, bold);
-  text(ctx, "REMARKS", xRemarks + 3, headTop - 13, 6, bold);
+  centerText(ctx, "TEST", xMethod, headTop - 9, wMethod, 6, bold);
+  centerText(ctx, "METHOD", xMethod, headTop - 18, wMethod, 6, bold);
+  centerText(ctx, "REMARKS", xRemarks, headTop - 14, wRemarks, 6, bold);
 
   hline(ctx, left, right, headBot, 1);
   ctx.y = headBot;
@@ -318,7 +328,7 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
     if (r.sub === "a") {
       const hTop = ctx.y;
       const hBot = hTop - 16;
-      text(ctx, String(r.sr), xSr + 3, hTop - 11, 7, reg);
+      centerText(ctx, String(r.sr), xSr, hTop - 11, wSr, 7, reg);
       text(ctx, "Mesh size", xParam + 4, hTop - 11, 7, reg);
       for (let i = 1; i < nB; i++) vline(ctx, xActual + i * wActualCol, hBot, hTop, 0.4, faint);
       hline(ctx, left, right, hBot, 0.5, faint);
@@ -336,32 +346,35 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
       }
     }
 
-    // Use smaller font for very long labels (>60 chars) to prevent overflow
-    const paramFontSize = rowLabel.length > 60 ? 6.5 : 7;
-    const paramLines = wrap(reg, srLabel({ ...r, label: rowLabel }), paramFontSize, wParam - 6);
-    const rowH = Math.max(16, paramLines.length * 9 + 6);
-    const top = ctx.y;
-    const bot = top - rowH;
-    const baseY = top - 11;
-
-    // Sr number (only on first sub-row of a mesh group; show "4" with a/b/c)
-    const srTxt = r.sub ? "" : String(r.sr);
-    text(ctx, srTxt, xSr + 3, baseY, 7, reg);
+    rowLabel = cleanPurityLabel(rowLabel);
 
     // Sulphur purity (CS2 solubility) is the key result: bold the row.
     const isPurity = /purity/i.test(rowLabel);
     const rowFont = isPurity ? bold : reg;
 
-    // Parameter label (wrapped)
-    let ly = baseY;
-    for (const pl of paramLines) { 
-      text(ctx, pl, xParam + 4, ly, paramFontSize, rowFont); 
-      // Draw strikethrough for purity row with "insoluble" text
-      if (isPurity) {
-        drawStrikethrough(ctx, pl, xParam + 4, ly, paramFontSize, rowFont);
-      }
-      ly -= 9; 
-    }
+    // Every cell wraps inside its own column; the row grows to the tallest
+    // cell so nothing overlaps the next row or column.
+    const LINE = 8.5;
+    const paramFontSize = 7;
+    const paramLines = wrap(rowFont, srLabel({ ...r, label: rowLabel }), paramFontSize, wParam - 8);
+    const methodLines = r.method ? wrap(reg, r.method, 6.5, wMethod - 6) : [];
+    const remarkLines = r.remarks ? wrap(reg, r.remarks, 6.5, wRemarks - 6) : [];
+    const specLines = r.fixedPassText && r.min == null && r.max == null
+      ? wrap(rowFont, r.fixedPassText, 7, wMin + wMax - 6) : [];
+    const nLines = Math.max(1, paramLines.length, methodLines.length, remarkLines.length, specLines.length);
+    const rowH = Math.max(16, nLines * LINE + 7);
+    const top = ctx.y;
+    const bot = top - rowH;
+    // Baseline of the first line of a block of n lines, vertically centred.
+    const firstY = (n: number) => top - (rowH - n * LINE) / 2 - LINE + 2;
+    const baseY = firstY(1);
+
+    // Sr number (blank on mesh sub-rows; the group heading row carries it)
+    if (!r.sub) centerText(ctx, String(r.sr), xSr, baseY, wSr, 7, reg);
+
+    // Parameter label (wrapped, left-aligned, vertically centred)
+    let ly = firstY(paramLines.length);
+    for (const pl of paramLines) { text(ctx, pl, xParam + 4, ly, paramFontSize, rowFont); ly -= LINE; }
 
     // Per-batch actuals.
     // C2: result_mode = 'complies' → print the chosen text (Complies / Other), or
@@ -385,32 +398,32 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
       } else {
         val = r.actuals[i] ?? "-";
       }
-      fitText(ctx, val, bx + 1, baseY, wActualCol, actualSize, rowFont);
+      centerText(ctx, val, bx, baseY, wActualCol, actualSize, rowFont);
       if (i > 0) vline(ctx, bx, bot, top, 0.4, faint);
     }
 
     // Average column (only when multi-batch)
     if (showAvg) {
-      fitText(ctx, r.average ?? "-", xAvg + 1, baseY, wAvg, 7, rowFont);
+      centerText(ctx, r.average ?? "-", xAvg, baseY, wAvg, 7, rowFont);
     }
 
     // Spec min/max
-    if (r.fixedPassText && r.min == null && r.max == null) {
+    if (specLines.length) {
       // Text specification (e.g. Ceyenar "Soluble") spans the Min + Max cells.
-      fitText(ctx, r.fixedPassText, xMin + 2, baseY, wMin + wMax, 7, rowFont);
+      let sy = firstY(specLines.length);
+      for (const l of specLines) { centerText(ctx, l, xMin, sy, wMin + wMax, 7, rowFont); sy -= LINE; }
     } else {
-      fitText(ctx, r.hasSpec ? fmtLimit(r.min) : "-", xMin + 2, baseY, wMin, 7, rowFont);
-      fitText(ctx, r.hasSpec ? fmtLimit(r.max) : "-", xMax + 2, baseY, wMax, 7, rowFont);
+      centerText(ctx, r.hasSpec ? fmtLimit(r.min) : "-", xMin, baseY, wMin, 7, rowFont);
+      centerText(ctx, r.hasSpec ? fmtLimit(r.max) : "-", xMax, baseY, wMax, 7, rowFont);
     }
 
-    // Method / remarks (wrapped, small)
-    for (const [mx, mw, mtxt] of [
-      [xMethod, wMethod, r.method ?? ""],
-      [xRemarks, wRemarks, r.remarks ?? ""],
+    // Method / remarks (wrapped, centred)
+    for (const [mx, mw, mlines] of [
+      [xMethod, wMethod, methodLines],
+      [xRemarks, wRemarks, remarkLines],
     ] as const) {
-      const mlines = wrap(reg, mtxt, 6.5, mw - 4);
-      let myy = baseY;
-      for (const l of mlines) { text(ctx, l, mx + 2, myy, 6.5, reg); myy -= 8; }
+      let myy = firstY(mlines.length);
+      for (const l of mlines) { centerText(ctx, l, mx, myy, mw, 6.5, reg); myy -= LINE; }
     }
 
     hline(ctx, left, right, bot, 0.5, faint);
@@ -452,40 +465,4 @@ function srLabel(r: SnapshotRow): string {
   return r.label;
 }
 
-/**
- * Draw strikethrough line(s) through text that matches the strikethrough pattern.
- * For R5299 purity label: "% Purity solubility in CS2, insoluble in CS2, Insoluble in Toluene."
- * We strike through "insoluble in CS2, Insoluble in Toluene"
- */
-function drawStrikethrough(
-  ctx: Ctx,
-  textStr: string,
-  x: number,
-  y: number,
-  fontSize: number,
-  font: PDFFont,
-): void {
-  // Pattern: strike through "insoluble in CS2, Insoluble in Toluene" (case-insensitive)
-  const strikePattern = /insoluble in CS2, Insoluble in Toluene/i;
-  const match = strikePattern.exec(textStr);
-  if (!match) return;
 
-  const beforeText = textStr.slice(0, match.index);
-  const strikeText = match[0];
-  
-  // Calculate x position where strikethrough text starts
-  const beforeWidth = font.widthOfTextAtSize(beforeText, fontSize);
-  const strikeWidth = font.widthOfTextAtSize(strikeText, fontSize);
-  
-  // Draw the strikethrough line (y is baseline, line goes slightly above it)
-  const lineY = y + fontSize * 0.3;
-  const lineX1 = x + beforeWidth;
-  const lineX2 = lineX1 + strikeWidth;
-  
-  ctx.page.drawLine({
-    start: { x: lineX1, y: lineY },
-    end: { x: lineX2, y: lineY },
-    thickness: 0.5,
-    color: soft,
-  });
-}

@@ -19,6 +19,8 @@ import {
   BATCH_HEADER_KEYS,
   PARTY_COA_FORMAT,
   applySpecAliases,
+  cleanPurityLabel,
+  heatLossLabelFor,
   type CoaCatalogRow,
 } from "./catalog";
 
@@ -370,7 +372,11 @@ function resolveSlot(
     }
   }
 
-  const label  = spec?.parameter_label ?? slot.defaultLabel;
+  let label = cleanPurityLabel(spec?.parameter_label ?? slot.defaultLabel);
+  if (field === "heat_loss_percent") {
+    const temps = batches.map((b) => b.testResults?.["heat_loss_temp"]).filter((t) => t != null).map(String);
+    label = heatLossLabelFor(label, temps);
+  }
   const min    = spec?.min_value ?? null;
   const max    = spec?.max_value ?? null;
   // Decimals + test method: the party's own format from its issued COAs

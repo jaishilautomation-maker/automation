@@ -221,6 +221,28 @@ export const PARTY_COA_FORMAT: Readonly<Record<string, Record<string, PartyField
   // Kremoint, Punjab Chem, UPL: no issued JSCI COA; catalog defaults apply.
 };
 
+/**
+ * Purity label as measured. The reference COAs print
+ * "% Purity solubility in CS2, insoluble in CS2, Insoluble in Toluene." with
+ * the last two struck through; only CS2 solubility is measured, so only
+ * "% Purity solubility in CS2" is printed.
+ */
+export function cleanPurityLabel(label: string): string {
+  return label.replace(/,\s*insolub\w*\s+in\s+CS2\s*,\s*insolub\w*\s+in\s+toluene\.?/i, "").trim();
+}
+
+/**
+ * Heat-loss label with only the temperature(s) actually used. The reference
+ * prints "% Heat of loss at 65°C/70°C/105°C 2 hrs." with the unused ones struck
+ * through; we print e.g. "% Heat of loss at 70°C 2 hrs.". `temps` are the
+ * heat_loss_temp values of the batches on the COA (default 70 when none).
+ */
+export function heatLossLabelFor(label: string, temps: string[]): string {
+  const used = Array.from(new Set(temps.map((t) => t.trim()).filter((t) => /^\d+$/.test(t))));
+  const shown = (used.length ? used : ["70"]).map((t) => `${t}°C`).join("/");
+  return label.replace(/\d+\s*°?\s*C(\s*\/\s*\d+\s*°?\s*C)+/i, shown);
+}
+
 /** Catalog default decimals/method for a batch_analysis field (slot or alternate). */
 function catalogFormatFor(field: string): PartyFieldFormat {
   for (const slot of COA_CATALOG) {
