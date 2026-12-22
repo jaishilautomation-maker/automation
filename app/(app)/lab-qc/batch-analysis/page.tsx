@@ -79,6 +79,10 @@ const EXTRA_INPUTS: Record<string, string> = {
   // Specific gravity (pycnometer) and bulk density inputs
   sg_w1: "sg_value", sg_w2: "sg_value", sg_w3: "sg_value", sg_w4: "sg_value", sg_sl: "sg_value",
   bd_mass: "bd_value", bd_volume: "bd_value",
+  // Ceyenar Active Ingredient (purity method)
+  active_ingredient_e: "active_ingredient_percent",
+  active_ingredient_w1: "active_ingredient_percent",
+  active_ingredient_w2: "active_ingredient_percent",
 };
 const isCompliesKey = (party: string, key: string): boolean =>
   !!COMPLIES_KEYS[party]?.includes(key);
@@ -622,12 +626,12 @@ export default function BatchAnalysisPage() {
   // "Active Ingredient" is a direct numeric entry — no raw inputs.
   const CEYENAR_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string; isCompliesDropdown?: boolean }> = [
     { heading: "Soluble in CS2",                                      inputKeys: [],                                                                      resultKey: "purity_percent",             isCompliesDropdown: true },
-    { heading: "Active Ingredient (Sulphur content) %",               inputKeys: [],                                                                      resultKey: "active_ingredient_percent" },
+    // Active Ingredient uses the purity (Gooch crucible) method: E, W1, W2.
+    { heading: "Active Ingradient (Sulphur content)",                 inputKeys: ["active_ingredient_e", "active_ingredient_w1", "active_ingredient_w2"], resultKey: "active_ingredient_percent" },
     { heading: "% Acidity as H2SO4",                                  inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"],                  resultKey: "acidity_percent" },
     { heading: "% Ash content",                                       inputKeys: ["ash_m1", "ash_m"],                                                     resultKey: "ash_percent" },
-    { heading: "% passing on wet sieve (150µ) 100 mesh",              inputKeys: ["mesh100_m", "mesh100_m_ret"],                                          resultKey: "mesh100_pct" },
-    { heading: "% passing on wet sieve (75µ) 200 mesh",               inputKeys: ["mesh200_m", "mesh200_m_ret"],                                          resultKey: "mesh200_pct" },
-    { heading: "% passing on wet sieve (45µ) 325 mesh",               inputKeys: ["mesh325_m", "mesh325_m_ret"],                                          resultKey: "mesh325_pct" },
+    // COA #202 Sr 5: Mesh size a) 100 mesh, b) 200 mesh (no 325 mesh).
+    { heading: "Mesh size",                                           inputKeys: [],                                                                      resultKey: "mesh_group" },
     { heading: "% Heat of loss at 70°C 2 hrs.",                       inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
     { heading: "Melting point °C",                                    inputKeys: [],                                                                      resultKey: "melting_point" },
   ];
@@ -639,8 +643,7 @@ export default function BatchAnalysisPage() {
     { heading: "% Purity solubility in CS2",                         inputKeys: ["purity_e", "purity_w1", "purity_w2"],                                           resultKey: "purity_percent" },
     { heading: "% Acidity as H2SO4",                                 inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"],                           resultKey: "acidity_percent" },
     { heading: "% Ash content",                                      inputKeys: ["ash_m1", "ash_m"],                                                              resultKey: "ash_percent" },
-    { heading: "% passing on wet sieve (150µ) 100 mesh",             inputKeys: ["mesh100_m", "mesh100_m_ret"],                                                   resultKey: "mesh100_pct" },
-    { heading: "% passing on wet sieve (75µ) 200 mesh",              inputKeys: ["mesh200_m", "mesh200_m_ret"],                                                   resultKey: "mesh200_pct" },
+    { heading: "Mesh size",                                          inputKeys: [],                                                                               resultKey: "mesh_group" },
     { heading: "Melting Point °C",                                   inputKeys: [],                                                                               resultKey: "melting_point" },
     { heading: "% Heat of loss at 70°C 2 hrs.",                      inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"],   resultKey: "heat_loss_percent" },
   ];
@@ -651,8 +654,7 @@ export default function BatchAnalysisPage() {
     { heading: "% Purity solubility in CS2",                         inputKeys: ["purity_e", "purity_w1", "purity_w2"],                                           resultKey: "purity_percent" },
     { heading: "% Acidity as H2SO4",                                 inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"],                           resultKey: "acidity_percent" },
     { heading: "% Ash content",                                      inputKeys: ["ash_m1", "ash_m"],                                                              resultKey: "ash_percent" },
-    { heading: "% passing on wet sieve (150µ) 100 mesh",             inputKeys: ["mesh100_m", "mesh100_m_ret"],                                                   resultKey: "mesh100_pct" },
-    { heading: "% passing on wet sieve (75µ) 200 mesh",              inputKeys: ["mesh200_m", "mesh200_m_ret"],                                                   resultKey: "mesh200_pct" },
+    { heading: "Mesh size",                                          inputKeys: [],                                                                               resultKey: "mesh_group" },
     { heading: "Melting Point °C",                                   inputKeys: [],                                                                               resultKey: "melting_point" },
     { heading: "% Heat of loss at 70°C 2 hrs.",                      inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"],   resultKey: "heat_loss_percent" },
   ];
@@ -1654,7 +1656,17 @@ export default function BatchAnalysisPage() {
                   {activeGroups.map((group) => {
                     // ── Mesh group (special: multiple result fields) ──────
                     if (group.resultKey === meshGroupKey) {
-                      const meshDefs = isCeat108
+                      const meshDefs = isCeyenar
+                        ? [
+                            { label: "a) % passing in Wet sieve(150µ)100 mesh", sampleKey: "mesh100_m", retKey: "mesh100_m_ret", resultKey: "mesh100_pct" },
+                            { label: "b) % passing in Wet sieve(75µ)200 mesh",  sampleKey: "mesh200_m", retKey: "mesh200_m_ret", resultKey: "mesh200_pct" },
+                          ]
+                        : isAvik || isExport
+                        ? [
+                            { label: "a) % passing on wet sieve (150µ) 100 mesh", sampleKey: "mesh100_m", retKey: "mesh100_m_ret", resultKey: "mesh100_pct" },
+                            { label: "b) % passing on wet sieve (75µ) 200 mesh",  sampleKey: "mesh200_m", retKey: "mesh200_m_ret", resultKey: "mesh200_pct" },
+                          ]
+                        : isCeat108
                         ? [
                             { label: "a) % residue on wet sieve(150µ) 100 mesh", sampleKey: "mesh100_m", retKey: "mesh100_m_ret", resultKey: "mesh100_pct" },
                             { label: "b) % residue on wet sieve(75µ) 200 mesh",  sampleKey: "mesh200_m", retKey: "mesh200_m_ret", resultKey: "mesh200_pct" },

@@ -313,8 +313,20 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
 
   // body rows
   for (const r of snap.rows) {
+    // Mesh group (a/b/c): a "Mesh size" heading row with the Sr. No. first,
+    // as on the issued COAs; the sub-rows below carry "a)", "b)", ... labels.
+    if (r.sub === "a") {
+      const hTop = ctx.y;
+      const hBot = hTop - 16;
+      text(ctx, String(r.sr), xSr + 3, hTop - 11, 7, reg);
+      text(ctx, "Mesh size", xParam + 4, hTop - 11, 7, reg);
+      for (let i = 1; i < nB; i++) vline(ctx, xActual + i * wActualCol, hBot, hTop, 0.4, faint);
+      hline(ctx, left, right, hBot, 0.5, faint);
+      ctx.y = hBot;
+    }
+
     // C5: Heat loss label — append container type and temperature when set
-    let rowLabel = r.label;
+    let rowLabel = r.sub ? `${r.sub}) ${r.label.replace(/^[a-d]\)\s*/, "")}` : r.label;
     if (r.containerType && /heat.loss|heat.of.loss/i.test(r.label)) {
       const temp = r.heatLossTemp ?? 70;
       rowLabel = r.label.replace(/\(.*?\)/, `(${temp}°C / 2 hrs.)`);
@@ -333,7 +345,7 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
     const baseY = top - 11;
 
     // Sr number (only on first sub-row of a mesh group; show "4" with a/b/c)
-    const srTxt = r.sub ? `${r.sr}${r.sub})` : String(r.sr);
+    const srTxt = r.sub ? "" : String(r.sr);
     text(ctx, srTxt, xSr + 3, baseY, 7, reg);
 
     // Sulphur purity (CS2 solubility) is the key result: bold the row.

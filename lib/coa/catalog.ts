@@ -287,7 +287,7 @@ export const COA_CATALOG: CoaCatalogRow[] = [
       { field: "insoluble_pct_bridgestone", decimals: 3, method: "ZEN-Z-ZAI-551-109.1,IS-6655" }
     ] },
   // Ceyenar prints "Active Ingredient (Sulphur content)" right after Soluble in CS2.
-  { sr: 1,  defaultLabel: "Active Ingredient (Sulphur content)", qcSourceField: "active_ingredient_percent", decimals: 2, method: METHOD_IS_6655 },
+  { sr: 1,  defaultLabel: "Active Ingradient (Sulphur content)", qcSourceField: "active_ingredient_percent", decimals: 2, method: METHOD_IS_6655 },
   { sr: 2,  defaultLabel: "% Acidity as H2SO4",                qcSourceField: "acidity_percent", decimals: 4, method: METHOD_IS_6655,
     // Bridgestone (WE-10 / WE-15) specs "Free acid (as H2SO4)" measured by its
     // own method (mL x F x 0.00049 / W x 100); printed at stored precision.

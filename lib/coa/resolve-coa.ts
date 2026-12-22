@@ -233,12 +233,30 @@ export function resolveCoa(
   // C3: Renumber Sr. No. sequentially (1..n) over the printed rows only.
   // Hidden rows are excluded so there are no gaps. Mesh sub-rows (a/b/c/d)
   // share the Sr. number of their group and must NOT increment the counter.
+  // Two or more consecutive mesh rows form one "Mesh size" group printed as
+  // a) / b) / c) under a single Sr. No., as on the issued COAs (MRF, CEAT,
+  // Ceyenar, Rubber). A lone mesh row, and the Bridgestone / Jayam layouts
+  // (separate numbered rows), stay as normal rows.
+  const groupMesh = partyCode !== "WE-10" && partyCode !== "WE-15" && partyCode !== "Jayam";
+  const isMeshRow = (r: ResolvedRow) => /^mesh\d+_pct$/.test(r.qcSourceField ?? "");
+  const flat = rows.map((r) => ({ ...r, sub: undefined as ResolvedRow["sub"] }));
+  const renumberedRows: ResolvedRow[] = [];
   let srCounter = 0;
-  const renumberedRows = rows.map((r, i) => {
-    const isMeshSub = r.sub != null && i > 0 && rows[i - 1].sr === r.sr;
-    if (!isMeshSub) srCounter += 1;
-    return { ...r, sr: srCounter };
-  });
+  for (let i = 0; i < flat.length; i++) {
+    srCounter += 1;
+    if (groupMesh && isMeshRow(flat[i])) {
+      let j = i;
+      while (j < flat.length && isMeshRow(flat[j])) j++;
+      const run = flat.slice(i, j);
+      const subs = ["a", "b", "c", "d"] as const;
+      run.forEach((m, k) => renumberedRows.push({
+        ...m, sr: srCounter, sub: run.length > 1 ? subs[k] : undefined,
+      }));
+      i = j - 1;
+      continue;
+    }
+    renumberedRows.push({ ...flat[i], sr: srCounter });
+  }
 
   const lotNos = Array.from(
     new Set(batches.map((b) => b.lotNo).filter((x): x is string => !!x && x.trim() !== "")),

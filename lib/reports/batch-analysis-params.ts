@@ -27,7 +27,7 @@ export interface BatchAnalysisParam {
  */
 export const BATCH_ANALYSIS_PARAMS: BatchAnalysisParam[] = [
   { resultKey: "purity_percent",        label: "Purity / Solubility in CS2", unit: "%",  rawInputs: ["purity_e", "purity_w1", "purity_w2"] },
-  { resultKey: "active_ingredient_percent", label: "Active Ingredient (Sulphur Content)", unit: "%", rawInputs: [] },
+  { resultKey: "active_ingredient_percent", label: "Active Ingradient (Sulphur content)", unit: "%", rawInputs: ["active_ingredient_e", "active_ingredient_w1", "active_ingredient_w2"] },
   { resultKey: "insolubility_toluene",  label: "Insolubility in Toluene",    unit: "%",  rawInputs: [] },
   { resultKey: "acidity_percent",       label: "Acidity (as H2SO4)",         unit: "%",  rawInputs: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"] },
   // Bridgestone only: replaces Acidity (own method - mL x F x 0.00049 / W x 100)
@@ -66,6 +66,9 @@ const RAW_INPUT_LABELS: Record<string, string> = {
   purity_e: "Empty Gooch Crucible with Sintered Disc Weight (G4), E (g)",
   purity_w1: "Sample taken W1 (g)",
   purity_w2: "Empty + residue W2 (g)",
+  active_ingredient_e: "Empty Gooch Crucible with Sintered Disc Weight (G4), E (g)",
+  active_ingredient_w1: "Sample taken W1 (g)",
+  active_ingredient_w2: "Empty + residue W2 (g)",
   ash_m1: "Residue M1 (g)",
   ash_m: "Sample M (g)",
   acidity_v1: "Titre material V1 (mL)",
@@ -263,7 +266,6 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
     "ash_percent",
     "mesh100_pct",
     "mesh200_pct",
-    "mesh325_pct",
     "heat_loss_percent",
     "melting_point",
   ],
