@@ -344,6 +344,24 @@ export default function GenerateCoaPage() {
 
   const canSubmit = formValid && !!preview?.canGenerate && !blockingReason && !submitting;
 
+  // ── "Still to fill" checklist shown beside the form ───────────────────────
+  const checklist: Array<{ id: string; label: string; done: boolean }> = [
+    { id: "f-batch",   label: "Batch No(s)",       done: batches.length > 0 },
+    { id: "f-party",   label: "Party / customer",  done: !!partyCode },
+    { id: "f-doc",     label: docKind,             done: docValue.trim() !== "" },
+    { id: "f-vehicle", label: "Vehicle No.",       done: vehicleNo.trim() !== "" },
+    { id: "f-qty",     label: "Quantity (MT)",     done: quantityMt.trim() !== "" && Number(quantityMt) > 0 },
+    { id: "f-ship",    label: "Ship-to address",   done: resolvedShipTo !== "" },
+  ];
+  const pendingItems = checklist.filter((x) => !x.done);
+  const doneCount = checklist.length - pendingItems.length;
+  const goToField = (id: string) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    (el.querySelector("input, select, textarea") as HTMLElement | null)?.focus();
+  };
+
   // Only values the chemist actually changed are sent (any printed field).
   const buildOverrides = () =>
     (preview?.rows ?? []).map((r, i) => {
@@ -560,6 +578,27 @@ export default function GenerateCoaPage() {
   // ── main form ─────────────────────────────────────────────────────────────
   return (
     <div className="module-wrap">
+      <style>{`
+        .coa-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; max-width: 1320px; margin: 0 auto; align-items: start; }
+        @media (max-width: 960px) { .coa-layout { grid-template-columns: 1fr; } .coa-aside { position: static !important; order: -1; } }
+        .coa-top label { display: block; font-size: 14px; font-weight: 800; color: var(--ink); margin-bottom: 6px; letter-spacing: 0.01em; }
+        .coa-top input, .coa-top select, .coa-top textarea { font-size: 16px; font-weight: 700; padding: 11px 13px; border: 2px solid var(--line, #cfc9bd); border-radius: 8px; width: 100%; box-sizing: border-box; }
+        .coa-top input:focus, .coa-top select:focus, .coa-top textarea:focus { outline: none; border-color: var(--accent, #b5541d); box-shadow: 0 0 0 3px rgba(181, 84, 29, 0.18); }
+        .coa-top .btn { font-size: 15px; font-weight: 800; padding: 11px 20px; }
+        .coa-top .req { color: #c0392b; margin-left: 2px; }
+        .coa-top .req-empty input, .coa-top .req-empty select, .coa-top .req-empty textarea { border-color: #e0a15e; background: #fffaf2; }
+        .coa-sec { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 800; color: var(--ink); margin: 6px 0 14px; padding-bottom: 8px; border-bottom: 2px solid var(--line, #e2dccf); }
+        .coa-sec span.num { display: inline-flex; width: 26px; height: 26px; border-radius: 50%; background: var(--accent, #b5541d); color: #fff; align-items: center; justify-content: center; font-size: 13px; }
+        .coa-aside { position: sticky; top: 16px; }
+        .coa-aside .item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 9px 10px; border-radius: 8px; border: 1px solid transparent; background: none; font-size: 14px; font-weight: 700; cursor: pointer; color: var(--ink); }
+        .coa-aside .item:hover { background: var(--bg-soft, #f3efe6); }
+        .coa-aside .dot { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex: none; }
+        .coa-aside .todo .dot { border: 2px solid #e0a15e; color: transparent; }
+        .coa-aside .ok { color: #2e7d32; }
+        .coa-aside .ok .dot { background: #2e7d32; color: #fff; border: 2px solid #2e7d32; }
+        .coa-aside .bar { height: 8px; border-radius: 6px; background: var(--line, #e6e0d3); overflow: hidden; margin: 8px 0 12px; }
+        .coa-aside .bar > div { height: 100%; background: #2e7d32; transition: width 0.25s; }
+      `}</style>
       <div className="module-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <div>
           <div className="title">📄 Generate COA</div>
@@ -572,9 +611,12 @@ export default function GenerateCoaPage() {
         )}
       </div>
 
-      <div className="module-card" style={{ maxWidth: 980, margin: "0 auto" }}>
+      <div className="coa-layout">
+      <div className="module-card" style={{ maxWidth: 980, width: "100%", margin: 0 }}>
         {/* ── Manual inputs ── */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+        <div className="coa-top">
+        <div className="coa-sec"><span className="num">1</span> Document details</div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
           <div>
             <label>Document type</label>
             <div style={{ display: "flex", gap: 8 }}>
@@ -585,8 +627,8 @@ export default function GenerateCoaPage() {
               ))}
             </div>
           </div>
-          <div>
-            <label>{docKind}</label>
+          <div id="f-doc" className={docValue.trim() === "" ? "req-empty" : ""}>
+            <label>{docKind} <span className="req">*</span></label>
             <input type="text" value={docValue}
               onChange={(e) => setDocValue(e.target.value)}
               onBlur={() => audit.record("doc_value", docValue)} />
@@ -610,14 +652,14 @@ export default function GenerateCoaPage() {
             </>
           )}
 
-          <div>
-            <label>Vehicle No.</label>
+          <div id="f-vehicle" className={vehicleNo.trim() === "" ? "req-empty" : ""}>
+            <label>Vehicle No. <span className="req">*</span></label>
             <input type="text" value={vehicleNo}
               onChange={(e) => setVehicleNo(e.target.value)}
               onBlur={() => audit.record("vehicle_no", vehicleNo)} />
           </div>
-          <div>
-            <label>Quantity (MT, total)</label>
+          <div id="f-qty" className={quantityMt.trim() === "" || !(Number(quantityMt) > 0) ? "req-empty" : ""}>
+            <label>Quantity (MT, total) <span className="req">*</span></label>
             <NumericInput allowDecimal={true} min="0" value={quantityMt}
               onChange={(e) => setQuantityMt(e.target.value)}
               onBlur={() => audit.record("quantity_mt", quantityMt)} />
@@ -648,8 +690,9 @@ export default function GenerateCoaPage() {
         </div>
 
         {/* ── Batches ── */}
-        <div style={{ marginTop: 16 }}>
-          <label>Batch No(s) — add up to {MAX_BATCHES_PER_COA}</label>
+        <div className="coa-sec" style={{ marginTop: 26 }}><span className="num">2</span> Batches</div>
+        <div id="f-batch" className={batches.length === 0 ? "req-empty" : ""}>
+          <label>Batch No(s) — add up to {MAX_BATCHES_PER_COA} <span className="req">*</span></label>
           <div style={{ display: "flex", gap: 8 }}>
             <input type="text" value={batchInput}
               placeholder="e.g. 347"
@@ -682,9 +725,10 @@ export default function GenerateCoaPage() {
         </div>
 
         {/* ── Party + ship-to ── */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginTop: 16 }}>
-          <div>
-            <label>Party / customer</label>
+        <div className="coa-sec" style={{ marginTop: 26 }}><span className="num">3</span> Customer &amp; address</div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
+          <div id="f-party" className={!partyCode ? "req-empty" : ""}>
+            <label>Party / customer <span className="req">*</span></label>
             <select value={partyCode} onChange={(e) => {
               const p = e.target.value;
               setPartyCode(p);
@@ -704,8 +748,8 @@ export default function GenerateCoaPage() {
               </div>
             )}
           </div>
-          <div>
-            <label>Ship-to</label>
+          <div id="f-ship" className={resolvedShipTo === "" ? "req-empty" : ""}>
+            <label>Ship-to <span className="req">*</span></label>
             <select value={shipToSel} onChange={(e) => setShipToSel(e.target.value)}>
               <option value="">{preview?.defaultShipTo ? "Party default" : "— select —"}</option>
               {effectiveShipToOptions.map((o) => (
@@ -726,6 +770,7 @@ export default function GenerateCoaPage() {
           </div>
         </div>
 
+        </div>
         {/* ── Derived read-only preview strip ── */}
         {preview && (
           <div style={{ marginTop: 12, fontSize: 12, color: "var(--ink-soft)" }}>
@@ -850,6 +895,36 @@ export default function GenerateCoaPage() {
             {submitting ? "Generating…" : "Generate & email COA"}
           </button>
         </div>
+      </div>
+
+      {/* ── Side checklist: what is still left to fill ── */}
+      <aside className="module-card coa-aside" aria-label="Checklist">
+        <div style={{ fontSize: 15, fontWeight: 800 }}>Checklist</div>
+        <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-soft)", marginTop: 2 }}>
+          {pendingItems.length === 0 ? "All required fields filled" : `${doneCount} of ${checklist.length} filled · ${pendingItems.length} left`}
+        </div>
+        <div className="bar"><div style={{ width: `${(doneCount / checklist.length) * 100}%` }} /></div>
+        {checklist.map((x) => (
+          <button key={x.id} type="button" className={`item ${x.done ? "ok" : "todo"}`} onClick={() => goToField(x.id)}>
+            <span className="dot">{x.done ? "✓" : "•"}</span>
+            <span>{x.label}</span>
+            {!x.done && <span style={{ marginLeft: "auto", fontSize: 11, color: "#b36b00" }}>Fill</span>}
+          </button>
+        ))}
+        {pendingItems.length === 0 && blockingReason && (
+          <div style={{ marginTop: 12, padding: 10, borderRadius: 8, background: "#fdecea", color: RED, fontSize: 13, fontWeight: 700 }}>
+            ⛔ {blockingReason}
+          </div>
+        )}
+        {canSubmit && (
+          <div style={{ marginTop: 12, padding: 10, borderRadius: 8, background: "#e8f5e9", color: "#2e7d32", fontSize: 13, fontWeight: 800 }}>
+            ✓ Ready to generate
+          </div>
+        )}
+        <div style={{ marginTop: 12, fontSize: 12, color: "var(--ink-soft)", fontWeight: 600, lineHeight: 1.5 }}>
+          Optional: COA date, Code No., Test Report No. (the next number is used if left blank).
+        </div>
+      </aside>
       </div>
 
       {/* ── C8: list of COAs generated so far ── */}
