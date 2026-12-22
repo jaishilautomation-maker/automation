@@ -264,12 +264,17 @@ export function buildBatchAnalysisEmail(d: BatchAnalysisEmailArgs): { subject: s
   const paramBlocks = params
     .map((p) => {
       const isPassing = d.passingKeys?.has(p.resultKey) === true;
+      const isMesh = /^mesh\d+_pct$/.test(p.resultKey);
       let resultVal = tr[p.resultKey];
-      // For passing-basis rows (MRF mesh), display 100 - retained as % passing
+      // Passing-basis mesh rows: show 100 - retained at the stored decimals,
+      // same as the Batch Analysis form (0.05 retained → 99.95 passing).
       if (isPassing && resultVal !== undefined && resultVal !== null && resultVal !== "") {
-        const retained = parseFloat(String(resultVal));
-        if (!isNaN(retained)) resultVal = (100 - retained).toFixed(4);
+        const s = String(resultVal);
+        const retained = parseFloat(s);
+        const dp = s.includes(".") ? s.length - s.indexOf(".") - 1 : 0;
+        if (!isNaN(retained)) resultVal = (100 - retained).toFixed(dp);
       }
+      const basisTag = isPassing ? " (passing)" : isMesh && d.partyCode ? " (residue)" : "";
       const rawRows = p.rawInputs
         .filter((k) => tr[k] !== undefined && tr[k] !== null && tr[k] !== "")
         .map(
@@ -287,7 +292,7 @@ export function buildBatchAnalysisEmail(d: BatchAnalysisEmailArgs): { subject: s
           : "—";
       return `
         <tr style="border-top:1px solid #e0e0e0">
-          <td style="padding:6px 8px;font-weight:700">${p.label}${isPassing ? " (passing)" : ""}</td>
+          <td style="padding:6px 8px;font-weight:700">${p.label}${basisTag}</td>
           <td style="padding:6px 8px;font-weight:700">${resultDisplay}</td>
         </tr>
         ${rawRows}`;

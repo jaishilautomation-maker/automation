@@ -290,11 +290,8 @@ export default function BatchAnalysisPage() {
     const st = statusFor(paramKey, raw);
     const color = st === "pass" ? "var(--ok)" : st === "fail" ? "#c0392b" : "var(--ink-soft)";
     const label = st === "pass" ? "✓ Pass" : st === "fail" ? "✗ Fail" : "—";
-    // For passing-basis rows, show the derived % passing value in the badge
-    const displayVal = (() => {
-      if (!spec.display_as_passing || raw === "" || isNaN(parseFloat(raw))) return null;
-      return (100 - parseFloat(raw)).toFixed(4);
-    })();
+    // Passing-basis rows already show % passing in the field itself.
+    const displayVal: string | null = null;
     return (
       <div style={{ fontSize: 12, lineHeight: 1.4 }}>
         <div style={{ color: "var(--ink-soft)" }}>
@@ -346,6 +343,27 @@ export default function BatchAnalysisPage() {
   const passingKeys = new Set(
     specs.filter(s => s.display_as_passing).map(s => s.parameter)
   );
+
+  // Mesh result fields (mesh100_pct, mesh200_pct, ...) are always STORED as
+  // % retained. On screen they follow the party's document: passing-basis
+  // parties see % passing (100 - retained, e.g. 99.95), residue-basis parties
+  // see % residue (e.g. 0.05). The COA and Excel report convert the same way.
+  const meshMatch = (key: string) => key.match(/^mesh(\d+)_pct$/);
+  const viewValue = (key: string): string => {
+    const raw = values[key] ?? "";
+    if (!meshMatch(key) || !passingKeys.has(key) || raw.trim() === "") return raw;
+    const v = parseFloat(raw);
+    if (isNaN(v)) return raw;
+    const dp = raw.includes(".") ? raw.length - raw.indexOf(".") - 1 : 0;
+    return (100 - v).toFixed(dp);
+  };
+  const viewDef = (def: QcTestDefinition): QcTestDefinition => {
+    const m = meshMatch(def.test_key);
+    const override = getLabelOverride(def.test_key, def.label);
+    if (!m || override !== def.label || !partyCode) return { ...def, label: override };
+    const basis = passingKeys.has(def.test_key) ? "passing" : "residue";
+    return { ...def, label: `${m[1]} Mesh: % ${basis}` };
+  };
 
   // ── Bridgestone: explicit field groups (heading + inputs + result) ──────
   // Defined here so the render section can iterate them directly in COA order.
@@ -1378,8 +1396,8 @@ export default function BatchAnalysisPage() {
                 const renderField = (def: QcTestDefinition) => (
                   <QcFieldRenderer
                     key={def.id}
-                    def={{ ...def, label: getLabelOverride(def.test_key, def.label) }}
-                    value={values[def.test_key] ?? ""}
+                    def={viewDef(def)}
+                    value={viewValue(def.test_key)}
                     onChange={handleChange}
                     onBlur={(key, val) => audit.record(key, val)}
                     specBadge={partyCode ? buildSpecBadge(def.test_key) : null}
@@ -1445,8 +1463,8 @@ export default function BatchAnalysisPage() {
                   const renderField = (def: QcTestDefinition) => (
                     <QcFieldRenderer
                       key={def.id}
-                      def={def}
-                      value={values[def.test_key] ?? ""}
+                      def={viewDef(def)}
+                      value={viewValue(def.test_key)}
                       onChange={handleChange}
                       onBlur={(key, val) => audit.record(key, val)}
                       specBadge={partyCode ? buildSpecBadge(def.test_key) : null}
@@ -1483,7 +1501,7 @@ export default function BatchAnalysisPage() {
                       {/* a) 100 mesh */}
                       <div style={{ marginLeft: 16, marginTop: 8 }}>
                         <div style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-soft)", marginBottom: 4 }}>
-                          a) % passing on wet sieve (150µ) 100 mesh
+                          a) % residue on wet sieve (150µ) 100 mesh
                         </div>
                         {mesh100InputDefs.map(d => renderField(d))}
                         {mesh100Def && renderField(mesh100Def)}
@@ -1491,7 +1509,7 @@ export default function BatchAnalysisPage() {
                       {/* b) 200 mesh */}
                       <div style={{ marginLeft: 16, marginTop: 12 }}>
                         <div style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-soft)", marginBottom: 4 }}>
-                          b) % passing on wet sieve (75µ) 200 mesh
+                          b) % residue on wet sieve (75µ) 200 mesh
                         </div>
                         {mesh200InputDefs.map(d => renderField(d))}
                         {mesh200Def && renderField(mesh200Def)}
@@ -1499,7 +1517,7 @@ export default function BatchAnalysisPage() {
                       {/* c) 325 mesh */}
                       <div style={{ marginLeft: 16, marginTop: 12 }}>
                         <div style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-soft)", marginBottom: 4 }}>
-                          c) % passing on wet sieve (45µ) 325 mesh
+                          c) % residue on wet sieve (45µ) 325 mesh
                         </div>
                         {mesh325InputDefs.map(d => renderField(d))}
                         {mesh325Def && renderField(mesh325Def)}
@@ -1526,8 +1544,8 @@ export default function BatchAnalysisPage() {
                 const renderField = (def: QcTestDefinition) => (
                   <QcFieldRenderer
                     key={def.id}
-                    def={def}
-                    value={values[def.test_key] ?? ""}
+                    def={viewDef(def)}
+                    value={viewValue(def.test_key)}
                     onChange={handleChange}
                     onBlur={(key, val) => audit.record(key, val)}
                     specBadge={partyCode ? buildSpecBadge(def.test_key) : null}
@@ -1591,8 +1609,8 @@ export default function BatchAnalysisPage() {
               const renderQcField = (def: QcTestDefinition) => (
                 <QcFieldRenderer
                   key={def.id}
-                  def={def}
-                  value={values[def.test_key] ?? ""}
+                  def={viewDef(def)}
+                  value={viewValue(def.test_key)}
                   onChange={handleChange}
                   onBlur={(key, val) => audit.record(key, val)}
                   specBadge={partyCode ? buildSpecBadge(def.test_key) : null}
@@ -1764,8 +1782,8 @@ export default function BatchAnalysisPage() {
 
                 const fieldEl = (
                   <QcFieldRenderer
-                    def={{ ...def, label: getLabelOverride(def.test_key, def.label) }}
-                    value={values[def.test_key] ?? ""}
+                    def={viewDef(def)}
+                    value={viewValue(def.test_key)}
                     onChange={handleChange}
                     onBlur={(key, val) => audit.record(key, val)}
                     specBadge={partyCode ? buildSpecBadge(def.test_key) : null}
@@ -1791,7 +1809,6 @@ export default function BatchAnalysisPage() {
                 const hasInputs = (values[mKey] ?? "").trim() !== "" && (values[mRetKey] ?? "").trim() !== "";
                 const valid = hasInputs && M > 0 && m >= 0 && m <= M;
                 const w2        = valid ? (M - m).toFixed(4) : "—";
-                const passingPct = valid ? ((M - m) / M * 100).toFixed(4) : "—";
                 const meshNum   = meshPctMatch![1];
 
                 return (
@@ -1813,15 +1830,7 @@ export default function BatchAnalysisPage() {
                             {w2}
                           </div>
                         </div>
-                        <div>
-                          <span style={{ color: "var(--ink-soft)" }}>
-                            {meshNum} Mesh: % passing (%)
-                          </span>
-                          <span style={{ color: "var(--ok)", fontWeight: 700, marginLeft: 6 }}>— auto</span>
-                          <div style={{ fontWeight: 700, fontSize: 15, color: valid ? "var(--ok)" : "var(--warn)" }}>
-                            {passingPct}
-                          </div>
-                        </div>
+
                       </div>
                       {hasInputs && !valid && (
                         <div style={{ fontSize: 11, color: "var(--warn)", marginTop: 4 }}>
