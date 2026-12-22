@@ -120,6 +120,42 @@ const OIL_DENSITY_MIN = 0.850;
 const OIL_DENSITY_MAX = 0.880;
 
 // Small inline spec + pass/fail badge (mirrors the crude sulphur badge layout).
+/**
+ * Appearance dropdown: fixed options plus "Other…", which opens a text box.
+ * The stored value is the chosen option or the typed text.
+ */
+function AppearanceSelect({ options, value, onChange, onCommit }: {
+  options: string[];
+  value: string;
+  onChange: (v: string) => void;
+  onCommit?: (v: string) => void;
+}) {
+  const [other, setOther] = useState(false);
+  const isOther = other || (value !== "" && !options.includes(value));
+  return (
+    <>
+      <select
+        value={isOther ? "__other__" : value}
+        onChange={e => {
+          const v = e.target.value;
+          if (v === "__other__") { setOther(true); onChange(""); }
+          else { setOther(false); onChange(v); onCommit?.(v); }
+        }}
+      >
+        <option value="">— Select —</option>
+        {options.map(o => <option key={o} value={o}>{o}</option>)}
+        <option value="__other__">Other…</option>
+      </select>
+      {isOther && (
+        <input type="text" placeholder="Type appearance" style={{ marginTop: 6 }}
+          value={value}
+          onChange={e => onChange(e.target.value)}
+          onBlur={e => onCommit?.(e.target.value)} />
+      )}
+    </>
+  );
+}
+
 function SpecBadge({ specText, status, needsVerification }: {
   specText: string;
   status: RiskStatus;
@@ -236,6 +272,11 @@ export default function RmQcPage() {
   const [oilVolume, setOilVolume]           = useState(d0?.oilVolume ?? "");
   const [oilViscosity, setOilViscosity]     = useState(d0?.oilViscosity ?? "");
   const [oilSubmitting, setOilSubmitting]   = useState(false);
+  // Oil QC already saved for the typed batch number: its values are loaded
+  // back and Save updates that record (same as Crude Sulphur invoices).
+  const [existingOilQc, setExistingOilQc]   = useState<{ id: string; testDate: string } | null>(null);
+  const [oilLookingUp, setOilLookingUp]     = useState(false);
+  const oilLoadedRef = useRef(false);
 
   const oilDensity = (parseFloat(oilMass) && parseFloat(oilVolume))
     ? (parseFloat(oilMass) / parseFloat(oilVolume)).toFixed(4)
@@ -742,6 +783,46 @@ export default function RmQcPage() {
   }, [crudeInvoiceNumber, activeFactory, user, materialId, supabase]);
 
   // ---------------------------------------------------------------------------
+  // A-20/1 Oil: typed batch number that already has an Oil QC → load it back.
+  // Oil QC rows have material_id NULL (oil has no materials row).
+  // ---------------------------------------------------------------------------
+  const resolveOilBatch = useCallback(async () => {
+    const bn = oilBatchNumber.trim();
+    setExistingOilQc(null);
+    if (!bn || !activeFactory) return;
+    setOilLookingUp(true);
+    try {
+      const { data: b } = await supabase.from("batches").select("id")
+        .eq("factory_id", activeFactory.id).eq("batch_number", bn).maybeSingle();
+      const { data: prev } = b
+        ? await supabase.from("rm_qc").select("id, test_date, test_results, remarks")
+            .eq("batch_id", b.id).eq("factory_id", activeFactory.id).is("material_id", null)
+            .order("submitted_at", { ascending: false }).limit(1).maybeSingle()
+        : { data: null };
+      if (prev) {
+        const tr = (prev.test_results ?? {}) as Record<string, unknown>;
+        const s = (k: string) => (tr[k] == null ? "" : String(tr[k]));
+        setOilAppearance(s("appearance"));
+        setOilMass(s("mass_g"));
+        setOilVolume(s("volume_ml"));
+        setOilViscosity(s("viscosity"));
+        setAnalysisBy(s(ANALYSIS_BY_KEY));
+        if (prev.test_date) setTestDate(String(prev.test_date));
+        setRemarks((prev.remarks as string | null) ?? "");
+        setExistingOilQc({ id: prev.id as string, testDate: String(prev.test_date ?? "") });
+        oilLoadedRef.current = true;
+      } else if (oilLoadedRef.current) {
+        // Moved from a saved batch to a new one: don't carry its values over.
+        setOilAppearance(""); setOilMass(""); setOilVolume(""); setOilViscosity("");
+        setAnalysisBy(""); setRemarks("");
+        oilLoadedRef.current = false;
+      }
+    } finally {
+      setOilLookingUp(false);
+    }
+  }, [oilBatchNumber, activeFactory, supabase]);
+
+  // ---------------------------------------------------------------------------
   // Submit (non-Sulphur Powder materials)
   // ---------------------------------------------------------------------------
   const handleSubmit = async () => {
@@ -1129,15 +1210,34 @@ export default function RmQcPage() {
                     return (
                       <div key={def.id}>
                         {section && section !== prevSection && <QcSectionHeader label={section} />}
-                        <QcFieldRenderer
-                          def={labelUnderSection(def, section)}
-                          value={values[def.test_key] ?? ""}
-                          onChange={handleChange}
-                          onBlur={(key, val) => audit.record(key, val)}
-                          allValues={values}
-                          specBadge={crudeSpecs.length > 0 ? buildCrudeSpecBadge(def.test_key) : null}
-                          photoUploadProps={photoProps}
-                        />
+                        {def.test_key === "appearance" ? (
+                          <div style={{ display: "flex", gap: 12, alignItems: "flex-end" }}>
+                            <div style={{ flex: "1 1 auto", minWidth: 0 }}>
+                              <label>{labelUnderSection(def, section).label}</label>
+                              <AppearanceSelect
+                                options={["Yellow Powder"]}
+                                value={values["appearance"] ?? ""}
+                                onChange={v => handleChange("appearance", v)}
+                                onCommit={v => audit.record("appearance", v)}
+                              />
+                            </div>
+                            {crudeSpecs.length > 0 && (
+                              <div style={{ flex: "0 0 auto", minWidth: 150, paddingBottom: 2 }}>
+                                {buildCrudeSpecBadge("appearance")}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <QcFieldRenderer
+                            def={labelUnderSection(def, section)}
+                            value={values[def.test_key] ?? ""}
+                            onChange={handleChange}
+                            onBlur={(key, val) => audit.record(key, val)}
+                            allValues={values}
+                            specBadge={crudeSpecs.length > 0 ? buildCrudeSpecBadge(def.test_key) : null}
+                            photoUploadProps={photoProps}
+                          />
+                        )}
                       </div>
                     );
                   })}
@@ -1191,7 +1291,16 @@ export default function RmQcPage() {
 
           <label>Batch Number *</label>
           <input type="text" placeholder="e.g. OIL-260824-001"
-            value={oilBatchNumber} onChange={e => setOilBatchNumber(e.target.value)} />
+            value={oilBatchNumber}
+            onChange={e => { setOilBatchNumber(e.target.value); setExistingOilQc(null); }}
+            onBlur={() => void resolveOilBatch()}
+            onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void resolveOilBatch(); } }} />
+          {oilLookingUp && <div className="field-hint">Looking up batch…</div>}
+          {!oilLookingUp && existingOilQc && (
+            <div className="field-hint" style={{ color: "var(--ok)" }}>
+              {`✓ Oil QC already saved for this batch${existingOilQc.testDate ? ` (${existingOilQc.testDate})` : ""} — values loaded below. Saving will update it.`}
+            </div>
+          )}
 
           <h3 style={{ marginTop: 16 }}>Test Details</h3>
           <div className="row2">
@@ -1223,8 +1332,11 @@ export default function RmQcPage() {
           <div style={{ display: "flex", gap: 12, alignItems: "flex-end" }}>
             <div style={{ flex: "1 1 auto", minWidth: 0 }}>
               <label>Appearance</label>
-              <input type="text" placeholder="Clear & Bright"
-                value={oilAppearance} onChange={e => setOilAppearance(e.target.value)} />
+              <AppearanceSelect
+                options={["Clear and bright"]}
+                value={oilAppearance}
+                onChange={setOilAppearance}
+              />
             </div>
             <div style={{ flex: "0 0 auto", minWidth: 150, paddingBottom: 2 }}>
               <SpecBadge specText="Clear &amp; Bright" status={oilAppearanceStatus} />
@@ -1258,8 +1370,8 @@ export default function RmQcPage() {
 
           <div style={{ marginTop: 12, display: "flex", gap: 12, alignItems: "flex-end" }}>
             <div style={{ flex: "1 1 auto", minWidth: 0 }}>
-              <label>Viscosity</label>
-              <NumericInput allowDecimal={true} placeholder="Viscosity value"
+              <label>Viscosity (sec)</label>
+              <NumericInput allowDecimal={true} placeholder="e.g. 28"
                 value={oilViscosity} onChange={e => setOilViscosity(e.target.value)} />
             </div>
             <div style={{ flex: "0 0 auto", minWidth: 150, paddingBottom: 2 }}>
@@ -1339,19 +1451,32 @@ export default function RmQcPage() {
                   : oilOverallStatus === "fail" ? "FAIL" : "";
                 if (oilResult) testResults["spec_result"] = oilResult;
 
-                const { data: oilRow, error } = await supabase.from("rm_qc").insert({
-                  batch_id: bId,
-                  factory_id: activeFactory.id,
-                  material_id: null,
-                  chemist_id: user.id,
-                  test_date: testDate,
-                  appearance: oilAppearance || null,
-                  appearance_ok: null,
-                  test_results: testResults,
-                  remarks: oilRemarks,
-                }).select("id").single();
+                // Batch already has an Oil QC (loaded on lookup) → update it in place.
+                const oilUpdatingId = existingOilQc && batchRow?.id === bId ? existingOilQc.id : null;
+                const { data: oilRow, error } = oilUpdatingId
+                  ? await supabase.from("rm_qc").update({
+                      test_date: testDate,
+                      appearance: oilAppearance || null,
+                      test_results: testResults,
+                      remarks: oilRemarks,
+                      updated_by: user.id,
+                    }).eq("id", oilUpdatingId).select("id").single()
+                  : await supabase.from("rm_qc").insert({
+                      batch_id: bId,
+                      factory_id: activeFactory.id,
+                      material_id: null,
+                      chemist_id: user.id,
+                      test_date: testDate,
+                      appearance: oilAppearance || null,
+                      appearance_ok: null,
+                      test_results: testResults,
+                      remarks: oilRemarks,
+                    }).select("id").single();
 
-                if (error || !oilRow) { showToast("Could not save: " + (error?.message ?? "unknown"), true); return; }
+                if (error || !oilRow) {
+                  const hint = oilUpdatingId ? " (no permission to update this record — ask admin to apply migration 104)" : "";
+                  showToast("Could not save: " + (error?.message ?? "unknown") + hint, true); return;
+                }
                 await audit.flush(supabase, user.id, "rm_qc", oilRow.id);
                 // Fire-and-forget: generate + email the incoming-inspection report.
                 void notifyReport({ source: "rm_qc", recordId: oilRow.id });
@@ -1409,7 +1534,9 @@ export default function RmQcPage() {
                   },
                 });
 
-                showToast("Oil QC saved ✓");
+                showToast(oilUpdatingId ? "Oil QC updated ✓" : "Oil QC saved ✓");
+                setExistingOilQc(null);
+                oilLoadedRef.current = false;
                 setOilBatchNumber(""); setOilAppearance("");
                 setOilMass(""); setOilVolume(""); setOilViscosity("");
                 setRemarks(""); setAnalysisBy("");

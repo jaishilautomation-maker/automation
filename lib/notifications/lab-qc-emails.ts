@@ -41,16 +41,26 @@ function table(rows: [string, string][]): string {
 }
 
 /** Render a JSONB test_results object as a readable table. */
+/** Display label (and unit suffix) for result keys whose raw name is unclear. */
+const RESULT_LABELS: Record<string, { label: string; suffix?: string }> = {
+  viscosity: { label: "Viscosity (sec)", suffix: " sec" },
+};
+
 function testResultsTable(tr: Record<string, unknown> | null | undefined): string {
   if (!tr || Object.keys(tr).length === 0) {
     return `<p style="color:#999;font-size:13px">No test results.</p>`;
   }
   const rows = Object.entries(tr)
-    .map(([k, v]) => `
+    .map(([k, v]) => {
+      const fmt = RESULT_LABELS[k];
+      const label = fmt?.label ?? k.replace(/_/g, " ");
+      const val = v != null ? `${String(v)}${fmt?.suffix ?? ""}` : "—";
+      return `
       <tr style="border-top:1px solid #eee">
-        <td style="padding:5px 8px;color:#666">${k.replace(/_/g, " ")}</td>
-        <td style="padding:5px 8px;font-weight:600">${v != null ? String(v) : "—"}</td>
-      </tr>`)
+        <td style="padding:5px 8px;color:#666">${label}</td>
+        <td style="padding:5px 8px;font-weight:600">${val}</td>
+      </tr>`;
+    })
     .join("");
   return `<table style="border-collapse:collapse;font-size:13px;width:100%;margin-top:8px">
     <thead>
