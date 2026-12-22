@@ -750,6 +750,8 @@ export default function BatchAnalysisPage() {
   // Shakti Synergetics (JSCI/QC/17 Report 422)
   const SHAKTI_GROUPS: DocGroup[] = [
     { heading: "% Purity solubility in CS2", inputKeys: ["purity_e", "purity_w1", "purity_w2"], resultKey: "purity_percent" },
+    { heading: "% Acidity as H2SO4", inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"], resultKey: "acidity_percent" },
+    { heading: "% Ash content", inputKeys: ["ash_m1", "ash_m"], resultKey: "ash_percent" },
     { heading: "% passing on wet sieve (75µ) 200 mesh", inputKeys: ["mesh200_m", "mesh200_m_ret"], resultKey: "mesh200_pct" },
   ];
   // Kremoint Pharma SPE/PPS/03/RM00102 (Precipitated Sulfur USP)

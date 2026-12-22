@@ -357,6 +357,8 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
   // ── Shakti Synergetics ──
   "Shakti": [
     "purity_percent",
+    "acidity_percent",
+    "ash_percent",
     "mesh200_pct",
   ],
 
