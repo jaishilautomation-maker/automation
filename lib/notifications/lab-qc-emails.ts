@@ -159,7 +159,8 @@ export function buildRmQcEmail(d: RmQcEmailArgs): { subject: string; html: strin
     </p>
     ${table([
       ["Material",     d.materialName],
-      ["Batch",        d.batchNumber  || "—"],
+      // No batch passed (Crude Sulphur) → no Batch row at all.
+      ...(d.batchNumber ? [["Batch", d.batchNumber] as [string, string]] : []),
       ["Test Date",    fmtDate(d.testDate)],
       ["Chemist",      d.chemistName  || "—"],
       ...(d.grade ? [["Grade (auto)", d.grade] as [string, string]] : []),

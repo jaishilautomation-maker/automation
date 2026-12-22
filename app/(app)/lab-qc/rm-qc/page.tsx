@@ -819,7 +819,8 @@ export default function RmQcPage() {
       const selectedBatch = lookedUpBatch;
       const { subject: rmqcSubj, html: rmqcHtml } = buildRmQcEmail({
         materialName:    selectedMaterial?.name ?? "Raw Material",
-        batchNumber:     selectedBatch?.batch_number ?? effectiveBatchNo,
+        // Crude Sulphur email carries no Batch row (identified by invoice/receipt).
+        batchNumber:     isCrudeSulphur ? null : (selectedBatch?.batch_number ?? effectiveBatchNo),
         testDate:        testDate,
         chemistName:     chemistName.trim() || null,
         grade:           isCrudeSulphur ? crudeGrade : null,
