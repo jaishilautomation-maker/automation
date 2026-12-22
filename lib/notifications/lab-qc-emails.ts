@@ -123,7 +123,6 @@ export function buildRmReceiptEmail(d: RmReceiptEmailArgs): { subject: string; h
       ["Quantity",    d.quantity != null ? `${d.quantity} ${d.unit ?? ""}`.trim() : "—"],
       ["Date Received", fmtDate(d.receivedDate)],
       ["Truck No.",   d.truckNumber   || "—"],
-      ["Appearance",  d.appearance    || "—"],
       ["Received By", d.submittedByName],
       ["Recorded At", fmtTs(d.submittedAt)],
     ])}`,

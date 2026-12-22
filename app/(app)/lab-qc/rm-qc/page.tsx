@@ -817,25 +817,37 @@ export default function RmQcPage() {
         testResults["incoming_grade"] = crudeGrade;
       }
 
-      // Re-saving an invoice adds a new record (chemists can't update rm_qc under
-      // RLS); the form always loads the latest one for that invoice.
-      const resaved = isCrudeSulphur && !!existingRmQc;
-      const { data: newRow, error } = await supabase.from("rm_qc").insert({
-        batch_id:             effectiveBatchId,
-        factory_id:           activeFactory.id,
-        material_id:          materialId,
-        chemist_id:           user.id,
-        test_date:            testDate,
-        appearance:           values["appearance"] ?? null,
-        appearance_ok:        null,
-        test_results:         testResults,
-        remarks:              remarks.trim() || null,
-        // Receipt link (migration 060) — authoritative link to the rm_receipts row.
-        receipt_id:           linkedReceipt?.id ?? null,
-      }).select("id").single();
+      // Crude Sulphur invoice that already has a QC record → update it in place
+      // (chemists may update rm_qc since migration 104).
+      const updatingId = isCrudeSulphur && existingRmQc && effectiveBatchId === batchId ? existingRmQc.id : null;
+      const resaved = !!updatingId;
+      const { data: newRow, error } = updatingId
+        ? await supabase.from("rm_qc").update({
+            test_date:     testDate,
+            appearance:    values["appearance"] ?? null,
+            test_results:  testResults,
+            remarks:       remarks.trim() || null,
+            receipt_id:    linkedReceipt?.id ?? null,
+            updated_by:    user.id,
+          }).eq("id", updatingId).select("id").single()
+        : await supabase.from("rm_qc").insert({
+            batch_id:             effectiveBatchId,
+            factory_id:           activeFactory.id,
+            material_id:          materialId,
+            chemist_id:           user.id,
+            test_date:            testDate,
+            appearance:           values["appearance"] ?? null,
+            appearance_ok:        null,
+            test_results:         testResults,
+            remarks:              remarks.trim() || null,
+            // Receipt link (migration 060) — authoritative link to the rm_receipts row.
+            receipt_id:           linkedReceipt?.id ?? null,
+          }).select("id").single();
 
       if (error || !newRow) {
-        showToast("Could not save: " + (error?.message ?? "unknown"), true); return;
+        // An update blocked by RLS returns no row (migration 104 not applied).
+        const hint = updatingId ? " (no permission to update this record — ask admin to apply migration 104)" : "";
+        showToast("Could not save: " + (error?.message ?? "unknown") + hint, true); return;
       }
 
       if (!await flushPhotoUploads(Object.values(uploaderRefs.current), newRow.id)) showToast(PHOTO_UPLOAD_FAILED_MSG, true);
@@ -898,7 +910,7 @@ export default function RmQcPage() {
         },
       });
 
-      showToast(resaved ? "QC results re-saved ✓" : "QC results saved ✓");
+      showToast(resaved ? "QC results updated ✓" : "QC results saved ✓");
       setExistingRmQc(null);
       loadedFromSavedRef.current = false;
       setBatchId("");
@@ -1047,7 +1059,7 @@ export default function RmQcPage() {
             {!resolvingInvoice && batchId && linkedReceipt && (
               <div className="field-hint" style={{ color: "var(--ok)" }}>
                 {existingRmQc
-                  ? `✓ QC already saved for this invoice${existingRmQc.testDate ? ` (${existingRmQc.testDate})` : ""} — values loaded below. Saving again stores a new record with your changes.`
+                  ? `✓ QC already saved for this invoice${existingRmQc.testDate ? ` (${existingRmQc.testDate})` : ""} — values loaded below. Saving will update it.`
                   : "✓ Receipt found — enter test details below."}
               </div>
             )}
@@ -1181,6 +1193,27 @@ export default function RmQcPage() {
           <input type="text" placeholder="e.g. OIL-260824-001"
             value={oilBatchNumber} onChange={e => setOilBatchNumber(e.target.value)} />
 
+          <h3 style={{ marginTop: 16 }}>Test Details</h3>
+          <div className="row2">
+            <div>
+              <label>Test Date *</label>
+              <DateField value={testDate} onChange={setTestDate} />
+            </div>
+            <div>
+              <label>Chemist</label>
+              <input type="text" readOnly value={chemistName || "—"}
+                style={{ background: "var(--ok-soft)", fontWeight: 600 }} />
+              <p className="field-hint" style={{ marginTop: 4 }}>From your login</p>
+            </div>
+          </div>
+          <label>Analysis By</label>
+          <AnalysisBySelect
+            value={analysisBy}
+            factoryId={activeFactory?.id}
+            onChange={v => { setAnalysisBy(v); audit.record(ANALYSIS_BY_KEY, v); }}
+            onBlur={v => audit.record(ANALYSIS_BY_KEY, v)}
+          />
+
           <h3 style={{ marginTop: 16 }}>Test Results</h3>
           <p className="field-hint" style={{ marginBottom: 12 }}>
             Each parameter shows its spec and pass/fail. Viscosity is recorded
@@ -1256,11 +1289,16 @@ export default function RmQcPage() {
             </div>
           )}
 
+          <h3 style={{ marginTop: 16 }}>Remarks</h3>
+          <textarea placeholder="Additional observations…" value={remarks}
+            onChange={e => setRemarks(e.target.value)} rows={3} />
+
           <button className="btn btn-primary" type="button"
             disabled={oilSubmitting}
             onClick={async () => {
               if (!user || !activeFactory) { showToast("Session error.", true); return; }
               if (!oilBatchNumber.trim()) { showToast("Batch number required.", true); return; }
+              if (!testDate) { showToast("Test date required.", true); return; }
 
               setOilSubmitting(true);
               try {
@@ -1294,6 +1332,8 @@ export default function RmQcPage() {
                 if (oilVolume) testResults["volume_ml"] = parseFloat(oilVolume);
                 if (oilDensity) testResults["density_g_ml"] = parseFloat(oilDensity);
                 if (oilViscosity) testResults["viscosity"] = parseFloat(oilViscosity);
+                if (analysisBy) testResults[ANALYSIS_BY_KEY] = analysisBy;
+                const oilRemarks = remarks.trim() || null;
                 // Persist the spec pass/fail result so it flows to email + sheet.
                 const oilResult = oilOverallStatus === "pass" ? "PASS"
                   : oilOverallStatus === "fail" ? "FAIL" : "";
@@ -1304,14 +1344,15 @@ export default function RmQcPage() {
                   factory_id: activeFactory.id,
                   material_id: null,
                   chemist_id: user.id,
-                  test_date: new Date().toISOString().slice(0, 10),
+                  test_date: testDate,
                   appearance: oilAppearance || null,
                   appearance_ok: null,
                   test_results: testResults,
-                  remarks: null,
+                  remarks: oilRemarks,
                 }).select("id").single();
 
                 if (error || !oilRow) { showToast("Could not save: " + (error?.message ?? "unknown"), true); return; }
+                await audit.flush(supabase, user.id, "rm_qc", oilRow.id);
                 // Fire-and-forget: generate + email the incoming-inspection report.
                 void notifyReport({ source: "rm_qc", recordId: oilRow.id });
 
@@ -1321,9 +1362,9 @@ export default function RmQcPage() {
                   factoryId:     activeFactory.id,
                   batchId:       bId,
                   overallResult: "pending",
-                  testDate:      new Date().toISOString().slice(0, 10),
+                  testDate:      testDate,
                   testResults:   testResults,
-                  extra:         { material_name: "Oil", appearance: oilAppearance || null },
+                  extra:         { material_name: "Oil", appearance: oilAppearance || null, remarks: oilRemarks },
                 });
 
                 // Fire-and-forget email
@@ -1331,10 +1372,11 @@ export default function RmQcPage() {
                 const { subject: oilQcSubj, html: oilQcHtml } = buildRmQcEmail({
                   materialName:    "Oil",
                   batchNumber:     oilBatchNumber.trim(),
-                  testDate:        oilNowISO.slice(0, 10),
+                  testDate:        testDate,
+                  chemistName:     chemistName.trim() || null,
                   grade:           oilResult || null,   // PASS / FAIL vs oil spec
                   testResults,
-                  remarks:         null,
+                  remarks:         oilRemarks,
                   submittedByName: profile?.full_name ?? "—",
                   submittedAt:     oilNowISO,
                 });
@@ -1349,14 +1391,17 @@ export default function RmQcPage() {
                     target: "lab",
                     tab: "RM QC",
                     values: [
+                      // Same 12 columns as the Crude Sulphur row (receipt id was
+                      // missing here, shifting every later column one place left).
                       oilRow.id,
                       "Oil",
                       oilBatchNumber.trim(),
-                      oilNowISO.slice(0, 10),
-                      null,      // chemist — not collected for oil QC
+                      null,      // receipt id — oil QC is not linked to a receipt
+                      testDate,
+                      chemistName.trim() || null,
                       oilResult, // grade column carries the oil PASS/FAIL verdict
                       JSON.stringify(testResults),
-                      null,  // remarks — not collected for oil QC
+                      oilRemarks,
                       profile?.full_name ?? null,
                       oilNowISO,
                       activeFactory.id,
@@ -1367,6 +1412,8 @@ export default function RmQcPage() {
                 showToast("Oil QC saved ✓");
                 setOilBatchNumber(""); setOilAppearance("");
                 setOilMass(""); setOilVolume(""); setOilViscosity("");
+                setRemarks(""); setAnalysisBy("");
+                audit.reset();
                 draft.clear();
               } catch { showToast("Network error.", true); }
               finally { setOilSubmitting(false); }
