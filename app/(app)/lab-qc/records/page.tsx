@@ -91,14 +91,35 @@ export default function LabQcRecordsPage() {
         });
 
         // batch_analysis
-        const { data: ba } = await supabase
-          .from("batch_analysis")
-          .select("id, analysis_date, batch_id, batches(batch_number)")
-          .match({ ...factoryFilter, ...ownerFilter })
-          .order("analysis_date", { ascending: false })
-          .limit(30);
+        // A chemist's own records = created by them (chemist_id), last saved by
+        // them (updated_by: re-saving a batch another login created), or marked
+        // "Analysis by <their name>". Matching chemist_id alone hid records the
+        // chemist submitted but that were created under another login.
+        const baSelect = "id, analysis_date, batch_id, batches(batch_number)";
+        const baBase = () => supabase.from("batch_analysis").select(baSelect).match(factoryFilter);
+        let ba: Array<{ id: string; analysis_date: string; batches: unknown }> = [];
+        if (isManager) {
+          const { data } = await baBase().order("analysis_date", { ascending: false }).limit(30);
+          ba = (data ?? []) as typeof ba;
+        } else {
+          const myName = (profile?.full_name ?? "").trim();
+          const [byOwner, byUpdater, byName] = await Promise.all([
+            baBase().eq("chemist_id", user.id).order("analysis_date", { ascending: false }).limit(30),
+            baBase().eq("updated_by", user.id).order("analysis_date", { ascending: false }).limit(30),
+            myName
+              ? baBase().ilike("test_results->>analysis_by", myName).order("analysis_date", { ascending: false }).limit(30)
+              : Promise.resolve({ data: [] as unknown[] }),
+          ]);
+          const merged = new Map<string, (typeof ba)[number]>();
+          for (const list of [byOwner.data, byUpdater.data, byName.data]) {
+            for (const r of (list ?? []) as typeof ba) merged.set(r.id, r);
+          }
+          ba = [...merged.values()]
+            .sort((x, y) => (y.analysis_date > x.analysis_date ? 1 : -1))
+            .slice(0, 30);
+        }
 
-        (ba ?? []).forEach(r => {
+        ba.forEach(r => {
           const b = r.batches as { batch_number?: string } | null;
           all.push({
             id: r.id, table: "batch_analysis",
