@@ -63,7 +63,7 @@ export function rawInputLabel(key: string): string {
 }
 
 const RAW_INPUT_LABELS: Record<string, string> = {
-  purity_e: "Empty crucible E (g)",
+  purity_e: "Empty Gooch Crucible with Sintered Disc Weight (G4), E (g)",
   purity_w1: "Sample taken W1 (g)",
   purity_w2: "Empty + residue W2 (g)",
   ash_m1: "Residue M1 (g)",
@@ -86,7 +86,7 @@ const RAW_INPUT_LABELS: Record<string, string> = {
   free_acid_f: "Factor F of 0.01 mol/L NaOH",
   free_acid_m: "Original sample mass (g)",
   heat_loss_temp: "Heat loss temp (°C)",
-  heat_loss_crucible: "Empty crucible E (g)",
+  heat_loss_crucible: "Empty Petri Dish Weight (E) (g)",
   heat_loss_m_before: "Sample taken W (g)",
   heat_loss_w2: "Crucible + residue W2 (g)",
   heat_loss_m_after: "Heat loss mass after (g) [old method]",
