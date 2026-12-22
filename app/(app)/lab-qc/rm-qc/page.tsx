@@ -223,6 +223,10 @@ export default function RmQcPage() {
   // remains the authoritative identity on the record.
   const chemistName = profile?.full_name ?? "";
   const [remarks, setRemarks]         = useState(d0?.remarks ?? "");
+  // Crude Sulphur: QC already saved for the typed invoice. Its inputs are loaded
+  // back into the form and Save updates that record instead of adding a new one.
+  const [existingRmQc, setExistingRmQc] = useState<{ id: string; testDate: string } | null>(null);
+  const loadedFromSavedRef = useRef(false);
   const [submitting, setSubmitting]   = useState(false);
 
   // Oil QC fields
@@ -655,6 +659,7 @@ export default function RmQcPage() {
     setReceiptLinkError(null);
     setLinkedReceipt(null);
     setBatchId("");
+    setExistingRmQc(null);
     try {
       // Step 1: find the batch by invoice number (stored as batch_number).
       const { data: batchRow } = await supabase
@@ -695,6 +700,40 @@ export default function RmQcPage() {
         quantity:      receiptRow.quantity,
         unit:          receiptRow.unit,
       });
+
+      // Step 3: QC already saved for this invoice → load its inputs back.
+      const { data: prev } = await supabase
+        .from("rm_qc")
+        .select("id, test_date, test_results, remarks")
+        .eq("batch_id", batchRow.id)
+        .eq("factory_id", activeFactory.id)
+        .eq("material_id", materialId)
+        .order("submitted_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (prev) {
+        const tr = (prev.test_results ?? {}) as Record<string, unknown>;
+        setValues(cur => {
+          const next = { ...cur };
+          for (const k of Object.keys(next)) {
+            const v = tr[k];
+            next[k] = v === undefined || v === null ? "" : String(v);
+          }
+          return next;
+        });
+        const by = tr[ANALYSIS_BY_KEY];
+        setAnalysisBy(typeof by === "string" ? by : "");
+        if (prev.test_date) setTestDate(String(prev.test_date));
+        setRemarks((prev.remarks as string | null) ?? "");
+        setExistingRmQc({ id: prev.id as string, testDate: String(prev.test_date ?? "") });
+        loadedFromSavedRef.current = true;
+      } else if (loadedFromSavedRef.current) {
+        // Switched from a saved invoice to a new one: don't carry its values over.
+        setValues(cur => Object.fromEntries(Object.keys(cur).map(k => [k, ""])));
+        setAnalysisBy("");
+        setRemarks("");
+        loadedFromSavedRef.current = false;
+      }
     } catch {
       setReceiptLinkError("Network error resolving invoice — try again.");
     } finally {
@@ -778,6 +817,9 @@ export default function RmQcPage() {
         testResults["incoming_grade"] = crudeGrade;
       }
 
+      // Re-saving an invoice adds a new record (chemists can't update rm_qc under
+      // RLS); the form always loads the latest one for that invoice.
+      const resaved = isCrudeSulphur && !!existingRmQc;
       const { data: newRow, error } = await supabase.from("rm_qc").insert({
         batch_id:             effectiveBatchId,
         factory_id:           activeFactory.id,
@@ -856,7 +898,9 @@ export default function RmQcPage() {
         },
       });
 
-      showToast("QC results saved ✓");
+      showToast(resaved ? "QC results re-saved ✓" : "QC results saved ✓");
+      setExistingRmQc(null);
+      loadedFromSavedRef.current = false;
       setBatchId("");
       setBatchNumber("");
       setBatchLookupState("idle");
@@ -1002,7 +1046,9 @@ export default function RmQcPage() {
             )}
             {!resolvingInvoice && batchId && linkedReceipt && (
               <div className="field-hint" style={{ color: "var(--ok)" }}>
-                ✓ Receipt found — enter test details below.
+                {existingRmQc
+                  ? `✓ QC already saved for this invoice${existingRmQc.testDate ? ` (${existingRmQc.testDate})` : ""} — values loaded below. Saving again stores a new record with your changes.`
+                  : "✓ Receipt found — enter test details below."}
               </div>
             )}
             {!resolvingInvoice && crudeInvoiceNumber.trim() && !batchId && !receiptLinkError && (
