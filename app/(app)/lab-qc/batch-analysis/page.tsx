@@ -754,6 +754,23 @@ export default function BatchAnalysisPage() {
     { heading: "% Ash content", inputKeys: ["ash_m1", "ash_m"], resultKey: "ash_percent" },
     { heading: "% passing on wet sieve (75µ) 200 mesh", inputKeys: ["mesh200_m", "mesh200_m_ret"], resultKey: "mesh200_pct" },
   ];
+  // Garware Bestretch: standard 12-row COA (Test Report No. 875)
+  const GARWARE_GROUPS: DocGroup[] = [
+    { heading: "% Purity solubility in CS2", inputKeys: ["purity_e", "purity_w1", "purity_w2"], resultKey: "purity_percent" },
+    { heading: "% Acidity as H2SO4", inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"], resultKey: "acidity_percent" },
+    { heading: "% Ash content", inputKeys: ["ash_m1", "ash_m"], resultKey: "ash_percent" },
+    { heading: "Mesh size a) % passing on wet sieve (150µ) 100 mesh", inputKeys: ["mesh100_m", "mesh100_m_ret"], resultKey: "mesh100_pct" },
+    { heading: "Mesh size b) % passing on wet sieve (75µ) 200 mesh", inputKeys: ["mesh200_m", "mesh200_m_ret"], resultKey: "mesh200_pct" },
+    { heading: "Mesh size c) % passing on wet sieve (45µ) 325 mesh", inputKeys: ["mesh325_m", "mesh325_m_ret"], resultKey: "mesh325_pct" },
+    { heading: "% Oil content", inputKeys: ["oil_mass_loss", "oil_original_mass"], resultKey: "oil_percent" },
+    { heading: "Melting Point °C", inputKeys: [], resultKey: "melting_point" },
+    { heading: "Sp. Gravity @25°C", inputKeys: ["sg_w1", "sg_w2", "sg_w3", "sg_w4", "sg_sl"], resultKey: "sg_value" },
+    { heading: "% Heat of loss at 65°C/70°C/105°C 2 hrs.", inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
+    { heading: "% Alkalinity (as NaOH)", inputKeys: [], resultKey: "alkalinity_naoh" },
+    { heading: "% Total Sulphur Content", inputKeys: [], resultKey: "total_sulphur_percent" },
+    { heading: "% Acetone Solubility", inputKeys: [], resultKey: "acetone_solubility" },
+    { heading: "Softening Point °C", inputKeys: [], resultKey: "softening_point" },
+  ];
   // Kremoint Pharma SPE/PPS/03/RM00102 (Precipitated Sulfur USP)
   const KREMOINT_GROUPS: DocGroup[] = [
     { heading: "Water % (NMT 0.5)", inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
@@ -786,7 +803,8 @@ export default function BatchAnalysisPage() {
   const isLanxess     = partyCode === "LANXESS";
   const isShakti      = partyCode === "Shakti";
   const isKremoint    = partyCode === "Kremoint";
-  const isDocParty    = isApollo || isBKT || isJK || isLanxess || isShakti || isKremoint;
+  const isGarware     = partyCode === "Garware";
+  const isDocParty    = isApollo || isBKT || isJK || isLanxess || isShakti || isKremoint || isGarware;
   const getLabelOverride = (testKey: string, defaultLabel: string): string => {
     return isBridgestone && BRIDGESTONE_LABEL_OVERRIDES[testKey]
       ? BRIDGESTONE_LABEL_OVERRIDES[testKey]
@@ -1711,6 +1729,7 @@ export default function BatchAnalysisPage() {
                 isLanxess  ? LANXESS_GROUPS          :
                 isShakti   ? SHAKTI_GROUPS           :
                 isKremoint ? KREMOINT_GROUPS         :
+                isGarware  ? GARWARE_GROUPS          :
                              [];
               const meshGroupKey  = isCeat108 ? "mesh_group_108" : "mesh_group";
 

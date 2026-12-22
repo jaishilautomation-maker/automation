@@ -204,8 +204,28 @@ const CEYENAR_FORMAT: Record<string, PartyFieldFormat> = {
   melting_point:             { decimals: 1, method: "" },
 };
 
+// Garware Bestretch — issued JSCI/QC/17 COA #875 (14-12-2022): IS methods on the
+// wet chemistry rows, blank method on oil / melting / SG / sulphur / acetone / softening.
+const GARWARE_FORMAT: Record<string, PartyFieldFormat> = {
+  purity_percent:        { decimals: 2, method: METHOD_IS_6655 },
+  acidity_percent:       { decimals: 4, method: METHOD_IS_6655 },
+  ash_percent:           { decimals: 3, method: METHOD_IS_6655 },
+  mesh100_pct:           { decimals: 2, method: METHOD_IS_7086 },
+  mesh200_pct:           { decimals: 2, method: METHOD_IS_7086 },
+  mesh325_pct:           { decimals: 2, method: METHOD_IS_7086_325 },
+  oil_percent:           { decimals: 2, method: "" },
+  melting_point:         { decimals: 1, method: "" },
+  sg_value:              { decimals: 3, method: "" },
+  heat_loss_percent:     { decimals: 3, method: METHOD_IS_6655 },
+  alkalinity_naoh:       { method: METHOD_IS_6655 },
+  total_sulphur_percent: { method: "" },
+  acetone_solubility:    { method: "" },
+  softening_point:       { method: "" },
+};
+
 export const PARTY_COA_FORMAT: Readonly<Record<string, Record<string, PartyFieldFormat>>> = {
   Ceyenar:          CEYENAR_FORMAT,
+  Garware:          GARWARE_FORMAT,
   // CEAT R5299 uses "GTIC F 2405" (no hyphen); R108 uses "GTIC F - 2405".
   // Exactly as printed on the issued certificates.
   "Ceat R5299":     { ...CEAT_FORMAT, oil_percent: { decimals: 2, method: "GTIC F 2405" } },

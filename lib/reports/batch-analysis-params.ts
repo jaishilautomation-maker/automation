@@ -369,6 +369,24 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
     "purity_percent",
   ],
 
+  // ── Garware Bestretch (COA #875: the standard 12-row layout, in order) ──
+  "Garware": [
+    "purity_percent",
+    "acidity_percent",
+    "ash_percent",
+    "mesh100_pct",
+    "mesh200_pct",
+    "mesh325_pct",
+    "oil_percent",
+    "melting_point",
+    "sg_value",
+    "heat_loss_percent",
+    "alkalinity_naoh",
+    "total_sulphur_percent",
+    "acetone_solubility",
+    "softening_point",
+  ],
+
   // ── Avik Polychem ──────────────────────────────────────────────────────────
   // Source: JSCI/QC/17 Report 362 (Rubber Industries). DD/MM/YYYY date format.
   //  1. Purity / CS2       → purity_percent
