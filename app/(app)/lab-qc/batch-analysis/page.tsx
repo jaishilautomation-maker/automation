@@ -82,6 +82,7 @@ const COMPLIES_KEYS: Record<string, string[]> = {
   Ceyenar:   ["purity_percent"],
   Jayam:     ["purity_percent", "colour_appearance"],
   "BT-CS01": ["colour_appearance"],
+  LANXESS:   ["colour_appearance"],
 };
 // Raw input → result key, for inputs the suffix-stripping rules can't map.
 const EXTRA_INPUTS: Record<string, string> = {
@@ -99,7 +100,7 @@ const isCompliesKey = (party: string, key: string): boolean =>
   !!COMPLIES_KEYS[party]?.includes(key);
 // Ceyenar's issued COA prints lower-case "complies"; Jayam / Birla print "Complies".
 const compliesChoices = (party: string): [string, string] =>
-  party === "Jayam" || party === "BT-CS01" ? ["Complies", "Does not comply"] : ["complies", "does not comply"];
+  party === "Jayam" || party === "BT-CS01" || party === "LANXESS" ? ["Complies", "Does not comply"] : ["complies", "does not comply"];
 
 type RiskStatus = "pass" | "fail" | "none";
 
@@ -693,6 +694,65 @@ export default function BatchAnalysisPage() {
     { heading: "% passing on wet sieve (45µ) 325 mesh",  inputKeys: ["mesh325_m", "mesh325_m_ret"],                        resultKey: "mesh325_pct" },
   ];
 
+  // ── Apollo / BKT / JK Tyre / LANXESS / Shakti / Kremoint ─────────────────────
+  // Same layout as the other parties: heading -> input fields -> auto output,
+  // in the order of each party's specification document.
+  type DocGroup = { heading: string; inputKeys: string[]; resultKey: string; isCompliesDropdown?: boolean };
+  // Apollo Tyres 160108 (Raw Material Global Specification, rev 1, 01/07/2017)
+  const APOLLO_GROUPS: DocGroup[] = [
+    { heading: "Total sulphur %", inputKeys: [], resultKey: "total_sulphur_percent" },
+    { heading: "Loss on heating (2 hours at 70°C) %", inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
+    { heading: "Ash content (2 hours at 750°C) %", inputKeys: ["ash_m1", "ash_m"], resultKey: "ash_percent" },
+    { heading: "Sieve residue on 150 µm (100 mesh) %", inputKeys: ["mesh100_m", "mesh100_m_ret"], resultKey: "mesh100_pct" },
+    { heading: "Sieve residue on 75 µm (200 mesh) %", inputKeys: ["mesh200_m", "mesh200_m_ret"], resultKey: "mesh200_pct" },
+    { heading: "Acidity as H2SO4 %", inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"], resultKey: "acidity_percent" },
+    { heading: "Oil content (Sulphur) %", inputKeys: ["oil_mass_loss", "oil_original_mass"], resultKey: "oil_percent" },
+    { heading: "Insoluble in toluene %", inputKeys: ["insol_toluene_residual_mass", "insol_toluene_sample_mass"], resultKey: "insolubility_toluene" },
+    { heading: "Sp. Gravity @25°C (Typical)", inputKeys: ["sg_w1", "sg_w2", "sg_w3", "sg_w4", "sg_sl"], resultKey: "sg_value" },
+  ];
+  // BKT (Balkrishna Industries) Spec No. VPP/01/S031/2
+  const BKT_GROUPS: DocGroup[] = [
+    { heading: "Solubility in Carbon Disulphide %", inputKeys: ["purity_e", "purity_w1", "purity_w2"], resultKey: "purity_percent" },
+    { heading: "Heat Loss @ 70°C / 2 Hr. (%)", inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
+    { heading: "Ash Content @ 600°C / 2 Hr (%)", inputKeys: ["ash_m1", "ash_m"], resultKey: "ash_percent" },
+    { heading: "Melting Point (°C)", inputKeys: [], resultKey: "melting_point" },
+    { heading: "Fineness: Thru' ASTM 100 Mesh (%)", inputKeys: ["mesh100_m", "mesh100_m_ret"], resultKey: "mesh100_pct" },
+    { heading: "Fineness: Thru' ASTM 200 Mesh (%)", inputKeys: ["mesh200_m", "mesh200_m_ret"], resultKey: "mesh200_pct" },
+    { heading: "Oil Content", inputKeys: ["oil_mass_loss", "oil_original_mass"], resultKey: "oil_percent" },
+    { heading: "Specific Gravity", inputKeys: ["sg_w1", "sg_w2", "sg_w3", "sg_w4", "sg_sl"], resultKey: "sg_value" },
+  ];
+  // JK Tyre JKI-108 (Raw Material Specification, JKTI code 0108)
+  const JK_GROUPS: DocGroup[] = [
+    { heading: "Wet sieve: retained on 150 micrometer (100 mesh screen) %", inputKeys: ["mesh100_m", "mesh100_m_ret"], resultKey: "mesh100_pct" },
+    { heading: "Wet sieve: retained on 75 micrometer (200 mesh screen) %", inputKeys: ["mesh200_m", "mesh200_m_ret"], resultKey: "mesh200_pct" },
+    { heading: "Solubility in Carbon Disulfide %", inputKeys: ["purity_e", "purity_w1", "purity_w2"], resultKey: "purity_percent" },
+    { heading: "Specific Gravity of solid by bottle @ 25°C (Typical)", inputKeys: ["sg_w1", "sg_w2", "sg_w3", "sg_w4", "sg_sl"], resultKey: "sg_value" },
+    { heading: "Oil Content %", inputKeys: ["oil_mass_loss", "oil_original_mass"], resultKey: "oil_percent" },
+    { heading: "Acidity in H2SO4 %", inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"], resultKey: "acidity_percent" },
+    { heading: "Ash %", inputKeys: ["ash_m1", "ash_m"], resultKey: "ash_percent" },
+    { heading: "Heat Loss: 2 hours @ 70°C %", inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
+  ];
+  // LANXESS RCH-QA-SP-113 Sulphur
+  const LANXESS_GROUPS: DocGroup[] = [
+    { heading: "Appearance", inputKeys: [], resultKey: "colour_appearance", isCompliesDropdown: true },
+    { heading: "Melting point °C", inputKeys: [], resultKey: "melting_point" },
+    { heading: "Assay %", inputKeys: ["purity_e", "purity_w1", "purity_w2"], resultKey: "purity_percent" },
+    { heading: "Ash Content %", inputKeys: ["ash_m1", "ash_m"], resultKey: "ash_percent" },
+    { heading: "Sieve residue % 200 mesh", inputKeys: ["mesh200_m", "mesh200_m_ret"], resultKey: "mesh200_pct" },
+    { heading: "Oil Content %", inputKeys: ["oil_mass_loss", "oil_original_mass"], resultKey: "oil_percent" },
+  ];
+  // Shakti Synergetics (JSCI/QC/17 Report 422)
+  const SHAKTI_GROUPS: DocGroup[] = [
+    { heading: "% Purity solubility in CS2", inputKeys: ["purity_e", "purity_w1", "purity_w2"], resultKey: "purity_percent" },
+    { heading: "% passing on wet sieve (75µ) 200 mesh", inputKeys: ["mesh200_m", "mesh200_m_ret"], resultKey: "mesh200_pct" },
+  ];
+  // Kremoint Pharma SPE/PPS/03/RM00102 (Precipitated Sulfur USP)
+  const KREMOINT_GROUPS: DocGroup[] = [
+    { heading: "Water % (NMT 0.5)", inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
+    { heading: "Residue on ignition % (NMT 0.3)", inputKeys: ["ash_m1", "ash_m"], resultKey: "ash_percent" },
+    { heading: "Assay (on anhydrous basis) %", inputKeys: ["purity_e", "purity_w1", "purity_w2"], resultKey: "purity_percent" },
+  ];
+
   // Bridgestone (WE-10 / WE-15) field label overrides: the COA prints these
   // exact labels for mesh and purity fields (not the generic test_def labels).
   const BRIDGESTONE_LABEL_OVERRIDES: Record<string, string> = {
@@ -712,6 +772,13 @@ export default function BatchAnalysisPage() {
   const isExport      = partyCode === "Export-Rubber";
   const isJayam       = partyCode === "Jayam";
   const isPunjab      = partyCode === "Punjab";
+  const isApollo      = partyCode === "Apollo 160108";
+  const isBKT         = partyCode === "BKT";
+  const isJK          = partyCode === "JKI-108";
+  const isLanxess     = partyCode === "LANXESS";
+  const isShakti      = partyCode === "Shakti";
+  const isKremoint    = partyCode === "Kremoint";
+  const isDocParty    = isApollo || isBKT || isJK || isLanxess || isShakti || isKremoint;
   const getLabelOverride = (testKey: string, defaultLabel: string): string => {
     return isBridgestone && BRIDGESTONE_LABEL_OVERRIDES[testKey]
       ? BRIDGESTONE_LABEL_OVERRIDES[testKey]
@@ -731,7 +798,7 @@ export default function BatchAnalysisPage() {
     // For Bridgestone/R5299/MRF/Dalmia/Ceat108/A-20/1 parties, only show fields whose result key
     // (or parent result key) appears in the party's COA order.
     if (isBridgestone || isCeatR5299 || isMRF || isDalmia || isCeat108 ||
-        isCeyenar || isAvik || isExport || isJayam || isPunjab) {
+        isCeyenar || isAvik || isExport || isJayam || isPunjab || isDocParty) {
       const docOrder = PARTY_PARAM_ORDER[partyCode];
       if (docOrder) {
         const orderSet = new Set(docOrder);
@@ -1607,7 +1674,7 @@ export default function BatchAnalysisPage() {
                 );
               })}
             </div>
-          ) : isMRF || isDalmia || isCeat108 || isCeyenar || isAvik || isExport || isJayam || isPunjab ? (
+          ) : isMRF || isDalmia || isCeat108 || isCeyenar || isAvik || isExport || isJayam || isPunjab || isDocParty ? (
             /* ── MRF / Dalmia / Ceat 108 / A-20/1 parties: grouped render (heading → inputs → output) ── */
             (() => {
               // Pick the right group definition for the active party
@@ -1620,6 +1687,12 @@ export default function BatchAnalysisPage() {
                 isExport   ? EXPORT_RUBBER_GROUPS    :
                 isJayam    ? JAYAM_GROUPS            :
                 isPunjab   ? PUNJAB_GROUPS           :
+                isApollo   ? APOLLO_GROUPS           :
+                isBKT      ? BKT_GROUPS              :
+                isJK       ? JK_GROUPS               :
+                isLanxess  ? LANXESS_GROUPS          :
+                isShakti   ? SHAKTI_GROUPS           :
+                isKremoint ? KREMOINT_GROUPS         :
                              [];
               const meshGroupKey  = isCeat108 ? "mesh_group_108" : "mesh_group";
 
@@ -1781,7 +1854,7 @@ export default function BatchAnalysisPage() {
                 // Suppressed for parties with custom grouped layouts.
                 const sectionHeader =
                   !isBridgestone && !isCeatR5299 && !isMRF && !isDalmia && !isCeat108 &&
-                  !isCeyenar && !isAvik && !isExport && !isJayam && !isPunjab &&
+                  !isCeyenar && !isAvik && !isExport && !isJayam && !isPunjab && !isDocParty &&
                   def.section_label && def.section_label !== (visibleDefs[idx - 1]?.section_label ?? null) ? (
                     <div style={{
                       margin: "20px 0 10px", padding: "7px 12px",

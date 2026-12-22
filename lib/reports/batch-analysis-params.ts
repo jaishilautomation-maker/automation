@@ -306,6 +306,66 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
     "oil_percent",
   ],
 
+  // ── Apollo Tyres 160108 (document order) ──
+  "Apollo 160108": [
+    "total_sulphur_percent",
+    "heat_loss_percent",
+    "ash_percent",
+    "mesh100_pct",
+    "mesh200_pct",
+    "acidity_percent",
+    "oil_percent",
+    "insolubility_toluene",
+    "sg_value",
+  ],
+
+  // ── BKT (document order) ──
+  "BKT": [
+    "purity_percent",
+    "heat_loss_percent",
+    "ash_percent",
+    "melting_point",
+    "mesh100_pct",
+    "mesh200_pct",
+    "oil_percent",
+    "sg_value",
+  ],
+
+  // ── JK Tyre JKI-108 (document order) ──
+  "JKI-108": [
+    "mesh100_pct",
+    "mesh200_pct",
+    "purity_percent",
+    "sg_value",
+    "oil_percent",
+    "acidity_percent",
+    "ash_percent",
+    "heat_loss_percent",
+  ],
+
+  // ── LANXESS (document order) ──
+  "LANXESS": [
+    "colour_appearance",
+    "melting_point",
+    "purity_percent",
+    "ash_percent",
+    "mesh200_pct",
+    "oil_percent",
+  ],
+
+  // ── Shakti Synergetics ──
+  "Shakti": [
+    "purity_percent",
+    "mesh200_pct",
+  ],
+
+  // ── Kremoint Pharma (Water = heat loss, Residue on ignition = ash, Assay = purity) ──
+  "Kremoint": [
+    "heat_loss_percent",
+    "ash_percent",
+    "purity_percent",
+  ],
+
   // ── Avik Polychem ──────────────────────────────────────────────────────────
   // Source: JSCI/QC/17 Report 362 (Rubber Industries). DD/MM/YYYY date format.
   //  1. Purity / CS2       → purity_percent
