@@ -139,7 +139,7 @@ function centerText(ctx: Ctx, s: string, x: number, y: number, colW: number, siz
 export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
   const doc  = await PDFDocument.create();
   const page = doc.addPage([A4.w, A4.h]);
-  const reg  = await doc.embedFont(StandardFonts.Helvetica);
+  const reg  = await doc.embedFont(StandardFonts.HelveticaBold); // all COA text is bold for print legibility
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const ctx: Ctx = { page, reg, bold, y: A4.h - MARGIN };
 
@@ -230,15 +230,15 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
   ];
   let my = ctx.y;
   for (const [k, v] of metaLeft) {
-    text(ctx, k, left, my, 7.5, bold);
-    text(ctx, v, left + 78, my, 7.5);
-    my -= 11;
+    text(ctx, k, left, my, 8.5, bold);
+    text(ctx, v, left + 88, my, 8.5);
+    my -= 12;
   }
   let mry = ctx.y;
   for (const [k, v] of metaRight) {
-    text(ctx, k, colR, mry, 7.5, bold);
-    text(ctx, v, colR + 56, mry, 7.5);
-    mry -= 11;
+    text(ctx, k, colR, mry, 8.5, bold);
+    text(ctx, v, colR + 66, mry, 8.5);
+    mry -= 12;
   }
   ctx.y = Math.min(my, mry) - 6;
 
@@ -254,10 +254,10 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
   const showAvg = nB > 1;
   // Per-batch actual value font shrinks as batch count grows so 4–5 narrow
   // columns stay legible on A4.
-  const actualSize = nB >= 5 ? 5.5 : nB === 4 ? 6 : 7;
+  const actualSize = nB >= 5 ? 6.5 : nB === 4 ? 7 : 8.5;
   // Column widths: Sr | Parameters | Actual(nB sub-cols) [| Avg] | Min | Max | Method | Remarks
   const wSr = 22;
-  const wMin = 36, wMax = 36, wMethod = 48, wRemarks = 52;
+  const wMin = 38, wMax = 38, wMethod = 52, wRemarks = 54;
   const wAvg = showAvg ? 36 : 0;
   const fixed = wSr + wMin + wMax + wMethod + wRemarks + wAvg;
   const wActualTotal = Math.max(70, contentW * 0.26);
@@ -277,41 +277,41 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
   // Header rows (two-deep: top labels, with Actual spanning batch sub-cols,
   // and Spec spanning Min/Max).
   const headTop = ctx.y;
-  const headH = 24;
+  const headH = 28;
   const headBot = headTop - headH;
 
   // outer box top
   hline(ctx, left, right, headTop, 1);
   // header texts
-  centerText(ctx, "SR", xSr, headTop - 9, wSr, 6.5, bold);
-  centerText(ctx, "NO.", xSr, headTop - 17, wSr, 6.5, bold);
-  centerText(ctx, "PARAMETERS", xParam, headTop - 14, wParam, 7, bold);
-  centerText(ctx, "ACTUAL REPORT", xActual, headTop - 8, wActualTotal, 6.5, bold);
+  centerText(ctx, "SR", xSr, headTop - 10, wSr, 7.5, bold);
+  centerText(ctx, "NO.", xSr, headTop - 20, wSr, 7.5, bold);
+  centerText(ctx, "PARAMETERS", xParam, headTop - 16, wParam, 9, bold);
+  centerText(ctx, "ACTUAL REPORT", xActual, headTop - 9, wActualTotal, 7.5, bold);
   // batch sub-labels (shrink for 4–5 batches so "B-416" fits the narrow col)
-  const subLabelSize = nB >= 5 ? 5 : nB === 4 ? 5.5 : 6;
-  hline(ctx, xActual, xActual + wActualTotal, headTop - 11, 0.5, faint);
+  const subLabelSize = nB >= 5 ? 6 : nB === 4 ? 6.5 : 7.5;
+  hline(ctx, xActual, xActual + wActualTotal, headTop - 13, 0.5, faint);
   for (let i = 0; i < nB; i++) {
     const bx = xActual + i * wActualCol;
-    centerText(ctx, "B-" + snap.batchNumbers[i], bx, headTop - 19, wActualCol, subLabelSize, reg);
-    if (i > 0) vline(ctx, bx, headBot, headTop - 11, 0.5, faint);
+    centerText(ctx, "B-" + snap.batchNumbers[i], bx, headTop - 23, wActualCol, subLabelSize, reg);
+    if (i > 0) vline(ctx, bx, headBot, headTop - 13, 0.5, faint);
   }
   // Average column header (only for multi-batch)
   if (showAvg) {
-    centerText(ctx, "AVG.", xAvg, headTop - 14, wAvg, 6, bold);
+    centerText(ctx, "AVG.", xAvg, headTop - 16, wAvg, 7.5, bold);
   }
   // "PARTY'S SPEC" is centred over the Min + Max columns; the Min|Max divider
   // starts below it (drawn after the body, see colXs handling) so the title is
   // not cut by a full-height line.
   const specTitle = "PARTY'S SPEC";
-  const specTitleW = bold.widthOfTextAtSize(specTitle, 6);
-  text(ctx, specTitle, xMin + (wMin + wMax - specTitleW) / 2, headTop - 8, 6, bold);
-  hline(ctx, xMin, xMethod, headTop - 11, 0.5, faint);
-  const minW = bold.widthOfTextAtSize("MIN", 6), maxW = bold.widthOfTextAtSize("MAX", 6);
-  text(ctx, "MIN", xMin + (wMin - minW) / 2, headTop - 19, 6, bold);
-  text(ctx, "MAX", xMax + (wMax - maxW) / 2, headTop - 19, 6, bold);
-  centerText(ctx, "TEST", xMethod, headTop - 9, wMethod, 6, bold);
-  centerText(ctx, "METHOD", xMethod, headTop - 18, wMethod, 6, bold);
-  centerText(ctx, "REMARKS", xRemarks, headTop - 14, wRemarks, 6, bold);
+  const specTitleW = bold.widthOfTextAtSize(specTitle, 7);
+  text(ctx, specTitle, xMin + (wMin + wMax - specTitleW) / 2, headTop - 9, 7, bold);
+  hline(ctx, xMin, xMethod, headTop - 13, 0.5, faint);
+  const minW = bold.widthOfTextAtSize("MIN", 7.5), maxW = bold.widthOfTextAtSize("MAX", 7.5);
+  text(ctx, "MIN", xMin + (wMin - minW) / 2, headTop - 23, 7.5, bold);
+  text(ctx, "MAX", xMax + (wMax - maxW) / 2, headTop - 23, 7.5, bold);
+  centerText(ctx, "TEST", xMethod, headTop - 11, wMethod, 7.5, bold);
+  centerText(ctx, "METHOD", xMethod, headTop - 22, wMethod, 7.5, bold);
+  centerText(ctx, "REMARKS", xRemarks, headTop - 16, wRemarks, 7.5, bold);
 
   hline(ctx, left, right, headBot, 1);
   ctx.y = headBot;
@@ -327,9 +327,9 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
     // as on the issued COAs; the sub-rows below carry "a)", "b)", ... labels.
     if (r.sub === "a") {
       const hTop = ctx.y;
-      const hBot = hTop - 16;
-      centerText(ctx, String(r.sr), xSr, hTop - 11, wSr, 7, reg);
-      text(ctx, "Mesh size", xParam + 4, hTop - 11, 7, reg);
+      const hBot = hTop - 18;
+      centerText(ctx, String(r.sr), xSr, hTop - 12, wSr, 8.5, reg);
+      text(ctx, "Mesh size", xParam + 4, hTop - 12, 8.5, reg);
       for (let i = 1; i < nB; i++) vline(ctx, xActual + i * wActualCol, hBot, hTop, 0.4, faint);
       hline(ctx, left, right, hBot, 0.5, faint);
       ctx.y = hBot;
@@ -354,15 +354,15 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
 
     // Every cell wraps inside its own column; the row grows to the tallest
     // cell so nothing overlaps the next row or column.
-    const LINE = 8.5;
-    const paramFontSize = 7;
+    const LINE = 10;
+    const paramFontSize = 8.5;
     const paramLines = wrap(rowFont, srLabel({ ...r, label: rowLabel }), paramFontSize, wParam - 8);
-    const methodLines = r.method ? wrap(reg, r.method, 6.5, wMethod - 6) : [];
-    const remarkLines = r.remarks ? wrap(reg, r.remarks, 6.5, wRemarks - 6) : [];
+    const methodLines = r.method ? wrap(reg, r.method, 7.5, wMethod - 6) : [];
+    const remarkLines = r.remarks ? wrap(reg, r.remarks, 7.5, wRemarks - 6) : [];
     const specLines = r.fixedPassText && r.min == null && r.max == null
-      ? wrap(rowFont, r.fixedPassText, 7, wMin + wMax - 6) : [];
+      ? wrap(rowFont, r.fixedPassText, 8.5, wMin + wMax - 6) : [];
     const nLines = Math.max(1, paramLines.length, methodLines.length, remarkLines.length, specLines.length);
-    const rowH = Math.max(16, nLines * LINE + 7);
+    const rowH = Math.max(20, nLines * LINE + 8);
     const top = ctx.y;
     const bot = top - rowH;
     // Baseline of the first line of a block of n lines, vertically centred.
@@ -370,7 +370,7 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
     const baseY = firstY(1);
 
     // Sr number (blank on mesh sub-rows; the group heading row carries it)
-    if (!r.sub) centerText(ctx, String(r.sr), xSr, baseY, wSr, 7, reg);
+    if (!r.sub) centerText(ctx, String(r.sr), xSr, baseY, wSr, 8.5, reg);
 
     // Parameter label (wrapped, left-aligned, vertically centred)
     let ly = firstY(paramLines.length);
@@ -404,17 +404,17 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
 
     // Average column (only when multi-batch)
     if (showAvg) {
-      centerText(ctx, r.average ?? "-", xAvg, baseY, wAvg, 7, rowFont);
+      centerText(ctx, r.average ?? "-", xAvg, baseY, wAvg, 8.5, rowFont);
     }
 
     // Spec min/max
     if (specLines.length) {
       // Text specification (e.g. Ceyenar "Soluble") spans the Min + Max cells.
       let sy = firstY(specLines.length);
-      for (const l of specLines) { centerText(ctx, l, xMin, sy, wMin + wMax, 7, rowFont); sy -= LINE; }
+      for (const l of specLines) { centerText(ctx, l, xMin, sy, wMin + wMax, 8.5, rowFont); sy -= LINE; }
     } else {
-      centerText(ctx, r.hasSpec ? fmtLimit(r.min) : "-", xMin, baseY, wMin, 7, rowFont);
-      centerText(ctx, r.hasSpec ? fmtLimit(r.max) : "-", xMax, baseY, wMax, 7, rowFont);
+      centerText(ctx, r.hasSpec ? fmtLimit(r.min) : "-", xMin, baseY, wMin, 8.5, rowFont);
+      centerText(ctx, r.hasSpec ? fmtLimit(r.max) : "-", xMax, baseY, wMax, 8.5, rowFont);
     }
 
     // Method / remarks (wrapped, centred)
@@ -423,7 +423,7 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
       [xRemarks, wRemarks, remarkLines],
     ] as const) {
       let myy = firstY(mlines.length);
-      for (const l of mlines) { centerText(ctx, l, mx, myy, mw, 6.5, reg); myy -= LINE; }
+      for (const l of mlines) { centerText(ctx, l, mx, myy, mw, 7.5, reg); myy -= LINE; }
     }
 
     hline(ctx, left, right, bot, 0.5, faint);
@@ -435,7 +435,7 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
   const tableBot = ctx.y;
   for (const cx of colXs) {
     // The Min|Max divider starts below the "PARTY'S SPEC" title.
-    vline(ctx, cx, tableBot, cx === xMax ? tableTop - 11 : tableTop, 0.8);
+    vline(ctx, cx, tableBot, cx === xMax ? tableTop - 13 : tableTop, 0.8);
   }
 
   ctx.y -= 26;

@@ -53,7 +53,7 @@ const fmtDmy2 = (d: Date) => `${p2(d.getUTCDate())}/${p2(d.getUTCMonth() + 1)}/$
 export async function renderJayamCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
   const doc = await PDFDocument.create();
   const page = doc.addPage([A4.w, A4.h]);
-  const reg = await doc.embedFont(StandardFonts.Helvetica);
+  const reg = await doc.embedFont(StandardFonts.HelveticaBold); // all COA text is bold for print legibility
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
 
   const t = (s: string, x: number, y: number, size: number, font: PDFFont = reg) =>

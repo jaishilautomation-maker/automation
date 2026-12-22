@@ -229,7 +229,7 @@ export function snapshotToBridgestone(
 export async function renderBridgestoneCoaPdf(snap: BridgestoneSnapshot): Promise<Buffer> {
   const doc  = await PDFDocument.create();
   const page = doc.addPage([A4.w, A4.h]);
-  const reg  = await doc.embedFont(StandardFonts.Helvetica);
+  const reg  = await doc.embedFont(StandardFonts.HelveticaBold); // all COA text is bold for print legibility
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const ctx: Ctx = { page, reg, bold, y: A4.h - MARGIN };
   const left  = MARGIN, right = A4.w - MARGIN, cW = right - left;
@@ -301,22 +301,22 @@ export async function renderBridgestoneCoaPdf(snap: BridgestoneSnapshot): Promis
   // Columns: (blank) | Inspection Name | Test Method | Class | Spec Center |
   //          Upper Limit | Lower Limit | Actual Report
   // Numbers go in first column, center-aligned
-  const wNum = 28, wName = 150, wMethod = 105, wClass = 28,
-        wCenter = 38, wUpper = 42, wLower = 42;
+  const wNum = 26, wName = 140, wMethod = 104, wClass = 28,
+        wCenter = 40, wUpper = 46, wLower = 46;
   const wActual = cW - wNum - wName - wMethod - wClass - wCenter - wUpper - wLower;
   const xNum = left, xName = xNum + wNum, xMethod = xName + wName,
         xClass = xMethod + wMethod, xCenter = xClass + wClass,
         xUpper = xCenter + wCenter, xLower = xUpper + wUpper, xActual = xLower + wLower, xEnd = right;
 
   // Header
-  const hT = ctx.y, hB = hT - 32;
+  const hT = ctx.y, hB = hT - 36;
   hline(ctx, left, right, hT, 1.2);
   
   // "Acceptance Limit" super-header over center/upper/lower/actual
   const accLabel = "Acceptance Limit";
   const accX = xCenter, accW = wCenter + wUpper + wLower + wActual;
-  const accLW = bold.widthOfTextAtSize(accLabel, 7.5);
-  text(ctx, accLabel, accX + (accW - accLW) / 2, hT + 7, 7.5, bold);
+  const accLW = bold.widthOfTextAtSize(accLabel, 9);
+  text(ctx, accLabel, accX + (accW - accLW) / 2, hT + 8, 9, bold);
   
   // Column headers (centered)
   const hdr = [
@@ -333,10 +333,10 @@ export async function renderBridgestoneCoaPdf(snap: BridgestoneSnapshot): Promis
   for (const [txt, x, w] of hdr) {
     if (!txt) continue;
     const lines = txt.split("\n");
-    const ly0 = hT - (lines.length === 1 ? 16 : 12);
+    const ly0 = hT - (lines.length === 1 ? 20 : 14);
     lines.forEach((l, i) => {
-      const lw = bold.widthOfTextAtSize(l, 7);
-      text(ctx, l, x + (w - lw) / 2, ly0 - i * 9, 7, bold);
+      const lw = bold.widthOfTextAtSize(l, 8);
+      text(ctx, l, x + (w - lw) / 2, ly0 - i * 10, 8, bold);
     });
   }
   hline(ctx, left, right, hB, 1.2);
@@ -347,59 +347,58 @@ export async function renderBridgestoneCoaPdf(snap: BridgestoneSnapshot): Promis
   const tableTop = hT;
 
   for (const r of snap.rows) {
-    const nameLines = wrap(reg, r.name, 8.5, wName - 6);
-    const methLines = wrap(reg, r.method, 7.5, wMethod - 6);
-    const actLines  = wrap(reg, r.actual || "", 7.5, wActual - 4);
-    const rowH = Math.max(16, Math.max(nameLines.length, methLines.length, actLines.length) * 10 + 6);
-    const rTop = ctx.y, rBot = rTop - rowH, baseY = rTop - 11;
+    const nameLines = wrap(reg, r.name, 9.5, wName - 6);
+    const methLines = wrap(reg, r.method, 8, wMethod - 6);
+    const actLines  = wrap(reg, r.actual || "", 9, wActual - 4);
+    const rowH = Math.max(16, Math.max(nameLines.length, methLines.length, actLines.length) * 11 + 8);
+    const rTop = ctx.y, rBot = rTop - rowH, baseY = rTop - 13;
 
     // Number (center-aligned in first column)
     if (r.sr) {
       const numStr = String(r.sr);
-      const numW = bold.widthOfTextAtSize(numStr, 8.5);
-      text(ctx, numStr, xNum + (wNum - numW) / 2, baseY, 8.5, bold);
+      const numW = bold.widthOfTextAtSize(numStr, 9.5);
+      text(ctx, numStr, xNum + (wNum - numW) / 2, baseY, 9.5, bold);
     }
     
     // Inspection Name
     let ly = baseY;
-    for (const l of nameLines) { text(ctx, l, xName + 3, ly, 8.5); ly -= 10; }
+    for (const l of nameLines) { text(ctx, l, xName + 3, ly, 9.5); ly -= 11; }
     
     // Test Method (soft grey)
     ly = baseY;
-    for (const l of methLines) { text(ctx, l, xMethod + 3, ly, 7.5, reg, soft); ly -= 9; }
+    for (const l of methLines) { text(ctx, l, xMethod + 3, ly, 8, reg, ink); ly -= 10; }
     
     // Class (center-aligned)
     if (r.cls) {
-      const clsW = bold.widthOfTextAtSize(r.cls, 8);
-      text(ctx, r.cls, xClass + (wClass - clsW) / 2, baseY, 8, bold);
+      const clsW = bold.widthOfTextAtSize(r.cls, 9.5);
+      text(ctx, r.cls, xClass + (wClass - clsW) / 2, baseY, 9.5, bold);
     }
     
     // Spec Center (center-aligned)
     if (r.center) {
-      const cenW = reg.widthOfTextAtSize(r.center, 8);
-      text(ctx, r.center, xCenter + (wCenter - cenW) / 2, baseY, 8);
+      const cenW = reg.widthOfTextAtSize(r.center, 9.5);
+      text(ctx, r.center, xCenter + (wCenter - cenW) / 2, baseY, 9.5);
     }
     
     // Upper Limit (center-aligned)
     if (r.upper) {
-      const upW = reg.widthOfTextAtSize(r.upper, 8);
-      text(ctx, r.upper, xUpper + (wUpper - upW) / 2, baseY, 8);
+      fitText(ctx, r.upper, xUpper, baseY, wUpper, 9.5);
     }
     
     // Lower Limit (center-aligned)
     if (r.lower) {
-      const lowW = reg.widthOfTextAtSize(r.lower, 8);
-      text(ctx, r.lower, xLower + (wLower - lowW) / 2, baseY, 8);
+      const lowW = reg.widthOfTextAtSize(r.lower, 9.5);
+      text(ctx, r.lower, xLower + (wLower - lowW) / 2, baseY, 9.5);
     }
     
     // Actual (center-aligned, shrink font to fit)
     if (r.actual) {
-      const actLines = wrap(reg, r.actual, 7.5, wActual - 4);
+      const actLines = wrap(reg, r.actual, 9, wActual - 4);
       let aly = baseY;
       for (const al of actLines) {
-        const alW = reg.widthOfTextAtSize(al, 7.5);
-        text(ctx, al, xActual + (wActual - alW) / 2, aly, 7.5);
-        aly -= 9;
+        const alW = reg.widthOfTextAtSize(al, 9);
+        text(ctx, al, xActual + (wActual - alW) / 2, aly, 9);
+        aly -= 11;
       }
     }
 
