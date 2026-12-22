@@ -31,6 +31,7 @@
 // =============================================================================
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import { fmtDMY } from "@/lib/format-date";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase-browser";
@@ -910,7 +911,7 @@ export default function ProductQcPage() {
           />
           {batchLookupState === "found" && lookedUpBatch && (
             <div className="field-hint" style={{ color: "var(--ok)", marginTop: 4 }}>
-              ✓ Linked to Production Job Card batch {lookedUpBatch.batch_number} · {lookedUpBatch.production_date}
+              ✓ Linked to Production Job Card batch {lookedUpBatch.batch_number} · {fmtDMY(lookedUpBatch.production_date)}
               {lookedUpBatch.lot_number ? ` · Lot ${lookedUpBatch.lot_number}` : ""}
             </div>
           )}
@@ -938,7 +939,7 @@ export default function ProductQcPage() {
                 <option key={b.id} value={b.id}>
                   {b.batch_number}
                   {b.lot_number ? ` · Lot ${b.lot_number}` : ""}
-                  {" · "}{b.production_date}
+                  {" · "}{fmtDMY(b.production_date)}
                 </option>
               ))}
             </select>
@@ -949,7 +950,7 @@ export default function ProductQcPage() {
           {batchId && !checkingExisting && existingRecord && (
             <div className="readonly-block" style={{ background: "var(--ok-soft)", color: "var(--ok)", marginTop: 10 }}>
               ✓ A QC record already exists for this batch / phase
-              (submitted {new Date(existingRecord.submitted_at).toLocaleDateString("en-IN")}).
+              (submitted {fmtDMY(existingRecord.submitted_at)}).
               Saving will update it.
             </div>
           )}

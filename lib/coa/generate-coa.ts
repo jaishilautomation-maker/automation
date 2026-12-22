@@ -37,6 +37,7 @@ import { renderCoaPdf, type CoaSnapshot, type SnapshotRow } from "./render-coa-p
 import { renderBridgestoneCoaPdf, snapshotToBridgestone } from "./render-bridgestone-pdf";
 import { renderJayamCoaPdf } from "./render-jayam-pdf";
 import { formatCoaDate } from "./coa-formatters";
+import { fmtDMY, fmtDMYTime } from "@/lib/format-date";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type DB = SupabaseClient<any>;
@@ -139,17 +140,16 @@ export type GenerateCoaResult =
   | { ok: false; code: "missing_batch" | "no_spec" | "gap" | "out_of_spec" | "bad_input" | "error"; message: string; detail?: unknown };
 
 // ─── date helpers ───────────────────────────────────────────────────────────
+// COA dates print as dd/mm/yyyy (party exceptions use formatCoaDate / own renderer).
 function toDdMmYyyy(iso: string | null): string {
   if (!iso) return "";
-  // Accept both ISO (yyyy-mm-dd) and already-dd-mm-yyyy input.
+  // Accept ISO (yyyy-mm-dd), ISO timestamps and dd-mm-yyyy input.
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
-  return iso;
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  return fmtDMY(iso, iso);
 }
 function todayDdMmYyyy(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()}`;
+  return fmtDMY(new Date());
 }
 
 // ─── load party specs ───────────────────────────────────────────────────────
@@ -648,7 +648,7 @@ function coaEmailHtml(a: {
   testReportNo: number; customerName: string; docLabel: string; docValue: string;
   vehicleNo: string; batches: string; qty: string; checkedBy: string;
 }): string {
-  const ts = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+  const ts = fmtDMYTime(new Date());
   return `
     <div style="font-family:Arial,sans-serif;font-size:14px;color:#111">
       <p>A Certificate of Analysis (JSCI/QC/17) has been generated for A-20/1.</p>

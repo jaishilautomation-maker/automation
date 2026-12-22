@@ -10,6 +10,7 @@
 // =============================================================================
 
 import { useEffect, useState, useRef } from "react";
+import DateTimeField from "@/components/DateTimeField";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase-browser";
@@ -632,8 +633,7 @@ export default function RmReceiptPage() {
           })()}
 
           <label>Date & Time *</label>
-          <input type="datetime-local" value={oilDatetime}
-            onChange={e => setOilDatetime(e.target.value)} />
+          <DateTimeField value={oilDatetime} onChange={setOilDatetime} />
 
           <label>Quantity (MT) *</label>
           <NumericInput allowDecimal={true} min="0" placeholder="0.000"

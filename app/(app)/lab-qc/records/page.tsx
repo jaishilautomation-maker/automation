@@ -9,6 +9,7 @@
 // =============================================================================
 
 import { useEffect, useState } from "react";
+import { fmtDMY } from "@/lib/format-date";
 import { createClient } from "@/lib/supabase-browser";
 import { useModule } from "@/lib/module-context";
 import { useAuth } from "@/lib/auth-context";
@@ -309,7 +310,7 @@ export default function LabQcRecordsPage() {
                   (r.batch_number ?? "").toLowerCase().includes(q) ||
                   r.label.toLowerCase().includes(q) ||
                   (r.extra ?? "").toLowerCase().includes(q) ||
-                  r.date.includes(q)
+                  (r.date.includes(q) || fmtDMY(r.date).includes(q))
                 )
               : records;
             if (filtered.length === 0) return <div className="empty">No records match &ldquo;{search}&rdquo;.</div>;
@@ -325,7 +326,7 @@ export default function LabQcRecordsPage() {
                     {r.batch_number ? ` · ${r.batch_number}` : ""}
                   </span>
                   <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>
-                    {r.date} {isOpen ? "▲" : "▼"}
+                    {fmtDMY(r.date)} {isOpen ? "▲" : "▼"}
                   </span>
                 </div>
                 {r.extra && <div className="pi-sub">{r.extra}</div>}

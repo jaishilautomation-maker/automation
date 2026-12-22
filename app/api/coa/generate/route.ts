@@ -21,6 +21,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { generateCoa, retryCoaSend, peekNextReportNo, listCoas, previewCoaPdf, type GenerateCoaInput } from "@/lib/coa/generate-coa";
 import { resolveCoaPreview } from "@/lib/coa/preview";
+import { fmtDMY } from "@/lib/format-date";
 import { renderCoaPdf, type CoaSnapshot } from "@/lib/coa/render-coa-pdf";
 import { createClient } from "@supabase/supabase-js";
 
@@ -135,7 +136,7 @@ export async function POST(req: NextRequest) {
       const { renderBridgestoneCoaPdf, snapshotToBridgestone } = await import("@/lib/coa/render-bridgestone-pdf");
       const poNo        = typeof body.poNo        === "string" ? body.poNo        : "";
       const challanNo   = typeof body.challanNo   === "string" ? body.challanNo   : "";
-      const invoiceDate = typeof body.invoiceDate === "string" ? body.invoiceDate : "";
+      const invoiceDate = typeof body.invoiceDate === "string" && body.invoiceDate ? fmtDMY(body.invoiceDate) : "";
       const grade       = input.partyCode as "WE-10" | "WE-15";
 
       if (action === "preview_pdf") {
@@ -161,13 +162,8 @@ export async function POST(req: NextRequest) {
           rawTestResults = (ba?.test_results ?? undefined) as Record<string, unknown> | undefined;
         }
 
-        // Convert ISO date (yyyy-mm-dd) to dd-mm-yyyy for printing
-        const coaDateDdMmYyyy = input.coaDate
-          ? (() => {
-              const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(input.coaDate);
-              return m ? `${m[3]}-${m[2]}-${m[1]}` : new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
-            })()
-          : new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
+        // COA date printed as dd/mm/yyyy
+        const coaDateDdMmYyyy = fmtDMY(input.coaDate || new Date());
 
         const { data: partyRow } = await db
           .from("parties")

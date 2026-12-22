@@ -15,6 +15,8 @@
 // =============================================================================
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { fmtDMY } from "@/lib/format-date";
+import DateField from "@/components/DateField";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase-browser";
 import { useAuth } from "@/lib/auth-context";
@@ -618,8 +620,8 @@ export default function GenerateCoaPage() {
           </div>
           <div>
             <label>COA Date</label>
-            <input type="date" value={coaDate}
-              onChange={(e) => setCoaDate(e.target.value)}
+            <DateField value={coaDate}
+              onChange={setCoaDate}
               onBlur={() => audit.record("coa_date", coaDate)} />
           </div>
 
@@ -723,10 +725,10 @@ export default function GenerateCoaPage() {
         {/* ── Derived read-only preview strip ── */}
         {preview && (
           <div style={{ marginTop: 12, fontSize: 12, color: "var(--ink-soft)" }}>
-            <strong>COA Date:</strong> {coaDate} &nbsp;·&nbsp;
+            <strong>COA Date:</strong> {fmtDMY(coaDate, "-")} &nbsp;·&nbsp;
             <strong>Lot No:</strong> {preview.lotNos.join(", ") || "-"} &nbsp;·&nbsp;
-            <strong>Mfg Date(s):</strong> {preview.mfgDates.join(", ") || "-"} &nbsp;·&nbsp;
-            <strong>Expiry:</strong> {preview.expiryDate || "-"} <span style={{ color: "var(--ink-soft)" }}>(mfg + 2 yrs)</span>
+            <strong>Mfg Date(s):</strong> {preview.mfgDates.map(d => fmtDMY(d, "-")).join(", ") || "-"} &nbsp;·&nbsp;
+            <strong>Expiry:</strong> {fmtDMY(preview.expiryDate, "-")} <span style={{ color: "var(--ink-soft)" }}>(mfg + 2 yrs)</span>
           </div>
         )}
 
@@ -895,7 +897,7 @@ export default function GenerateCoaPage() {
                         <tr key={c.id} style={{ borderBottom: "1px solid var(--line, #eee)" }}>
                           <td style={td}>{c.test_report_no}</td>
                           <td style={{ ...td, textAlign: "left" }}>{c.customer_name}</td>
-                          <td style={td}>{new Date(c.generated_at).toLocaleDateString("en-IN")}</td>
+                          <td style={td}>{fmtDMY(c.generated_at)}</td>
                           <td style={td}>{c.invoice_no || "-"}</td>
                           <td style={{ ...td, textAlign: "left" }}>
                             {(c.batch_numbers ?? []).length > 0

@@ -13,6 +13,7 @@
 // =============================================================================
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import { fmtDMY } from "@/lib/format-date";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase-browser";
@@ -1279,7 +1280,7 @@ export default function BatchAnalysisPage() {
             style={{ background: "var(--ok-soft)", color: "var(--ok)", marginTop: 10 }}
           >
             ✓ An analysis already exists for this batch (submitted{" "}
-            {new Date(existingAnalysis.submitted_at).toLocaleDateString("en-IN")}).
+            {fmtDMY(existingAnalysis.submitted_at)}).
             You are editing it — saving will update the existing record.
           </div>
         )}

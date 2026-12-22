@@ -13,6 +13,7 @@
 // =============================================================================
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import { fmtDMY } from "@/lib/format-date";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase-browser";
@@ -433,7 +434,7 @@ export default function PostProductionPage() {
             <div className="readonly-block" style={{ background: "var(--ok-soft)", color: "var(--ok)", marginTop: 8 }}>
               ✓ {lookedUpBatch.batch_number}
               {lookedUpBatch.lot_number ? ` · Lot ${lookedUpBatch.lot_number}` : ""}
-              {" · "}{lookedUpBatch.production_date}
+              {" · "}{fmtDMY(lookedUpBatch.production_date)}
             </div>
           )}
 
@@ -445,7 +446,7 @@ export default function PostProductionPage() {
                 <option value="">— None / standalone —</option>
                 {pqcOptions.map(p => (
                   <option key={p.id} value={p.id}>
-                    {p.test_date} · Phase {p.phase} · {p.overall_result ?? "result pending"}
+                    {fmtDMY(p.test_date)} · Phase {p.phase} · {p.overall_result ?? "result pending"}
                   </option>
                 ))}
               </select>

@@ -6,26 +6,19 @@
 // =============================================================================
 
 import { paramsForParty, rawInputLabel } from "@/lib/reports/batch-analysis-params";
+import { fmtDMY, fmtDMYTime } from "@/lib/format-date";
 
 // ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
 
+// Lab QC emails show dates as dd/mm/yyyy (timestamps dd/mm/yyyy HH:mm, IST).
 function fmtTs(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleString("en-IN", {
-    day: "2-digit", month: "short", year: "numeric",
-    hour: "2-digit", minute: "2-digit", hour12: false,
-    timeZone: "Asia/Kolkata",
-  });
+  return fmtDMYTime(iso);
 }
 
 function fmtDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("en-IN", {
-    day: "2-digit", month: "short", year: "numeric",
-    timeZone: "Asia/Kolkata",
-  });
+  return fmtDMY(iso);
 }
 
 /** Wraps rows of key/value pairs in a simple HTML table. */

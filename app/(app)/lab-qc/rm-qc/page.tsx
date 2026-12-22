@@ -13,6 +13,7 @@
 // =============================================================================
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import { fmtDMY } from "@/lib/format-date";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase-browser";
@@ -1140,7 +1141,7 @@ export default function RmQcPage() {
             {!resolvingInvoice && batchId && linkedReceipt && (
               <div className="field-hint" style={{ color: "var(--ok)" }}>
                 {existingRmQc
-                  ? `✓ QC already saved for this invoice${existingRmQc.testDate ? ` (${existingRmQc.testDate})` : ""} — values loaded below. Saving will update it.`
+                  ? `✓ QC already saved for this invoice${existingRmQc.testDate ? ` (${fmtDMY(existingRmQc.testDate)})` : ""} — values loaded below. Saving will update it.`
                   : "✓ Receipt found — enter test details below."}
               </div>
             )}
@@ -1155,7 +1156,7 @@ export default function RmQcPage() {
               <h3 style={{ color: "var(--ok)", marginBottom: 8 }}>Receipt Details (read-only)</h3>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 16px", fontSize: 13 }}>
                 <div><b>Supplier:</b> {linkedReceipt.supplier_name}</div>
-                <div><b>Received Date:</b> {linkedReceipt.received_date}</div>
+                <div><b>Received Date:</b> {fmtDMY(linkedReceipt.received_date)}</div>
                 <div><b>Quantity:</b> {linkedReceipt.quantity} {linkedReceipt.unit}</div>
               </div>
               <div className="field-hint" style={{ marginTop: 8 }}>
@@ -1298,7 +1299,7 @@ export default function RmQcPage() {
           {oilLookingUp && <div className="field-hint">Looking up batch…</div>}
           {!oilLookingUp && existingOilQc && (
             <div className="field-hint" style={{ color: "var(--ok)" }}>
-              {`✓ Oil QC already saved for this batch${existingOilQc.testDate ? ` (${existingOilQc.testDate})` : ""} — values loaded below. Saving will update it.`}
+              {`✓ Oil QC already saved for this batch${existingOilQc.testDate ? ` (${fmtDMY(existingOilQc.testDate)})` : ""} — values loaded below. Saving will update it.`}
             </div>
           )}
 
@@ -1607,8 +1608,8 @@ export default function RmQcPage() {
                   }}>
                     {(spImport.test_result ?? spImport.qc_status ?? "—").toUpperCase()}
                   </span><br />
-                  <strong>QC Date:</strong> {spImport.tested_at ? new Date(spImport.tested_at).toLocaleDateString("en-IN") : "—"}<br />
-                  <strong>Received at A-20:</strong> {new Date(spImport.transferred_at).toLocaleDateString("en-IN")}<br />
+                  <strong>QC Date:</strong> {fmtDMY(spImport.tested_at)}<br />
+                  <strong>Received at A-20:</strong> {fmtDMY(spImport.transferred_at)}<br />
                   <strong>Source QC ID:</strong> <span style={{ fontSize: 11, color: "var(--ink-soft)" }}>{spImport.id}</span>
                 </div>
               </div>
@@ -1727,7 +1728,7 @@ export default function RmQcPage() {
               <div className="readonly-block" style={{ background: "var(--ok-soft)", color: "var(--ok)", marginTop: 8 }}>
                 ✓ {lookedUpBatch.batch_number}
                 {lookedUpBatch.lot_number ? ` · Lot ${lookedUpBatch.lot_number}` : ""}
-                {" · "}{lookedUpBatch.production_date}
+                {" · "}{fmtDMY(lookedUpBatch.production_date)}
               </div>
             )}
           </div>

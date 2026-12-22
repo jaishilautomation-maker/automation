@@ -9,6 +9,7 @@
 // =============================================================================
 
 import { useState, useCallback } from "react";
+import { fmtDMY } from "@/lib/format-date";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase-browser";
 import { useModule } from "@/lib/module-context";
@@ -135,7 +136,7 @@ export default function LabQcSearchPage() {
                       </span>
                     </td>
                     <td>{row.material_name ?? row.product_name ?? "—"}</td>
-                    <td>{row.production_date}</td>
+                    <td>{fmtDMY(row.production_date)}</td>
                     <td>{row.lot_number ?? "—"}</td>
                     <td>{row.factory_name}</td>
                     <td>{row.created_by_name ?? "—"}</td>

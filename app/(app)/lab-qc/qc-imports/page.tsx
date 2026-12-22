@@ -14,6 +14,7 @@
 // =============================================================================
 
 import { useState, useCallback } from "react";
+import { fmtDMY } from "@/lib/format-date";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase-browser";
 import { useToast } from "@/lib/toast-context";
@@ -46,10 +47,7 @@ interface QcImportRow {
 // Helpers
 // ---------------------------------------------------------------------------
 function fmtDate(iso: string | null): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("en-IN", {
-    day: "2-digit", month: "short", year: "numeric",
-  });
+  return fmtDMY(iso);
 }
 
 function resultBadge(result: string | null) {

@@ -12,6 +12,7 @@
 // =============================================================================
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import DateTimeField from "@/components/DateTimeField";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase-browser";
@@ -371,10 +372,9 @@ export default function HourlyReadingPage() {
         />
 
         <label>Reading Time *</label>
-        <input
-          type="datetime-local"
+        <DateTimeField
           value={readingTime}
-          onChange={e => setReadingTime(e.target.value)}
+          onChange={setReadingTime}
           onBlur={() => audit.record("reading_time", readingTime)}
         />
       </div>

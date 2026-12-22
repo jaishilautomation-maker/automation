@@ -9,6 +9,7 @@
 // =============================================================================
 
 import { useEffect, useState, useRef } from "react";
+import { fmtDMY } from "@/lib/format-date";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import DateField from "@/components/DateField";
@@ -288,7 +289,7 @@ export default function LabTrialsPage() {
           <option value="">— No batch assigned —</option>
           {batches.map(b => (
             <option key={b.id} value={b.id}>
-              {b.batch_number} · {b.production_date}
+              {b.batch_number} · {fmtDMY(b.production_date)}
             </option>
           ))}
         </select>
