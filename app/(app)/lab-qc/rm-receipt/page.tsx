@@ -38,6 +38,9 @@ function nowLocalDatetime() {
 
 const isA20_1 = process.env.NEXT_PUBLIC_FACTORY_CODE === "A20_1";
 
+// Oil receipt supplier dropdown options (plus "Other" for a typed name).
+const OIL_SUPPLIERS = ["Apar Industries Ltd"];
+
 // A-20/1 RM types
 type RmType = "crude_sulphur" | "oil" | "custom";
 
@@ -94,6 +97,8 @@ export default function RmReceiptPage() {
 
   // Oil fields
   const [supplierName, setSupplierName] = useState(d0?.supplierName ?? "");
+  // Oil supplier dropdown: true while the chemist is typing an "Other" name.
+  const [oilSupplierOther, setOilSupplierOther] = useState(false);
   const [oilDatetime, setOilDatetime]   = useState(d0?.oilDatetime ?? nowLocalDatetime());
   const [oilQuantity, setOilQuantity]   = useState(d0?.oilQuantity ?? "");
   const [truckNumber, setTruckNumber]   = useState(d0?.truckNumber ?? "");
@@ -172,7 +177,7 @@ export default function RmReceiptPage() {
   const reset = (clearMaterial = true) => {
     setInvoiceNumber(""); setQuantityMt(""); setAppearance("");
     setReceivedDate(todayISO()); setCsTruckNumber(""); setCsVendorId("");
-    setSupplierName(""); setOilDatetime(nowLocalDatetime());
+    setSupplierName(""); setOilSupplierOther(false); setOilDatetime(nowLocalDatetime());
     setOilQuantity(""); setTruckNumber(""); setOilBatchNumber("");
     if (!isA20_1 && clearMaterial) setMaterialId("");
     audit.reset();
@@ -600,8 +605,31 @@ export default function RmReceiptPage() {
           <h3>Oil Receipt</h3>
 
           <label>Name of Supplier *</label>
-          <input type="text" placeholder="Supplier name"
-            value={supplierName} onChange={e => setSupplierName(e.target.value)} />
+          {(() => {
+            // Known oil suppliers; "Other" opens a free-text box.
+            const isKnown = OIL_SUPPLIERS.includes(supplierName);
+            const showOther = oilSupplierOther || (supplierName !== "" && !isKnown);
+            return (
+              <>
+                <select
+                  value={showOther ? "__other__" : supplierName}
+                  onChange={e => {
+                    const v = e.target.value;
+                    if (v === "__other__") { setOilSupplierOther(true); setSupplierName(""); }
+                    else { setOilSupplierOther(false); setSupplierName(v); }
+                  }}
+                >
+                  <option value="">— select supplier —</option>
+                  {OIL_SUPPLIERS.map(s => <option key={s} value={s}>{s}</option>)}
+                  <option value="__other__">Other…</option>
+                </select>
+                {showOther && (
+                  <input type="text" placeholder="Type supplier name" style={{ marginTop: 6 }}
+                    value={supplierName} onChange={e => setSupplierName(e.target.value)} />
+                )}
+              </>
+            );
+          })()}
 
           <label>Date & Time *</label>
           <input type="datetime-local" value={oilDatetime}
