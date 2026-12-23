@@ -1413,6 +1413,19 @@ export default function BatchAnalysisPage() {
                 (coa_report_seq) remains the only sequential number. */}
             <div className="row2">
               <div>
+                <label>Customer / Party</label>
+                <select value={partyCode} onChange={e => setPartyCode(e.target.value)}>
+                  <option value="">— Select party —</option>
+                  {parties.map(p => (
+                    <option key={p.party_code} value={p.party_code}>
+                      {p.party_code}{p.customer_name && p.customer_name !== p.party_code ? ` · ${p.customer_name}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="row2">
+              <div>
                 <label>Job No</label>
                 <input
                   type="text"
@@ -1466,19 +1479,6 @@ export default function BatchAnalysisPage() {
                   onChange={setAnalysisDate}
                   onBlur={() => audit.record("analysis_date", analysisDate)}
                 />
-              </div>
-            </div>
-            <div className="row2">
-              <div>
-                <label>Customer / Party</label>
-                <select value={partyCode} onChange={e => setPartyCode(e.target.value)}>
-                  <option value="">— Select party —</option>
-                  {parties.map(p => (
-                    <option key={p.party_code} value={p.party_code}>
-                      {p.party_code}{p.customer_name && p.customer_name !== p.party_code ? ` · ${p.customer_name}` : ""}
-                    </option>
-                  ))}
-                </select>
               </div>
             </div>
             <p className="field-hint" style={{ marginTop: 8 }}>
