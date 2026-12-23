@@ -10,7 +10,7 @@
 // Shared helpers
 // ---------------------------------------------------------------------------
 
-function fmtTs(iso: string | null | undefined): string {
+export function fmtTs(iso: string | null | undefined): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleString("en-IN", {
     day: "2-digit", month: "short", year: "numeric",
@@ -19,7 +19,7 @@ function fmtTs(iso: string | null | undefined): string {
   });
 }
 
-function fmtDate(iso: string | null | undefined): string {
+export function fmtDate(iso: string | null | undefined): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleDateString("en-IN", {
     day: "2-digit", month: "short", year: "numeric",
@@ -33,7 +33,7 @@ function fmtNum(v: number | null | undefined, unit = ""): string {
 }
 
 /** Wraps rows of key/value pairs in a simple HTML table. */
-function table(rows: [string, string][]): string {
+export function table(rows: [string, string][]): string {
   const inner = rows
     .map(([k, v]) => `
       <tr>
@@ -44,7 +44,7 @@ function table(rows: [string, string][]): string {
   return `<table style="border-collapse:collapse;font-size:14px;line-height:1.5">${inner}</table>`;
 }
 
-function emailWrap(title: string, body: string): string {
+export function emailWrap(title: string, body: string): string {
   return `
 <!DOCTYPE html>
 <html lang="en">

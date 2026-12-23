@@ -16,6 +16,7 @@
 // =============================================================================
 
 import { useCallback, useEffect, useState } from "react";
+import type { ChangeOver } from "@/lib/pulveriser/change-over";
 import { createClient } from "@/lib/supabase-browser";
 import { isoToDisplay } from "@/components/DateField";
 import { useAuth } from "@/lib/auth-context";
@@ -62,6 +63,8 @@ export default function PulveriserLabPage() {
   const [remark, setRemark]           = useState("");
   const [reopenProduction, setReopenProduction] = useState(false);
   const [submitting, setSubmitting]   = useState(false);
+  // Change-over register (migration 117): informational warning only - never blocks Lab's OK.
+  const [changeOvers, setChangeOvers] = useState<ChangeOver[]>([]);
 
   const loadPending = useCallback(async () => {
     setLoadingList(true);
@@ -81,6 +84,10 @@ export default function PulveriserLabPage() {
     setActive(jc);
     setRemark("");
     setReopenProduction(false);
+    setChangeOvers([]);
+    void supabase.from("pulveriser_change_overs").select("*")
+      .eq("job_card_id", jc.id).order("created_at")
+      .then(({ data: co }) => setChangeOvers((co ?? []) as ChangeOver[]));
     const [{ data: rd }, { data: hist }, { data: ct }] = await Promise.all([
       supabase.from("pulveriser_hourly_readings").select("*")
         .eq("job_card_id", jc.id).order("created_at"),
@@ -432,6 +439,22 @@ export default function PulveriserLabPage() {
         <F label="Oil Quantity" value={active.oil_quantity} />
         <F label="Planned Production (kg)" value={active.planned_production_mt != null ? active.planned_production_mt * 1000 : null} />
         <F label="Oil Required (kg)" value={active.oil_required_kg} />
+        {(() => {
+          // Temporary warning (does not block OK): no change-over, or one not yet approved.
+          const open = changeOvers.filter(c => !c.not_required && c.status !== "approved");
+          if (changeOvers.length > 0 && open.length === 0) return null;
+          return (
+            <div style={{
+              marginTop: 10, padding: "8px 12px", borderRadius: 6, fontSize: 12, fontWeight: 700,
+              background: "var(--warn-soft)", color: "var(--warn)",
+              border: "1px solid color-mix(in srgb, var(--warn) 40%, transparent)",
+            }}>
+              {changeOvers.length === 0
+                ? "Warning: no change over recorded for this card."
+                : "Warning: change over " + open.map(c => c.status === "rejected" ? "rejected by Stores" : "awaiting Stores verification").join(", ") + "."}
+            </div>
+          );
+        })()}
         {(active.production_at || active.oil_issued_at || active.operator_submitted_at) && (
           <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", marginBottom: 6 }}>

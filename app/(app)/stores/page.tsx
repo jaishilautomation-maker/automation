@@ -19,6 +19,7 @@ import NumericInput from '@/components/NumericInput';
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/lib/toast-context";
 import { groupByJobNumber, type PulveriserJobCard } from "@/lib/types";
+import StoresChangeOverTab from "@/components/StoresChangeOverTab";
 import { notifyEvent } from "@/lib/notifications/notify-client";
 import { buildStoresEmail } from "@/lib/notifications/pulveriser-emails";
 import {
@@ -70,7 +71,7 @@ const CATEGORY_LABEL: Record<StockItemCategory, string> = {
  packaging_material: "Packing Material (PM)",
 };
 
-type Tab = "job_cards" | "received" | "supplied" | "daily_prod" | "daily_dispatch" | "packing_material" | "finished_goods" | "ball_mill" | "batch_wise" | "oil_consumption" | "approval" | "ledger" | "issue" | "prn" | "dispatch";
+type Tab = "job_cards" | "received" | "supplied" | "daily_prod" | "daily_dispatch" | "packing_material" | "finished_goods" | "ball_mill" | "batch_wise" | "oil_consumption" | "approval" | "ledger" | "issue" | "prn" | "dispatch" | "change_over";
 
 // One-click "Create Issue Slip" carries this context from a Job Card into the
 // Issue Slip tab so the form opens pre-filled (no re-typing). matchItemName is
@@ -1307,6 +1308,19 @@ function AutocompleteInput({
 
 export default function StoresPage() {
  const [tab, setTab] = useState<Tab>("job_cards");
+ // Pending change-over count for the tab badge (refreshed on tab switch and
+ // whenever the Change Over tab reloads).
+ const [coPending, setCoPending] = useState(0);
+ useEffect(() => {
+  let cancelled = false;
+  createClient()
+   .from("pulveriser_change_overs")
+   .select("id", { count: "exact", head: true })
+   .eq("status", "pending_verification")
+   .eq("not_required", false)
+   .then(({ count }) => { if (!cancelled && count != null) setCoPending(count); });
+  return () => { cancelled = true; };
+ }, [tab]);
  // Pending prefill for the Issue Slip tab (set by the one-click action on a
  // Job Card). Consumed + cleared by IssueSlipSection on mount.
  const [slipPrefill, setSlipPrefill] = useState<SlipPrefill | null>(null);
@@ -1331,6 +1345,7 @@ export default function StoresPage() {
   { id: "issue",            label: "Issue Slip" },
   { id: "prn",              label: "PRN" },
   { id: "dispatch",         label: "Dispatch" },
+  { id: "change_over",      label: coPending > 0 ? "Change Over (" + coPending + ")" : "Change Over" },
  ];
  return (
   <div>
@@ -1369,6 +1384,7 @@ export default function StoresPage() {
    {tab === "issue"            && <IssueSlipSection prefill={slipPrefill} onPrefillConsumed={() => setSlipPrefill(null)} />}
    {tab === "prn"              && <PrnSection />}
    {tab === "dispatch"         && <DispatchSection />}
+   {tab === "change_over"      && <StoresChangeOverTab onPendingCount={setCoPending} />}
   </div>
  );
 }

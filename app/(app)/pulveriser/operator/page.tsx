@@ -33,6 +33,7 @@ import {
 } from "@/lib/types";
 import { notifyEvent } from "@/lib/notifications/notify-client";
 import { buildOperatorEmail } from "@/lib/notifications/pulveriser-emails";
+import ChangeOverSection from "@/components/ChangeOverSection";
 
 interface HourlyRow {
   id: string;            // local row id (uuid from DB after save, or temp key)
@@ -152,6 +153,26 @@ export default function PulveriserOperatorPage() {
   const [activeGroup, setActiveGroup] = useState<PulveriserJobCard[] | null>(null);
   const [active, setActive]           = useState<PulveriserJobCard | null>(null);
   const [submitting, setSubmitting]   = useState(false);
+
+  // Change-over register (migration 117): QC submit is gated until the open
+  // entry has a change-over (or a "not needed" reason). Stores verification
+  // does NOT gate anything.
+  const [coGate, setCoGate]           = useState(false);
+  const [partyCodes, setPartyCodes]   = useState<string[]>([]);
+  useEffect(() => {
+    supabase
+      .from("vfd_parameters")
+      .select("party_code")
+      .eq("machine_type", "mill")
+      .order("party_code")
+      .then(({ data }) => {
+        const codes = ((data ?? []) as { party_code: string | null }[])
+          .map(r => r.party_code)
+          .filter((c): c is string => !!c);
+        setPartyCodes(Array.from(new Set(codes)));
+      });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Hourly readings are UNIVERSAL for the whole job number, not per entry. They
   // are anchored to the group's PRIMARY entry id (first entry) so a single set
@@ -441,11 +462,13 @@ export default function PulveriserOperatorPage() {
   // Switch which entry's per-entry fields are being filled (dropdown). Hourly
   // readings stay as-is (they are job-level).
   const selectEntry = async (jc: PulveriserJobCard) => {
+    setCoGate(false);
     setActive(jc);
     await loadEntryFields(jc);
   };
 
   const goBack = () => {
+    setCoGate(false);
     setActiveGroup(null); setActive(null);
     setRows([blankRow()]); setCloseEntries([blankCloseEntry()]);
     setShiftHeader({ machine: "", reading_date: new Date().toISOString().slice(0, 10), start_time: "", stop_time: "" });
@@ -528,7 +551,8 @@ export default function PulveriserOperatorPage() {
     classifierVfd.trim() !== "" &&
     blowerIn.trim() !== "" &&
     blowerOut.trim() !== "" &&
-    workDetails.trim() !== "";
+    workDetails.trim() !== "" &&
+    coGate;
 
   const persistOperatorFields = async (jcId: string, submit: boolean) => {
     // Operator enters KG; store MT (÷1000). Reused for the email/sheet payloads.
@@ -611,7 +635,12 @@ export default function PulveriserOperatorPage() {
   const handleSave = async (submit: boolean) => {
     if (!active || !user) return;
     if (submit && !canSubmit) {
-      showToast("भेजने से पहले क्लासिफायर VFD, दोनों ब्लोअर वाल्व और कार्य विवरण भरें।", true);
+      showToast(
+        coGate
+          ? "भेजने से पहले क्लासिफायर VFD, दोनों ब्लोअर वाल्व और कार्य विवरण भरें।"
+          : "भेजने से पहले Change Over भेजें या \"ज़रूरत नहीं\" दर्ज करें।",
+        true,
+      );
       return;
     }
     setSubmitting(true);
@@ -851,6 +880,14 @@ export default function PulveriserOperatorPage() {
           हर एंट्री की वास्तविक उत्पादन/मशीन सेटिंग अलग भरें। प्रति घंटा रीडिंग पूरे जॉब के लिए एक ही है (नीचे)।
         </div>
       </div>
+
+      {/* Change Over register — at the top of the card */}
+      <ChangeOverSection
+        key={active.id}
+        card={active}
+        partyCodes={partyCodes}
+        onGateChange={setCoGate}
+      />
 
       {/* REWORK banner — shown when this card has prior NOT OK reviews */}
       {rejectionHistory.some(r => r.result === "not_ok") && (() => {
@@ -1221,6 +1258,11 @@ export default function PulveriserOperatorPage() {
         );
       })}
 
+      {!coGate && (
+        <div className="field-hint" style={{ marginBottom: 8, color: "var(--warn)", fontWeight: 700 }}>
+          QC के लिए भेजने से पहले ऊपर Change Over भेजें (या &quot;ज़रूरत नहीं&quot; दर्ज करें)।
+        </div>
+      )}
       <div style={{ display: "flex", gap: 10 }}>
         <button className="btn btn-ghost" type="button"
           disabled={submitting} onClick={() => handleSave(false)}>

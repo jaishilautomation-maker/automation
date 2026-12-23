@@ -199,6 +199,29 @@ export const JOB_CARD_HEADERS: string[] = [
 ];
 
 // ---------------------------------------------------------------------------
+// Change Overs tab (jobcard spreadsheet) - upserted by id (column A)
+// ---------------------------------------------------------------------------
+export const CHANGE_OVER_COLUMNS = [
+  "id", "seq_no", "change_date", "shift", "machine_number", "job_number",
+  "previous_code", "next_code", "changeover_time", "bags_count", "bag_weight_kg",
+  "total_kg", "bag_numbers", "not_required", "not_required_reason",
+  "operator_name", "operator_at", "status", "stores_counted", "stores_remark",
+  "verified_name", "verified_at", "factory_id",
+] as const;
+
+export type ChangeOverSheetRow = {
+  [K in (typeof CHANGE_OVER_COLUMNS)[number]]?: string | number | boolean | null;
+} & { id: string };
+
+const CHANGE_OVER_HEADERS = [
+  "ID", "Sr No", "Date", "Shift", "Machine", "Job Number",
+  "Previous Code", "Next Code", "Time", "Bags", "Bag Weight (kg)",
+  "Total (kg)", "Bag Numbers", "Not Required", "Not Required Reason",
+  "Operator", "Operator At", "Status", "Stores Counted", "Stores Remark",
+  "Verified By", "Verified At", "Factory ID",
+];
+
+// ---------------------------------------------------------------------------
 // Tab -> header definitions, per target spreadsheet
 // ---------------------------------------------------------------------------
 
@@ -206,6 +229,7 @@ const SHEET_TABS: Record<SheetTarget, Record<string, string[]>> = {
   // -------------------------------------------------------------------------
   jobcard: {
     "Job Cards": JOB_CARD_HEADERS,
+    "Change Overs": CHANGE_OVER_HEADERS,
   },
 
   // -------------------------------------------------------------------------
@@ -544,6 +568,54 @@ export async function syncJobCardRow(data: JobCardSheetRow): Promise<void> {
     console.error(
       `[sheets-sync] syncJobCardRow failed for job_number="${data.job_number}":`,
       err instanceof Error ? err.message : String(err)
+    );
+  }
+}
+
+/**
+ * Upsert one change-over row in the "Change Overs" tab of the jobcard
+ * spreadsheet. Key = id (column A). Found -> the row is replaced in place so a
+ * Stores decision updates it; not found -> appended. Never throws.
+ */
+export async function syncChangeOverRow(data: ChangeOverSheetRow): Promise<void> {
+  try {
+    const sheets  = getSheetsClient();
+    const sheetId = getSheetId("jobcard");
+    const values  = CHANGE_OVER_COLUMNS.map(col => {
+      const v = (data as Record<string, string | number | boolean | null | undefined>)[col];
+      return v == null ? null : typeof v === "boolean" ? (v ? "Yes" : "No") : v;
+    });
+    const res = await sheets.spreadsheets.values.get({
+      spreadsheetId: sheetId,
+      range:         "Change Overs!A:A",
+    });
+    const col = res.data.values ?? [];
+    let rowIndex = -1;
+    for (let i = 1; i < col.length; i++) {
+      if (String(col[i]?.[0] ?? "").trim() === data.id) { rowIndex = i + 1; break; }
+    }
+    if (rowIndex > 0) {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId:    sheetId,
+        range:            `Change Overs!A${rowIndex}`,
+        valueInputOption: "USER_ENTERED",
+        requestBody:      { values: [values] },
+      });
+      console.info(`[sheets-sync] updated Change Overs row ${rowIndex} for ${data.id}`);
+    } else {
+      await sheets.spreadsheets.values.append({
+        spreadsheetId:    sheetId,
+        range:            "Change Overs!A:A",
+        valueInputOption: "USER_ENTERED",
+        insertDataOption: "INSERT_ROWS",
+        requestBody:      { values: [values] },
+      });
+      console.info(`[sheets-sync] appended Change Overs row for ${data.id}`);
+    }
+  } catch (err) {
+    console.error(
+      `[sheets-sync] syncChangeOverRow failed for id="${data.id}":`,
+      err instanceof Error ? err.message : String(err),
     );
   }
 }

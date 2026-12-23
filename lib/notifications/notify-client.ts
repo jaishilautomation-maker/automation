@@ -15,11 +15,12 @@
 //   });
 // =============================================================================
 
-import type { JobCardSheetRow, SheetTarget } from "@/lib/notifications/sheets-sync";
+import type { JobCardSheetRow, ChangeOverSheetRow, SheetTarget } from "@/lib/notifications/sheets-sync";
 
 /** Payload sent to /api/notify for the Google Sheets sync side-channel. */
 export type SheetSyncPayload =
   | { type: "job_card"; row: JobCardSheetRow }
+  | { type: "change_over"; row: ChangeOverSheetRow }
   | { type: "append"; target: SheetTarget; tab: string; values: (string | number | boolean | null)[] };
 
 export interface NotifyEventArgs {

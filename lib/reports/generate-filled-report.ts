@@ -795,6 +795,59 @@ async function buildJobCardWorkbook(record: FlatRecord): Promise<Buffer> {
   }
   r++;
 
+  // ── Change Over register (with Stores verification status) ────────────────
+  const changeOvers = (d.__change_overs as Record<string, unknown>[]) ?? [];
+  ws.mergeCells(`A${r}:H${r}`);
+  ws.getCell(`A${r}`).value = `Change Over (${changeOvers.length})`;
+  ws.getCell(`A${r}`).font  = { bold: true, size: 11, color: { argb: "FF1B5E20" } };
+  fillCell(`A${r}`, SECTION_FILL); r++;
+
+  const coHdrs  = ["Sr", "Date / Shift", "Machine", "Previous -> Next", "Time", "Test bags", "Stores verification"];
+  const coSpans = [["A","A"], ["B","B"], ["C","C"], ["D","D"], ["E","E"], ["F","F"], ["G","H"]];
+  ws.getRow(r).height = 18;
+  coHdrs.forEach((h, i) => {
+    const [lc, rc] = coSpans[i];
+    if (lc !== rc) ws.mergeCells(`${lc}${r}:${rc}${r}`);
+    const cell = ws.getCell(`${lc}${r}`);
+    cell.value = h; cell.font = { bold: true };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+    cell.border = box;
+    cell.fill   = { type: "pattern", pattern: "solid", fgColor: { argb: TABLE_H_FILL } };
+  });
+  r++;
+
+  if (changeOvers.length === 0) {
+    ws.mergeCells(`A${r}:H${r}`);
+    ws.getCell(`A${r}`).value = "No change over recorded.";
+    ws.getCell(`A${r}`).alignment = { horizontal: "center" };
+    r++;
+  } else {
+    changeOvers.forEach(co => {
+      const notReq = co.not_required === true;
+      const verification = notReq
+        ? `Not required: ${str(co.not_required_reason)}`
+        : co.status === "approved"
+          ? `Approved - counted ${str(co.stores_counted)}${co.stores_remark ? ` (${str(co.stores_remark)})` : ""}`
+          : co.status === "rejected"
+            ? `Rejected - ${str(co.stores_remark)}`
+            : "Pending Stores verification";
+      ws.getCell(`A${r}`).value = str(co.seq_no);
+      ws.getCell(`B${r}`).value = `${fmtIsoDate(co.change_date)} / ${str(co.shift)}`;
+      ws.getCell(`C${r}`).value = str(co.machine_number);
+      ws.getCell(`D${r}`).value = `${str(co.previous_code)} -> ${str(co.next_code)}`;
+      ws.getCell(`E${r}`).value = notReq ? "-" : str(co.changeover_time).slice(0, 5);
+      ws.getCell(`F${r}`).value = notReq ? "-" : `${str(co.bags_count)} x ${str(co.bag_weight_kg)} = ${str(co.total_kg)} kg${co.bag_numbers ? ` (${str(co.bag_numbers)})` : ""}`;
+      ws.mergeCells(`G${r}:H${r}`);
+      ws.getCell(`G${r}`).value = verification;
+      for (const c of ["A","B","C","D","E","F","G"]) {
+        ws.getCell(`${c}${r}`).alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+        setBox(`${c}${r}`);
+      }
+      r++;
+    });
+  }
+  r++;
+
   // ── Stores & Oil consumption summary ──────────────────────────────────────
   ws.mergeCells(`A${r}:H${r}`);
   ws.getCell(`A${r}`).value = "Stores & Oil Consumption";
@@ -1078,6 +1131,14 @@ async function loadJobCard(
     .order("close_date")
     .order("close_time");
 
+  // Change-over register lines (with Stores verification status) for all entries.
+  const { data: changeOvers } = await supabase
+    .from("pulveriser_change_overs")
+    .select("seq_no, change_date, shift, machine_number, previous_code, next_code, changeover_time, bags_count, bag_weight_kg, total_kg, bag_numbers, status, stores_counted, stores_remark, not_required, not_required_reason")
+    .in("job_card_id", entryIds)
+    .order("change_date")
+    .order("seq_no");
+
   // Latest lab review on the finalized card for the QC sign-off block.
   const { data: review } = await supabase
     .from("pulveriser_job_card_reviews")
@@ -1097,6 +1158,7 @@ async function loadJobCard(
     __entries: entries,
     __readings: allReadings,
     __close_times: (closeTimes ?? []) as Record<string, unknown>[],
+    __change_overs: (changeOvers ?? []) as Record<string, unknown>[],
     __lab_result: rev?.result ?? null,
     __lab_remark: rev?.remark ?? null,
     __lab_by: labByName,

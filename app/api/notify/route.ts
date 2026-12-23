@@ -33,10 +33,13 @@ import {
 } from "@/lib/notifications/whatsapp-jobcard";
 import {
   syncJobCardRow,
+  syncChangeOverRow,
   appendRow,
   type JobCardSheetRow,
+  type ChangeOverSheetRow,
   type SheetTarget,
 } from "@/lib/notifications/sheets-sync";
+import { notifyChangeOverWhatsApp } from "@/lib/notifications/whatsapp-jobcard";
 
 // The pulveriser job-card stage events that also fire a WhatsApp message to the
 // next role. Keep in sync with JobCardNotifyEvent. Any other eventType (lab-qc,
@@ -51,6 +54,7 @@ const WHATSAPP_JOBCARD_EVENTS = new Set<string>([
 
 type SheetSyncPayload =
   | { type: "job_card"; row: JobCardSheetRow }
+  | { type: "change_over"; row: ChangeOverSheetRow }
   | { type: "append"; target: SheetTarget; tab: string; values: (string | number | boolean | null)[] };
 
 export async function POST(req: NextRequest) {
@@ -114,12 +118,18 @@ export async function POST(req: NextRequest) {
       if (!sheetData) return;
       if (sheetData.type === "job_card") {
         await syncJobCardRow(sheetData.row);
+      } else if (sheetData.type === "change_over") {
+        await syncChangeOverRow(sheetData.row);
       } else if (sheetData.type === "append") {
         await appendRow(sheetData.target, sheetData.tab, sheetData.values);
       }
     })(),
     WHATSAPP_JOBCARD_EVENTS.has(eventType)
       ? notifyJobCardWhatsApp(eventType as JobCardNotifyEvent, referenceId, factoryId)
+      : Promise.resolve(),
+    // Change-over submitted -> WhatsApp to all Stores users (approve/reject: none).
+    eventType === "change_over_submitted"
+      ? notifyChangeOverWhatsApp(referenceId, factoryId)
       : Promise.resolve(),
   ]);
 

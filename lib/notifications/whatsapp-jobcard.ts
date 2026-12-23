@@ -47,6 +47,7 @@ export type JobCardNotifyEvent =
   | "pulveriser_production_triage"   // Production rework route → stores|operator
   | "pulveriser_stores"              // Stores issued oil → pending
   | "pulveriser_operator"            // Operator submitted → submitted_for_qc
+  | "change_over_submitted"          // Operator change-over -> Stores verification
   | "pulveriser_lab";                // Lab review → finalized | pending_production
 
 interface JobCardRow {
@@ -709,4 +710,80 @@ function buildEventKey(
   // Timestamp should always be present for these transitions; fall back to the
   // status alone only as a last resort (still dedupes a double-click).
   return `${jc.id}:${jc.status}:${ts ?? "nots"}`;
+}
+
+// ---------------------------------------------------------------------------
+// Change-over verification (migration 117).
+// A submitted change-over asks ALL Stores users of the factory to verify the
+// test bags. Reuses the existing English "action required" template with the
+// stage name "Change Over verification". No template for approve/reject (those
+// go out by email and show on the operator's card).
+// event_key = "co:<id>:<operator_at>": a resubmission after a rejection has a
+// new operator_at, so it notifies again; a double-click does not.
+// ---------------------------------------------------------------------------
+export async function notifyChangeOverWhatsApp(
+  changeOverId: string | undefined,
+  factoryId: string | undefined,
+): Promise<void> {
+  try {
+    if (!changeOverId || !factoryId) return;
+    const admin = getAdminClient();
+    const { data: co, error } = await admin
+      .from("pulveriser_change_overs")
+      .select("id, factory_id, job_card_id, status, not_required, operator_by, operator_at, next_code")
+      .eq("id", changeOverId)
+      .single();
+    if (error || !co) {
+      console.error("[whatsapp-jobcard] change-over lookup failed:", error?.message);
+      return;
+    }
+    const row = co as unknown as {
+      id: string; factory_id: string; job_card_id: string; status: string;
+      not_required: boolean; operator_by: string | null; operator_at: string;
+      next_code: string | null;
+    };
+    // Only a submission that is actually waiting on Stores.
+    if (row.status !== "pending_verification" || row.not_required) return;
+
+    const { data: card } = await admin
+      .from("pulveriser_job_cards")
+      .select("job_number, party_code, material_code")
+      .eq("id", row.job_card_id)
+      .maybeSingle();
+    const jc = (card ?? {}) as { job_number?: string | null; party_code?: string | null; material_code?: string | null };
+
+    const template = process.env.INTERAKT_TEMPLATE_JOBCARD_ACTION ?? "jobcard_action_required";
+    const bodyValues = [
+      sanitizeVar(jc.job_number ?? row.job_card_id, 60),
+      sanitizeVar(row.next_code ?? jc.party_code ?? jc.material_code ?? "-", 60),
+      "Operator",
+      "Change Over verification",
+    ];
+    const eventKey = `co:${row.id}:${row.operator_at}`;
+
+    const { data: recips, error: rErr } = await admin.rpc("fn_jobcard_notify_recipients", {
+      p_factory_id: factoryId,
+      p_role: "stores",
+    });
+    if (rErr) {
+      console.error("[whatsapp-jobcard] change-over recipient lookup failed:", rErr.message);
+      return;
+    }
+    const enabled = isEnabled();
+    const allowlist = getAllowlist();
+    const seen = new Set<string>();
+    for (const r of (recips ?? []) as Recipient[]) {
+      if (!r.user_id || seen.has(r.user_id)) continue;
+      if (row.operator_by && r.user_id === row.operator_by) continue;
+      seen.add(r.user_id);
+      await handleRecipient({
+        admin, enabled, allowlist,
+        event: "change_over_submitted",
+        eventKey, template, templateLang: "en", bodyValues,
+        jobCardId: row.job_card_id, factoryId, recipient: r,
+      });
+    }
+  } catch (err) {
+    console.error("[whatsapp-jobcard] change-over unexpected error:", err);
+  }
 }
