@@ -225,7 +225,7 @@ export function resolveCoa(
   // party keeps its existing layout.
   const specedRows = allRows.filter(
     r => r.hasSpec && !r.isHidden &&
-      (r.qcSourceField !== "colour_appearance" || partyCode === "Jayam" || partyCode === "BT-CS01") &&
+      (r.qcSourceField !== "colour_appearance" || partyCode === "Jayam" || partyCode === "BT-CS01" || partyCode === "LANXESS") &&
       // Ceyenar: the 325 mesh row prints only when a 325 mesh result was entered.
       !(partyCode === "Ceyenar" && r.qcSourceField === "mesh325_pct" &&
         r.actuals.every((a) => a.value == null && !a.rawValue)),
@@ -328,6 +328,11 @@ function sortRowsByPartyOrder(rows: ResolvedRow[], partyCode: string | null): Re
     "Ceyenar": [
       "purity_percent", "active_ingredient_percent", "acidity_percent", "ash_percent",
       "mesh100_pct", "mesh200_pct", "heat_loss_percent", "melting_point",
+    ],
+    // LANXESS RCH-QA-SP-113 specification order.
+    "LANXESS": [
+      "colour_appearance", "melting_point", "purity_percent", "ash_percent",
+      "mesh200_pct", "oil_percent",
     ],
     // Jayam Certificate of Analysis order (Batch 1115 reference COA).
     "Jayam": [

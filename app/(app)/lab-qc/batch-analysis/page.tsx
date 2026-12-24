@@ -98,6 +98,11 @@ const EXTRA_INPUTS: Record<string, string> = {
 };
 const isCompliesKey = (party: string, key: string): boolean =>
   !!COMPLIES_KEYS[party]?.includes(key);
+// Parties whose Appearance dropdown offers fixed result choices (+ Other) instead
+// of Complies / Does not comply.
+const APPEARANCE_CHOICES: Record<string, string[]> = {
+  LANXESS: ["Bright Yellow Powder"],
+};
 // Ceyenar's issued COA prints lower-case "complies"; Jayam / Birla print "Complies".
 const compliesChoices = (party: string): [string, string] =>
   party === "Jayam" || party === "BT-CS01" || party === "LANXESS" ? ["Complies", "Does not comply"] : ["complies", "does not comply"];
@@ -1823,7 +1828,8 @@ export default function BatchAnalysisPage() {
                       const specBadge = partyCode ? buildSpecBadge(group.resultKey) : null;
                       const current = String(values[group.resultKey] ?? "");
                       const [okText, failText] = compliesChoices(partyCode);
-                      const isOther = otherKeys.has(group.resultKey) || (current !== "" && current !== okText && current !== failText);
+                      const choices = APPEARANCE_CHOICES[partyCode] ?? [okText, failText];
+                      const isOther = otherKeys.has(group.resultKey) || (current !== "" && !choices.includes(current));
                       const selectValue = isOther ? "__other__" : current;
                       const fieldStyle = { padding: "6px 10px", borderRadius: 6, border: "1px solid var(--line, #ccc)", fontSize: 13, background: "var(--bg)", color: "var(--ink)" } as const;
                       return (
@@ -1849,8 +1855,7 @@ export default function BatchAnalysisPage() {
                               style={{ flex: 1, minWidth: 160, ...fieldStyle }}
                             >
                               <option value="">— select —</option>
-                              <option value={okText}>{okText}</option>
-                              <option value={failText}>{failText}</option>
+                              {choices.map(c => <option key={c} value={c}>{c}</option>)}
                               <option value="__other__">Other…</option>
                             </select>
                             {isOther && (
