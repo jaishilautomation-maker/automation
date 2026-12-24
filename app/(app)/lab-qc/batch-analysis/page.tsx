@@ -698,11 +698,12 @@ export default function BatchAnalysisPage() {
   // ── A-20/1 Punjab Chemicals ───────────────────────────────────────────────
   const PUNJAB_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string }> = [
     { heading: "% Purity solubility in CS2",             inputKeys: ["purity_e", "purity_w1", "purity_w2"],               resultKey: "purity_percent" },
-    { heading: "Melting point °C",                       inputKeys: [],                                                    resultKey: "melting_point" },
-    { heading: "% Moisture content",                     inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "moisture_percent" },
+    { heading: "Melting Point (°C)",                     inputKeys: [],                                                    resultKey: "melting_point" },
+    { heading: "% Heat loss 70°C in 2 Hrs",              inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "moisture_percent" },
     { heading: "% Ash content",                          inputKeys: ["ash_m1", "ash_m"],                                   resultKey: "ash_percent" },
     { heading: "% Acidity as H2SO4",                     inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"], resultKey: "acidity_percent" },
     { heading: "% passing on wet sieve (45µ) 325 mesh",  inputKeys: ["mesh325_m", "mesh325_m_ret"],                        resultKey: "mesh325_pct" },
+    { heading: "% Element Sulphur",                      inputKeys: [],                                                    resultKey: "total_sulphur_percent" },
   ];
 
   // ── Apollo / BKT / JK Tyre / LANXESS / Shakti / Kremoint ─────────────────────

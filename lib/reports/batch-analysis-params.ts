@@ -286,6 +286,7 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
     "ash_percent",
     "acidity_percent",
     "mesh325_pct",
+    "total_sulphur_percent",   // 7. % Element Sulphur (min 99.50)
   ],
 
   // ── Jayam Chemical (FF Grade) ──────────────────────────────────────────────

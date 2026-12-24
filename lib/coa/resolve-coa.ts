@@ -329,6 +329,11 @@ function sortRowsByPartyOrder(rows: ResolvedRow[], partyCode: string | null): Re
       "purity_percent", "active_ingredient_percent", "acidity_percent", "ash_percent",
       "mesh100_pct", "mesh200_pct", "heat_loss_percent", "melting_point",
     ],
+    // Punjab Chemicals order (moisture is certified from heat_loss_percent).
+    "Punjab": [
+      "purity_percent", "melting_point", "heat_loss_percent", "ash_percent",
+      "acidity_percent", "mesh325_pct", "total_sulphur_percent",
+    ],
     // LANXESS RCH-QA-SP-113 specification order.
     "LANXESS": [
       "colour_appearance", "melting_point", "purity_percent", "ash_percent",
@@ -492,6 +497,7 @@ export function defaultCodeNumberFor(
     });
     return has325 ? "2615" : "Rubber Grade";
   }
+  if (partyCode === "Punjab") return storedDefault?.trim() ? storedDefault : "2615";
   if (partyCode === "Jayam") return storedDefault?.trim() ? storedDefault : "Rubber Grade";
   return storedDefault;
 }
