@@ -78,6 +78,8 @@ export interface ResolvedActual {
 export interface ResolvedRow {
   sr:        number;
   sub?:      "a" | "b" | "c" | "d";
+  /** Heading printed above a sub-row group (e.g. "Mesh size"). */
+  groupLabel?: string;
   label:     string;
   qcSourceField: string | null;
   min:       number | null;
@@ -243,19 +245,36 @@ export function resolveCoa(
   // Ceyenar, Rubber). A lone mesh row, and the Bridgestone / Jayam layouts
   // (separate numbered rows), stay as normal rows.
   const groupMesh = partyCode !== "WE-10" && partyCode !== "WE-15" && partyCode !== "Jayam";
-  const isMeshRow = (r: ResolvedRow) => /^mesh\d+_pct$/.test(r.qcSourceField ?? "");
+  // Grouped rows share one Sr. No. and a heading row. Mesh rows -> "Mesh size";
+  // UPL's specification sheet also groups "Dry sieve test (%w/w)" and
+  // "Impurities content (ppm)" (a / b / c / d under a single Sr. No.).
+  const UPL_ROW_GROUPS: Record<string, string> = {
+    bss25_pct: "Dry sieve test (%w/w)", bss30_pct: "Dry sieve test (%w/w)",
+    lead_ppm: "Impurities content (ppm)", arsenic_ppm: "Impurities content (ppm)",
+    cadmium_ppm: "Impurities content (ppm)", mercury_ppm: "Impurities content (ppm)",
+  };
+  const groupOf = (r: ResolvedRow): string | null => {
+    if (groupMesh && /^mesh\d+_pct$/.test(r.qcSourceField ?? "")) return "Mesh size";
+    if (partyCode === "UPL" && r.qcSourceField && UPL_ROW_GROUPS[r.qcSourceField]) {
+      return UPL_ROW_GROUPS[r.qcSourceField];
+    }
+    return null;
+  };
   const flat = rows.map((r) => ({ ...r, sub: undefined as ResolvedRow["sub"] }));
   const renumberedRows: ResolvedRow[] = [];
   let srCounter = 0;
   for (let i = 0; i < flat.length; i++) {
     srCounter += 1;
-    if (groupMesh && isMeshRow(flat[i])) {
+    const g = groupOf(flat[i]);
+    if (g) {
       let j = i;
-      while (j < flat.length && isMeshRow(flat[j])) j++;
+      while (j < flat.length && groupOf(flat[j]) === g) j++;
       const run = flat.slice(i, j);
       const subs = ["a", "b", "c", "d"] as const;
       run.forEach((m, k) => renumberedRows.push({
-        ...m, sr: srCounter, sub: run.length > 1 ? subs[k] : undefined,
+        ...m, sr: srCounter,
+        sub: run.length > 1 ? subs[k] : undefined,
+        groupLabel: run.length > 1 ? g : undefined,
       }));
       i = j - 1;
       continue;

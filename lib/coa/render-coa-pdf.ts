@@ -17,6 +17,8 @@ import { JAISHIL_LOGO_JPEG_BASE64, JAISHIL_LOGO_WIDTH, JAISHIL_LOGO_HEIGHT } fro
 export interface SnapshotRow {
   sr:      number;
   sub?:    "a" | "b" | "c" | "d";
+  /** Heading row printed above a sub-row group; defaults to "Mesh size". */
+  groupLabel?: string;
   label:   string;
   min:     number | null;
   max:     number | null;
@@ -329,7 +331,7 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
       const hTop = ctx.y;
       const hBot = hTop - 18;
       centerText(ctx, String(r.sr), xSr, hTop - 12, wSr, 8.5, reg);
-      text(ctx, "Mesh size", xParam + 4, hTop - 12, 8.5, reg);
+      text(ctx, r.groupLabel ?? "Mesh size", xParam + 4, hTop - 12, 8.5, reg);
       for (let i = 1; i < nB; i++) vline(ctx, xActual + i * wActualCol, hBot, hTop, 0.4, faint);
       hline(ctx, left, right, hBot, 0.5, faint);
       ctx.y = hBot;

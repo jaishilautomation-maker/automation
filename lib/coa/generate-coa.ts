@@ -224,6 +224,7 @@ function buildSnapshot(
     return {
       sr: r.sr,
       sub: r.sub,
+      groupLabel: r.groupLabel,
       label: r.label,
       min: r.min,
       max: r.max,
