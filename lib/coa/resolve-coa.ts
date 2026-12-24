@@ -521,6 +521,7 @@ export function defaultCodeNumberFor(
     });
     return has325 ? "2615" : "Rubber Grade";
   }
+  if (partyCode === "Garware") return storedDefault?.trim() ? storedDefault : "2615";
   if (partyCode === "BKT") return storedDefault?.trim() ? storedDefault : "M2615";
   if (partyCode === "Punjab") return storedDefault?.trim() ? storedDefault : "2615";
   if (partyCode === "Jayam") return storedDefault?.trim() ? storedDefault : "Rubber Grade";
