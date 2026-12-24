@@ -125,7 +125,9 @@ export async function renderJayamCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
   const expTxt = expRaw ? fmtDmy2(new Date(expRaw.getTime() - 24 * 3600 * 1000)) : "-";
   t(`Batch No.: ${snap.batchNumbers.join(", ")}`, left, y, 11); y -= 14;
   t(`Manufacturing Date: ${mfgTxt}`, left, y, 11); y -= 14;
-  t(`Expiry Date: ${expTxt}`, left, y, 11); y -= 22;
+  t(`Expiry Date: ${expTxt}`, left, y, 11); y -= 14;
+  // Code No. — Jayam's grade; falls back to "Rubber Grade" when none was entered.
+  t(`Code No.: ${snap.codeNumber?.trim() || "Rubber Grade"}`, left, y, 11); y -= 22;
 
   // ── Table ─────────────────────────────────────────────────────────────────
   const nB = Math.max(1, snap.batchNumbers.length);
@@ -151,7 +153,7 @@ export async function renderJayamCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
 
   const rows = snap.rows;
   rows.forEach((r, idx) => {
-    const unit = (r.unit ?? "").replace("°", "");
+    const unit = r.unit ?? "";
     const parLines = wrap(reg, r.label, 10.5, wPar - 10);
     const specLines = wrap(reg, specText(r), 10.5, wSpec - 10);
     const resLines = nB === 1 ? wrap(reg, r.actuals[0] ?? "-", 10.5, wRes - 8) : [""];

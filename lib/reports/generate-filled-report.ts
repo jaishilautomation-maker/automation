@@ -1460,7 +1460,7 @@ async function getPartySpecRows(
   if (!partyCode) return [];
   const { data, error } = await supabase
     .from("coa_customer_specs")
-    .select("parameter, min_value, max_value, target_value, display_as_passing")
+    .select("parameter, min_value, max_value, target_value, display_as_passing, fixed_pass_text")
     .eq("party_code", partyCode)
     .eq("is_active", true);
   if (error) {

@@ -487,6 +487,7 @@ export function defaultCodeNumberFor(
     });
     return has325 ? "2615" : "Rubber Grade";
   }
+  if (partyCode === "Jayam") return storedDefault?.trim() ? storedDefault : "Rubber Grade";
   return storedDefault;
 }
 

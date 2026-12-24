@@ -484,6 +484,8 @@ export interface PartySpecLimits {
   max_value: number | string | null;
   target_value: number | string | null;
   display_as_passing?: boolean | null;
+  /** Text-only specification (e.g. Jayam "Yellow Powder"); used when there are no numeric limits. */
+  fixed_pass_text?: string | null;
 }
 
 /**
@@ -502,6 +504,10 @@ export function formatSpecLimits(s: PartySpecLimits | undefined): string {
   const min = num(s.min_value);
   const max = num(s.max_value);
   const target = num(s.target_value);
+
+  // Text-only spec (no numeric limits): print the text itself.
+  const fixed = (s.fixed_pass_text ?? "").trim();
+  if (fixed && min === null && max === null && target === null) return fixed;
 
   let text: string;
   if (min !== null && max !== null) text = `${min} – ${max}`;
