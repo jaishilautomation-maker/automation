@@ -477,6 +477,31 @@ export function paramByResultKey(key: string): BatchAnalysisParam | undefined {
   return BY_RESULT_KEY.get(key);
 }
 
+/**
+ * Parameter wording that must match the party's COA exactly (full label, the
+ * unit / "%" is part of it, so no unit is appended in the report).
+ */
+const PARTY_REPORT_LABELS: Record<string, Record<string, string>> = {
+  LANXESS: {
+    colour_appearance: "Appearance",
+    melting_point:     "Melting point \u00B0C",
+    purity_percent:    "% Assay (Solubility in CS2)",
+    ash_percent:       "% Ash Content",
+    mesh200_pct:       "% Sieve residue 200 mesh",
+    oil_percent:       "% Oil Content",
+  },
+};
+
+/** Apply the party's COA wording to a report parameter list (no-op for other parties). */
+export function applyPartyReportLabels(
+  partyCode: string | null | undefined,
+  params: BatchAnalysisParam[],
+): BatchAnalysisParam[] {
+  const map = partyCode ? PARTY_REPORT_LABELS[partyCode] : undefined;
+  if (!map) return params;
+  return params.map((p) => (map[p.resultKey] ? { ...p, label: map[p.resultKey], unit: null } : p));
+}
+
 /** One customer spec row (coa_customer_specs) as the reports need it. */
 export interface PartySpecLimits {
   parameter: string;

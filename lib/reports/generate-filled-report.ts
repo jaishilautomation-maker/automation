@@ -41,6 +41,7 @@ import {
 } from "@/lib/reports/template-map";
 import {
   paramsForParty,
+  applyPartyReportLabels,
   formatSpecLimits,
   type PartySpecLimits,
 } from "@/lib/reports/batch-analysis-params";
@@ -281,7 +282,7 @@ async function buildBatchAnalysisWorkbook(
   const tr = (record.test_results ?? {}) as Record<string, unknown>;
   const partyKeys = record.__party_result_keys as string[] | undefined;
   const partyCode = record.party_code as string | undefined;
-  const params = paramsForParty(partyKeys, partyCode);
+  const params = applyPartyReportLabels(partyCode, paramsForParty(partyKeys, partyCode));
   const isInprocess = variant === "inprocess";
 
   // The in-process / Finish Goods Testing sheet carries the customer's
