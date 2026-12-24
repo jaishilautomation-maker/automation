@@ -1,4 +1,4 @@
-﻿
+
 "use client";
 
 // =============================================================================
@@ -724,14 +724,14 @@ export default function BatchAnalysisPage() {
   ];
   // BKT (Balkrishna Industries) Spec No. VPP/01/S031/2
   const BKT_GROUPS: DocGroup[] = [
-    { heading: "Solubility in Carbon Disulphide %", inputKeys: ["purity_e", "purity_w1", "purity_w2"], resultKey: "purity_percent" },
-    { heading: "Heat Loss @ 70°C / 2 Hr. (%)", inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
-    { heading: "Ash Content @ 600°C / 2 Hr (%)", inputKeys: ["ash_m1", "ash_m"], resultKey: "ash_percent" },
+    { heading: "% Solubility in CS2", inputKeys: ["purity_e", "purity_w1", "purity_w2"], resultKey: "purity_percent" },
+    { heading: "% Heat of loss at 70°C 2 hrs.", inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
+    { heading: "% Ash content (600°C/2hr)", inputKeys: ["ash_m1", "ash_m"], resultKey: "ash_percent" },
     { heading: "Melting Point (°C)", inputKeys: [], resultKey: "melting_point" },
-    { heading: "Fineness: Thru' ASTM 100 Mesh (%)", inputKeys: ["mesh100_m", "mesh100_m_ret"], resultKey: "mesh100_pct" },
-    { heading: "Fineness: Thru' ASTM 200 Mesh (%)", inputKeys: ["mesh200_m", "mesh200_m_ret"], resultKey: "mesh200_pct" },
-    { heading: "Oil Content", inputKeys: ["oil_mass_loss", "oil_original_mass"], resultKey: "oil_percent" },
-    { heading: "Specific Gravity", inputKeys: ["sg_w1", "sg_w2", "sg_w3", "sg_w4", "sg_sl"], resultKey: "sg_value" },
+    { heading: "% Thru' ASTM 100 Mesh", inputKeys: ["mesh100_m", "mesh100_m_ret"], resultKey: "mesh100_pct" },
+    { heading: "% Thru' ASTM 200 Mesh", inputKeys: ["mesh200_m", "mesh200_m_ret"], resultKey: "mesh200_pct" },
+    { heading: "% Oil content", inputKeys: ["oil_mass_loss", "oil_original_mass"], resultKey: "oil_percent" },
+    { heading: "Specific Gravity @ 25°C", inputKeys: ["sg_w1", "sg_w2", "sg_w3", "sg_w4", "sg_sl"], resultKey: "sg_value" },
   ];
   // JK Tyre JKI-108 (Raw Material Specification, JKTI code 0108)
   const JK_GROUPS: DocGroup[] = [
