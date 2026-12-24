@@ -83,6 +83,7 @@ const COMPLIES_KEYS: Record<string, string[]> = {
   Jayam:     ["purity_percent", "colour_appearance"],
   "BT-CS01": ["colour_appearance"],
   LANXESS:   ["colour_appearance"],
+  UPL:       ["colour_appearance"],
 };
 // Raw input → result key, for inputs the suffix-stripping rules can't map.
 const EXTRA_INPUTS: Record<string, string> = {
@@ -102,6 +103,7 @@ const isCompliesKey = (party: string, key: string): boolean =>
 // of Complies / Does not comply.
 const APPEARANCE_CHOICES: Record<string, string[]> = {
   LANXESS: ["Bright Yellow Powder"],
+  UPL: ["Bright yellow colored free flowing powder, free from lumps and visible extraneous matter."],
 };
 // Ceyenar's issued COA prints lower-case "complies"; Jayam / Birla print "Complies".
 const compliesChoices = (party: string): [string, string] =>
@@ -699,7 +701,7 @@ export default function BatchAnalysisPage() {
   const PUNJAB_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string }> = [
     { heading: "% Purity solubility in CS2",             inputKeys: ["purity_e", "purity_w1", "purity_w2"],               resultKey: "purity_percent" },
     { heading: "Melting Point (°C)",                     inputKeys: [],                                                    resultKey: "melting_point" },
-    { heading: "% Heat loss 70°C in 2 Hrs",              inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "moisture_percent" },
+    { heading: "% Heat loss 70°C in 2 Hrs",              inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
     { heading: "% Ash content",                          inputKeys: ["ash_m1", "ash_m"],                                   resultKey: "ash_percent" },
     { heading: "% Acidity as H2SO4",                     inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"], resultKey: "acidity_percent" },
     { heading: "% passing on wet sieve (45µ) 325 mesh",  inputKeys: ["mesh325_m", "mesh325_m_ret"],                        resultKey: "mesh325_pct" },
@@ -752,6 +754,20 @@ export default function BatchAnalysisPage() {
     { heading: "Ash Content %", inputKeys: ["ash_m1", "ash_m"], resultKey: "ash_percent" },
     { heading: "Sieve residue % 200 mesh", inputKeys: ["mesh200_m", "mesh200_m_ret"], resultKey: "mesh200_pct" },
     { heading: "Oil Content %", inputKeys: ["oil_mass_loss", "oil_original_mass"], resultKey: "oil_percent" },
+  ];
+  // UPL Ltd specification sheet (order as on the sheet)
+  const UPL_GROUPS: DocGroup[] = [
+    { heading: "Description", inputKeys: [], resultKey: "colour_appearance", isCompliesDropdown: true },
+    { heading: "Sulphur content (%w/w)", inputKeys: ["purity_e", "purity_w1", "purity_w2"], resultKey: "purity_percent" },
+    { heading: "Moisture content (%w/w)", inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
+    { heading: "pH (10% dispersion)", inputKeys: [], resultKey: "ph_10pct" },
+    { heading: "Bulk Density (g/cm3)", inputKeys: ["bd_mass", "bd_volume"], resultKey: "bd_gcm3" },
+    { heading: "Dry sieve test (%w/w) - 25 BSS Test sieve-Passing", inputKeys: [], resultKey: "bss25_pct" },
+    { heading: "Dry sieve test (%w/w) - 30 BSS Test sieve-Passing", inputKeys: [], resultKey: "bss30_pct" },
+    { heading: "Impurities content (ppm) - Lead (Pb)", inputKeys: [], resultKey: "lead_ppm" },
+    { heading: "Impurities content (ppm) - Arsenic (As)", inputKeys: [], resultKey: "arsenic_ppm" },
+    { heading: "Impurities content (ppm) - Cadmium (Cd)", inputKeys: [], resultKey: "cadmium_ppm" },
+    { heading: "Impurities content (ppm) - Mercury (Hg)", inputKeys: [], resultKey: "mercury_ppm" },
   ];
   // Shakti Synergetics (JSCI/QC/17 Report 422)
   const SHAKTI_GROUPS: DocGroup[] = [
@@ -810,7 +826,8 @@ export default function BatchAnalysisPage() {
   const isShakti      = partyCode === "Shakti";
   const isKremoint    = partyCode === "Kremoint";
   const isGarware     = partyCode === "Garware";
-  const isDocParty    = isApollo || isBKT || isJK || isLanxess || isShakti || isKremoint || isGarware;
+  const isUpl         = partyCode === "UPL";
+  const isDocParty    = isApollo || isBKT || isJK || isLanxess || isShakti || isKremoint || isGarware || isUpl;
   const getLabelOverride = (testKey: string, defaultLabel: string): string => {
     return isBridgestone && BRIDGESTONE_LABEL_OVERRIDES[testKey]
       ? BRIDGESTONE_LABEL_OVERRIDES[testKey]
@@ -860,6 +877,8 @@ export default function BatchAnalysisPage() {
         // Raw inputs whose key doesn't follow the suffix pattern
         // (e.g. insol_toluene_residual_mass → insolubility_toluene).
         if (EXTRA_INPUTS[d.test_key] && orderSet.has(EXTRA_INPUTS[d.test_key])) return true;
+        // UPL bulk density (g/cm3) is calculated from the same two inputs.
+        if ((d.test_key === "bd_mass" || d.test_key === "bd_volume") && orderSet.has("bd_gcm3")) return true;
         // Check if this input key shares a prefix with a result key in the order
         // e.g. insoluble_residual_mass / insoluble_original_mass → insoluble_pct_bridgestone
         for (const orderedKey of orderSet) {
@@ -1736,6 +1755,7 @@ export default function BatchAnalysisPage() {
                 isShakti   ? SHAKTI_GROUPS           :
                 isKremoint ? KREMOINT_GROUPS         :
                 isGarware  ? GARWARE_GROUPS          :
+                isUpl      ? UPL_GROUPS              :
                              [];
               const meshGroupKey  = isCeat108 ? "mesh_group_108" : "mesh_group";
 

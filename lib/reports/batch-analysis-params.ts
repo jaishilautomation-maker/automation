@@ -53,6 +53,15 @@ export const BATCH_ANALYSIS_PARAMS: BatchAnalysisParam[] = [
   { resultKey: "modulus",               label: "Modulus",                    unit: null, rawInputs: [] },
   { resultKey: "hardness",              label: "Hardness",                   unit: null, rawInputs: [] },
   { resultKey: "gravity_dispersing",    label: "Gravity Dispersing",         unit: null, rawInputs: [] },
+  // UPL only (migration 124)
+  { resultKey: "ph_10pct",              label: "pH (10% dispersion)",        unit: null,  rawInputs: [] },
+  { resultKey: "bd_gcm3",               label: "Bulk Density (g/cm3)",       unit: null,  rawInputs: ["bd_mass", "bd_volume"] },
+  { resultKey: "bss25_pct",             label: "Dry sieve 25 BSS - Passing", unit: "%",   rawInputs: [] },
+  { resultKey: "bss30_pct",             label: "Dry sieve 30 BSS - Passing", unit: "%",   rawInputs: [] },
+  { resultKey: "lead_ppm",              label: "Lead (Pb)",                  unit: "ppm", rawInputs: [] },
+  { resultKey: "arsenic_ppm",           label: "Arsenic (As)",               unit: "ppm", rawInputs: [] },
+  { resultKey: "cadmium_ppm",           label: "Cadmium (Cd)",               unit: "ppm", rawInputs: [] },
+  { resultKey: "mercury_ppm",           label: "Mercury (Hg)",               unit: "ppm", rawInputs: [] },
 ];
 
 const BY_RESULT_KEY = new Map(BATCH_ANALYSIS_PARAMS.map((p) => [p.resultKey, p]));
@@ -282,11 +291,26 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
   "Punjab": [
     "purity_percent",
     "melting_point",
-    "moisture_percent",
+    "heat_loss_percent",      // moisture is certified from Heat Loss
     "ash_percent",
     "acidity_percent",
     "mesh325_pct",
     "total_sulphur_percent",   // 7. % Element Sulphur (min 99.50)
+  ],
+
+  // ── UPL (specification sheet order, migration 124) ─────────────────────────
+  "UPL": [
+    "colour_appearance",
+    "purity_percent",
+    "heat_loss_percent",      // Moisture content (%w/w), certified from Heat Loss
+    "ph_10pct",
+    "bd_gcm3",
+    "bss25_pct",
+    "bss30_pct",
+    "lead_ppm",
+    "arsenic_ppm",
+    "cadmium_ppm",
+    "mercury_ppm",
   ],
 
   // ── Jayam Chemical (FF Grade) ──────────────────────────────────────────────
@@ -490,6 +514,19 @@ const PARTY_REPORT_LABELS: Record<string, Record<string, string>> = {
     ash_percent:       "% Ash Content",
     mesh200_pct:       "% Sieve residue 200 mesh",
     oil_percent:       "% Oil Content",
+  },
+  UPL: {
+    colour_appearance: "Description",
+    purity_percent:    "Sulphur content (%w/w)",
+    heat_loss_percent: "Moisture content (%w/w)",
+    ph_10pct:          "pH (10% dispersion)",
+    bd_gcm3:           "Bulk Density (g/cm3)",
+    bss25_pct:         "Dry sieve test (%w/w) - 25 BSS Test sieve-Passing",
+    bss30_pct:         "Dry sieve test (%w/w) - 30 BSS Test sieve-Passing",
+    lead_ppm:          "Impurities content (ppm) - Lead (Pb)",
+    arsenic_ppm:       "Impurities content (ppm) - Arsenic (As)",
+    cadmium_ppm:       "Impurities content (ppm) - Cadmium (Cd)",
+    mercury_ppm:       "Impurities content (ppm) - Mercury (Hg)",
   },
 };
 

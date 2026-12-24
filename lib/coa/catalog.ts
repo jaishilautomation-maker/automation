@@ -175,6 +175,21 @@ const LANXESS_FORMAT: Record<string, PartyFieldFormat> = {
   oil_percent:       { decimals: 2 },
 };
 
+// UPL — methods (MOA) as on UPL's specification sheet.
+const UPL_FORMAT: Record<string, PartyFieldFormat> = {
+  colour_appearance: { method: "Visual" },
+  purity_percent:    { decimals: 2, method: "UPL Internal" },
+  heat_loss_percent: { decimals: 2, method: "CIPAC MT 30.1" },
+  ph_10pct:          { decimals: 1, method: "CIPAC MT 75.3" },
+  bd_gcm3:           { decimals: 2, method: "UPL Internal" },
+  bss25_pct:         { decimals: 1, method: "CIPAC MT 59.1" },
+  bss30_pct:         { decimals: 1, method: "CIPAC MT 59.1" },
+  lead_ppm:          { method: "UPL Internal" },
+  arsenic_ppm:       { method: "UPL Internal" },
+  cadmium_ppm:       { method: "UPL Internal" },
+  mercury_ppm:       { method: "UPL Internal" },
+};
+
 // Bridgestone — ZEN-Z-ZAI methods as printed on the TWO issued JSCI COAs in
 // the reference file (Test Report No. 1001 and 809, Grade WE-10).
 // BLOCKED from automated generation until a custom renderer is built.
@@ -238,7 +253,8 @@ export const PARTY_COA_FORMAT: Readonly<Record<string, Record<string, PartyField
   "BT-CS01":        BIRLA_FORMAT,
   "WE-10":          BRIDGESTONE_FORMAT,
   "WE-15":          BRIDGESTONE_FORMAT,
-  // Kremoint, Punjab Chem, UPL: no issued JSCI COA; catalog defaults apply.
+  UPL:              UPL_FORMAT,
+  // Kremoint, Punjab Chem: no issued JSCI COA; catalog defaults apply.
 };
 
 /**
@@ -354,6 +370,15 @@ export const COA_CATALOG: CoaCatalogRow[] = [
   // Appearance: only printed for parties that use it in the standard layout
   // (currently Jayam; resolveCoa drops this slot for every other party).
   { sr: 14, defaultLabel: "Appearance",                        qcSourceField: "colour_appearance" },
+  // UPL-only rows (migration 124). A slot prints only for a party that specs it.
+  { sr: 15, defaultLabel: "pH (10% dispersion)",               qcSourceField: "ph_10pct" },
+  { sr: 16, defaultLabel: "Bulk Density (g/cm3)",              qcSourceField: "bd_gcm3" },
+  { sr: 17, defaultLabel: "Dry sieve test - 25 BSS Test sieve-Passing", qcSourceField: "bss25_pct" },
+  { sr: 18, defaultLabel: "Dry sieve test - 30 BSS Test sieve-Passing", qcSourceField: "bss30_pct" },
+  { sr: 19, defaultLabel: "Lead (Pb) (ppm)",                   qcSourceField: "lead_ppm" },
+  { sr: 20, defaultLabel: "Arsenic (As) (ppm)",                qcSourceField: "arsenic_ppm" },
+  { sr: 21, defaultLabel: "Cadmium (Cd) (ppm)",                qcSourceField: "cadmium_ppm" },
+  { sr: 22, defaultLabel: "Mercury (Hg) (ppm)",                qcSourceField: "mercury_ppm" },
 ];
 
 /**
@@ -389,6 +414,8 @@ export const BATCH_ANALYSIS_KEYS: ReadonlySet<string> = new Set([
   "insoluble_pct_bridgestone",   // Bridgestone 2-input direct insoluble measurement
   "colour_appearance",            // Appearance (Bridgestone: "Bright yellow powder")
   "oil_type",                      // Oil type (Bridgestone Sr 13 - text field)
+  "ph_10pct", "bd_gcm3", "bss25_pct", "bss30_pct",   // UPL (migration 124)
+  "lead_ppm", "arsenic_ppm", "cadmium_ppm", "mercury_ppm",
 ]);
 
 /** Header fields the Batch Analysis page stuffs into test_results JSONB. */

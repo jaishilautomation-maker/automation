@@ -225,7 +225,7 @@ export function resolveCoa(
   // party keeps its existing layout.
   const specedRows = allRows.filter(
     r => r.hasSpec && !r.isHidden &&
-      (r.qcSourceField !== "colour_appearance" || partyCode === "Jayam" || partyCode === "BT-CS01" || partyCode === "LANXESS") &&
+      (r.qcSourceField !== "colour_appearance" || partyCode === "Jayam" || partyCode === "BT-CS01" || partyCode === "LANXESS" || partyCode === "UPL") &&
       // Ceyenar: the 325 mesh row prints only when a 325 mesh result was entered.
       !(partyCode === "Ceyenar" && r.qcSourceField === "mesh325_pct" &&
         r.actuals.every((a) => a.value == null && !a.rawValue)),
@@ -333,6 +333,11 @@ function sortRowsByPartyOrder(rows: ResolvedRow[], partyCode: string | null): Re
     "Punjab": [
       "purity_percent", "melting_point", "heat_loss_percent", "ash_percent",
       "acidity_percent", "mesh325_pct", "total_sulphur_percent",
+    ],
+    // UPL specification sheet order (migration 124).
+    "UPL": [
+      "colour_appearance", "purity_percent", "heat_loss_percent", "ph_10pct", "bd_gcm3",
+      "bss25_pct", "bss30_pct", "lead_ppm", "arsenic_ppm", "cadmium_ppm", "mercury_ppm",
     ],
     // LANXESS RCH-QA-SP-113 specification order.
     "LANXESS": [
