@@ -652,7 +652,7 @@ export default function BatchAnalysisPage() {
   const CEYENAR_GROUPS: Array<{ heading: string; inputKeys: string[]; resultKey: string; isCompliesDropdown?: boolean }> = [
     { heading: "Soluble in CS2",                                      inputKeys: [],                                                                      resultKey: "purity_percent",             isCompliesDropdown: true },
     // Active Ingredient uses the purity (Gooch crucible) method: E, W1, W2.
-    { heading: "Active Ingradient (Sulphur content)",                 inputKeys: ["active_ingredient_e", "active_ingredient_w1", "active_ingredient_w2"], resultKey: "active_ingredient_percent" },
+    { heading: "Active Ingredient (Sulphur content)",                 inputKeys: ["active_ingredient_e", "active_ingredient_w1", "active_ingredient_w2"], resultKey: "active_ingredient_percent" },
     { heading: "% Acidity as H2SO4",                                  inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"],                  resultKey: "acidity_percent" },
     { heading: "% Ash content",                                       inputKeys: ["ash_m1", "ash_m"],                                                     resultKey: "ash_percent" },
     // COA #202 Sr 5: Mesh size a) 100 mesh, b) 200 mesh (no 325 mesh).

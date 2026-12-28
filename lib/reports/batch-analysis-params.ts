@@ -27,7 +27,7 @@ export interface BatchAnalysisParam {
  */
 export const BATCH_ANALYSIS_PARAMS: BatchAnalysisParam[] = [
   { resultKey: "purity_percent",        label: "Purity / Solubility in CS2", unit: "%",  rawInputs: ["purity_e", "purity_w1", "purity_w2"] },
-  { resultKey: "active_ingredient_percent", label: "Active Ingradient (Sulphur content)", unit: "%", rawInputs: ["active_ingredient_e", "active_ingredient_w1", "active_ingredient_w2"] },
+  { resultKey: "active_ingredient_percent", label: "Active Ingredient (Sulphur content)", unit: "%", rawInputs: ["active_ingredient_e", "active_ingredient_w1", "active_ingredient_w2"] },
   { resultKey: "insolubility_toluene",  label: "Insolubility in Toluene",    unit: "%",  rawInputs: [] },
   { resultKey: "acidity_percent",       label: "Acidity (as H2SO4)",         unit: "%",  rawInputs: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"] },
   // Bridgestone only: replaces Acidity (own method - mL x F x 0.00049 / W x 100)
