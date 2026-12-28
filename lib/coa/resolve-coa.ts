@@ -18,6 +18,7 @@ import {
   BATCH_ANALYSIS_KEYS,
   BATCH_HEADER_KEYS,
   PARTY_COA_FORMAT,
+  limitDpFor,
   applySpecAliases,
   cleanPurityLabel,
   heatLossLabelFor,
@@ -80,6 +81,9 @@ export interface ResolvedRow {
   sub?:      "a" | "b" | "c" | "d";
   /** Heading printed above a sub-row group (e.g. "Mesh size"). */
   groupLabel?: string;
+  /** Print decimals for the Min / Max limits (as on the customer's COA); undefined = as stored. */
+  minDp?:    number;
+  maxDp?:    number;
   label:     string;
   qcSourceField: string | null;
   min:       number | null;
@@ -482,6 +486,8 @@ function resolveSlot(
     qcSourceField: field,
     min,
     max,
+    minDp: limitDpFor(partyCode, field).min,
+    maxDp: limitDpFor(partyCode, field).max,
     method,
     remarks,
     unit: spec?.unit ?? null,

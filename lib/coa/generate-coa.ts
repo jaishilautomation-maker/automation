@@ -233,6 +233,8 @@ function buildSnapshot(
       sr: r.sr,
       sub: r.sub,
       groupLabel: r.groupLabel,
+      minDp: r.minDp,
+      maxDp: r.maxDp,
       label: r.label,
       min: r.min,
       max: r.max,

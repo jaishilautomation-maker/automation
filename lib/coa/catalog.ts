@@ -289,6 +289,76 @@ function catalogFormatFor(field: string): PartyFieldFormat {
   return {};
 }
 
+/**
+ * Decimals used to PRINT the spec limits (Min / Max columns), taken from each
+ * customer's own issued COA / specification sheet (e.g. Garware "99.50",
+ * "0.020", "0.17"; Ceyenar "99.00", "0.1", "0.30"). A limit with no entry
+ * prints as stored (99.5, 0.02 ...). Keys are the QC source field.
+ */
+type LimitDp = { min?: number; max?: number };
+export const PARTY_LIMIT_DP: Readonly<Record<string, Record<string, LimitDp>>> = {
+  Garware: {
+    purity_percent: { min: 2 }, acidity_percent: { max: 3 }, ash_percent: { max: 2 }, melting_point: { min: 0 },
+  },
+  Ceyenar: {
+    active_ingredient_percent: { min: 2 }, acidity_percent: { max: 1 }, ash_percent: { max: 1 },
+    mesh200_pct: { min: 2 }, heat_loss_percent: { max: 2 }, melting_point: { min: 0, max: 0 },
+  },
+  "Apollo 160108": {
+    total_sulphur_percent: { min: 2 }, heat_loss_percent: { max: 3 }, ash_percent: { max: 3 },
+    mesh100_pct: { max: 3 }, mesh200_pct: { max: 3 }, acidity_percent: { max: 3 },
+    oil_percent: { min: 3, max: 3 }, insolubility_toluene: { max: 3 },
+  },
+  "JKI-108": {
+    mesh100_pct: { max: 2 }, mesh200_pct: { min: 1, max: 1 }, purity_percent: { min: 1 },
+    oil_percent: { min: 2, max: 2 }, acidity_percent: { max: 2 }, ash_percent: { max: 2 }, heat_loss_percent: { max: 2 },
+  },
+  "Ceat R5299": {
+    purity_percent: { min: 1 }, acidity_percent: { max: 2 }, heat_loss_percent: { max: 2 }, ash_percent: { max: 2 },
+    melting_point: { min: 0, max: 0 }, oil_percent: { min: 1, max: 1 },
+    mesh100_pct: { max: 2 }, mesh200_pct: { max: 2 }, mesh325_pct: { max: 1 },
+  },
+  "Ceat 108": {
+    purity_percent: { min: 1 }, acidity_percent: { max: 2 }, heat_loss_percent: { max: 2 }, ash_percent: { max: 2 },
+    mesh100_pct: { max: 2 }, mesh200_pct: { max: 2 },
+  },
+  M2615: {
+    heat_loss_percent: { max: 2 }, ash_percent: { max: 2 }, acidity_percent: { max: 2 }, purity_percent: { min: 0 },
+    mesh100_pct: { min: 0 }, mesh200_pct: { min: 0 }, mesh325_pct: { min: 0 },
+    melting_point: { min: 0, max: 0 }, sg_value: { min: 2, max: 2 },
+  },
+  BKT: {
+    heat_loss_percent: { max: 2 }, ash_percent: { max: 2 }, melting_point: { min: 0, max: 0 },
+    mesh100_pct: { min: 2 }, mesh200_pct: { min: 0, max: 0 }, purity_percent: { min: 2 },
+    oil_percent: { min: 1, max: 2 }, sg_value: { min: 2, max: 2 },
+  },
+  LANXESS: {
+    melting_point: { min: 0 }, purity_percent: { min: 1 }, ash_percent: { max: 1 },
+    mesh200_pct: { max: 1 }, oil_percent: { min: 1, max: 1 },
+  },
+  "BT-CS01": {
+    insolubility_toluene: { max: 2 }, ash_percent: { max: 2 }, heat_loss_percent: { max: 2 },
+    acidity_percent: { max: 2 }, mesh170_pct: { max: 2 }, bd_value: { min: 0 }, oil_percent: { min: 1, max: 1 },
+  },
+  Kremoint: {
+    heat_loss_percent: { max: 1 }, ash_percent: { max: 1 }, purity_percent: { min: 2, max: 2 },
+  },
+  Punjab: {
+    purity_percent: { min: 1 }, melting_point: { min: 0, max: 0 }, heat_loss_percent: { max: 2 },
+    ash_percent: { max: 2 }, acidity_percent: { max: 3 }, mesh325_pct: { min: 0 }, total_sulphur_percent: { min: 2 },
+  },
+  UPL: {
+    purity_percent: { min: 1 }, heat_loss_percent: { max: 1 }, ph_10pct: { min: 1, max: 1 },
+    bd_gcm3: { min: 2, max: 2 }, bss25_pct: { min: 1 }, bss30_pct: { min: 1 },
+    lead_ppm: { max: 0 }, arsenic_ppm: { max: 0 }, cadmium_ppm: { max: 0 }, mercury_ppm: { max: 0 },
+  },
+};
+
+/** Print decimals for the Min / Max spec limits of `field` on `party`'s COA (undefined = as stored). */
+export function limitDpFor(party: string | null | undefined, field: string | null | undefined): LimitDp {
+  return (party && field ? PARTY_LIMIT_DP[party]?.[field] : undefined) ?? {};
+}
+
 /** Decimals for `field` as printed on `party`'s COA (party override, else catalog default). */
 export function coaDecimalsFor(party: string | null | undefined, field: string): number | undefined {
   const p = party ? PARTY_COA_FORMAT[party]?.[field] : undefined;

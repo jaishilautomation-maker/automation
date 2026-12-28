@@ -19,6 +19,9 @@ export interface SnapshotRow {
   sub?:    "a" | "b" | "c" | "d";
   /** Heading row printed above a sub-row group; defaults to "Mesh size". */
   groupLabel?: string;
+  /** Print decimals for the Min / Max limits (customer COA format); undefined = as stored. */
+  minDp?: number;
+  maxDp?: number;
   label:   string;
   min:     number | null;
   max:     number | null;
@@ -117,8 +120,8 @@ function wrap(font: PDFFont, s: string, size: number, maxW: number): string[] {
  * Spec limit as printed. numeric(12,4) comes back as e.g. "99.0000"; Number()
  * trims the trailing zeros so the value fits its narrow column (C6).
  */
-function fmtLimit(v: number | null): string {
-  return v == null ? "-" : String(Number(v));
+function fmtLimit(v: number | null, dp?: number): string {
+  return v == null ? "-" : dp != null ? Number(v).toFixed(dp) : String(Number(v));
 }
 
 /** Draw `s` in a cell, shrinking the font (to a floor) so it never spills into the next column. */
@@ -455,8 +458,8 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
       let sy = firstY(specLines.length);
       for (const l of specLines) { centerText(ctx, l, xMin, sy, wMin + wMax, 8.5, rowFont); sy -= LINE; }
     } else {
-      centerText(ctx, r.hasSpec ? fmtLimit(r.min) : "-", xMin, baseY, wMin, 8.5, rowFont);
-      centerText(ctx, r.hasSpec ? fmtLimit(r.max) : "-", xMax, baseY, wMax, 8.5, rowFont);
+      centerText(ctx, r.hasSpec ? fmtLimit(r.min, r.minDp) : "-", xMin, baseY, wMin, 8.5, rowFont);
+      centerText(ctx, r.hasSpec ? fmtLimit(r.max, r.maxDp) : "-", xMax, baseY, wMax, 8.5, rowFont);
     }
 
     // Method / remarks (wrapped, centred)
