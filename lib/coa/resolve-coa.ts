@@ -353,6 +353,11 @@ function sortRowsByPartyOrder(rows: ResolvedRow[], partyCode: string | null): Re
       "purity_percent", "melting_point", "heat_loss_percent", "ash_percent",
       "acidity_percent", "mesh325_pct", "total_sulphur_percent",
     ],
+    // Kremoint Pharma: Water, Residue on ignition, Assay, Acidity, mesh, melting (migration 127).
+    "Kremoint": [
+      "heat_loss_percent", "ash_percent", "purity_percent", "acidity_percent",
+      "mesh100_pct", "mesh200_pct", "mesh325_pct", "melting_point",
+    ],
     // UPL specification sheet order (migration 124).
     "UPL": [
       "colour_appearance", "purity_percent", "heat_loss_percent", "ph_10pct", "bd_gcm3",
@@ -521,6 +526,7 @@ export function defaultCodeNumberFor(
     });
     return has325 ? "2615" : "Rubber Grade";
   }
+  if (partyCode === "Kremoint") return storedDefault?.trim() ? storedDefault : "2615";
   if (partyCode === "Garware") return storedDefault?.trim() ? storedDefault : "2615";
   if (partyCode === "BKT") return storedDefault?.trim() ? storedDefault : "M2615";
   if (partyCode === "Punjab") return storedDefault?.trim() ? storedDefault : "2615";

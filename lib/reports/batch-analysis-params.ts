@@ -389,9 +389,14 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
 
   // ── Kremoint Pharma (Water = heat loss, Residue on ignition = ash, Assay = purity) ──
   "Kremoint": [
-    "heat_loss_percent",
-    "ash_percent",
-    "purity_percent",
+    "heat_loss_percent",     // 1 % Water
+    "ash_percent",           // 2 % Residue on ignition
+    "purity_percent",        // 3 % Assay (on anhydrous basis)
+    "acidity_percent",       // 4 % Acidity as H2SO4
+    "mesh100_pct",           // 5a
+    "mesh200_pct",           // 5b
+    "mesh325_pct",           // 5c
+    "melting_point",         // 6 Melting Point (°C)
   ],
 
   // ── Garware Bestretch (COA #875: the standard 12-row layout, in order) ──
@@ -514,6 +519,16 @@ const PARTY_REPORT_LABELS: Record<string, Record<string, string>> = {
     ash_percent:       "% Ash Content",
     mesh200_pct:       "% Sieve residue 200 mesh",
     oil_percent:       "% Oil Content",
+  },
+  Kremoint: {
+    heat_loss_percent: "% Water",
+    ash_percent:       "% Residue on ignition",
+    purity_percent:    "% Assay (on anhydrous basis)",
+    acidity_percent:   "% Acidity as H2SO4",
+    mesh100_pct:       "% passing on wet sieve (150\u00B5) 100 mesh",
+    mesh200_pct:       "% passing on wet sieve (75\u00B5) 200 mesh",
+    mesh325_pct:       "% passing on wet sieve (45\u00B5) 325 mesh",
+    melting_point:     "Melting Point (\u00B0C)",
   },
   UPL: {
     colour_appearance: "Description",

@@ -795,9 +795,14 @@ export default function BatchAnalysisPage() {
   ];
   // Kremoint Pharma SPE/PPS/03/RM00102 (Precipitated Sulfur USP)
   const KREMOINT_GROUPS: DocGroup[] = [
-    { heading: "Water % (NMT 0.5)", inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
-    { heading: "Residue on ignition % (NMT 0.3)", inputKeys: ["ash_m1", "ash_m"], resultKey: "ash_percent" },
-    { heading: "Assay (on anhydrous basis) %", inputKeys: ["purity_e", "purity_w1", "purity_w2"], resultKey: "purity_percent" },
+    { heading: "% Water", inputKeys: ["heat_loss_crucible", "heat_loss_m_before", "heat_loss_w2", "heat_loss_temp"], resultKey: "heat_loss_percent" },
+    { heading: "% Residue on ignition", inputKeys: ["ash_m1", "ash_m"], resultKey: "ash_percent" },
+    { heading: "% Assay (on anhydrous basis)", inputKeys: ["purity_e", "purity_w1", "purity_w2"], resultKey: "purity_percent" },
+    { heading: "% Acidity as H2SO4", inputKeys: ["acidity_v1", "acidity_v2", "acidity_n", "acidity_m"], resultKey: "acidity_percent" },
+    { heading: "Mesh size a) % passing on wet sieve (150µ) 100 mesh", inputKeys: ["mesh100_m", "mesh100_m_ret"], resultKey: "mesh100_pct" },
+    { heading: "Mesh size b) % passing on wet sieve (75µ) 200 mesh", inputKeys: ["mesh200_m", "mesh200_m_ret"], resultKey: "mesh200_pct" },
+    { heading: "Mesh size c) % passing on wet sieve (45µ) 325 mesh", inputKeys: ["mesh325_m", "mesh325_m_ret"], resultKey: "mesh325_pct" },
+    { heading: "Melting Point (°C)", inputKeys: [], resultKey: "melting_point" },
   ];
 
   // Bridgestone (WE-10 / WE-15) field label overrides: the COA prints these
