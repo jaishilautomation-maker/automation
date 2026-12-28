@@ -60,6 +60,9 @@ const PARTY_CODE_ORDER = [
   "Rubber",
   "WE-10",
   "Sulphur Powder",
+  "HARVEST",
+  "A20 SC",
+  "Export",
 ] as const;
 
 function partyCodeRank(code: string): number {
@@ -182,6 +185,7 @@ export default function PulveriserProductionPage() {
   // fixes the DB side; this keeps the UI correct even before it is applied.
   const ZERO_OIL_CODES = new Set<string>([
     "Shakti", "Rubber", "Ceat 108", "Plain-2615", "Plain Lanxess", "Sulphur Powder",
+    "HARVEST", "A20 SC", "Export",
   ]);
 
   const oilStdFor = (partyCode: string): number | null => {
