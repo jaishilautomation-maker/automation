@@ -393,6 +393,7 @@ export default function GenerateCoaPage() {
     docValue: docValue.trim(),
     vehicleNo: vehicleNo.trim(),
     quantityMt: Number(quantityMt),
+    quantityText: quantityMt.trim(),
     batchNumbers: batches,
     checkedBy: profile?.full_name ?? "",
     codeNumber: codeNumber.trim(),

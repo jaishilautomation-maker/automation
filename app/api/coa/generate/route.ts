@@ -19,7 +19,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { generateCoa, retryCoaSend, peekNextReportNo, listCoas, previewCoaPdf, type GenerateCoaInput } from "@/lib/coa/generate-coa";
+import { generateCoa, retryCoaSend, peekNextReportNo, listCoas, previewCoaPdf, qtyLabel, type GenerateCoaInput } from "@/lib/coa/generate-coa";
 import { resolveCoaPreview } from "@/lib/coa/preview";
 import { fmtDMY } from "@/lib/format-date";
 import { renderCoaPdf, type CoaSnapshot } from "@/lib/coa/render-coa-pdf";
@@ -146,6 +146,7 @@ export async function POST(req: NextRequest) {
       docValue:     String(body.docValue ?? ""),
       vehicleNo:    String(body.vehicleNo ?? ""),
       quantityMt:   Number(body.quantityMt ?? NaN),
+      quantityText: typeof body.quantityText === "string" ? body.quantityText : undefined,
       batchNumbers: Array.isArray(body.batchNumbers) ? (body.batchNumbers as string[]).map(String) : [],
       createdBy:    user.id,
       checkedBy:    String(body.checkedBy ?? ""),
@@ -207,7 +208,7 @@ export async function POST(req: NextRequest) {
           docValue:     input.docValue ?? "",
           vehicleNo:    input.vehicleNo ?? "",
           lotNo:        r.snapshot.lotNo ?? "",
-          qty:          `${input.quantityMt ?? ""} MT`,
+          qty:          qtyLabel({ quantityMt: Number(input.quantityMt), quantityText: input.quantityText }),
           batchNumbers: input.batchNumbers,
           mfgDates:     r.snapshot.mfgDates ?? [],
           expiryDate:   r.snapshot.expiryDate ?? "",

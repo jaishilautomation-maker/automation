@@ -59,6 +59,8 @@ export interface GenerateCoaInput {
   docValue:     string;        // invoice/challan number
   vehicleNo:    string;
   quantityMt:   number;
+  /** Quantity exactly as typed (e.g. "5.000"); printed on the COA so trailing zeros are kept. */
+  quantityText?: string;
   batchNumbers: string[];      // user order, 1..4
   createdBy:    string;        // auth user id
   checkedBy:    string;        // logged-in chemist's display name (printed "Checked By")
@@ -199,6 +201,12 @@ async function loadBatch(db: DB, factoryId: string, batchNumber: string): Promis
   };
 }
 
+/** "5.000 MT" as typed (digits + optional decimals only), else the plain number. */
+export function qtyLabel(input: { quantityMt: number; quantityText?: string }): string {
+  const t = (input.quantityText ?? "").trim();
+  return `${/^\d+(\.\d+)?$/.test(t) && Number(t) === input.quantityMt ? t : input.quantityMt} MT`;
+}
+
 // ─── build snapshot rows from the resolver output ───────────────────────────
 function buildSnapshot(
   input: GenerateCoaInput,
@@ -274,7 +282,7 @@ function buildSnapshot(
     docValue: input.docValue,
     vehicleNo: input.vehicleNo,
     lotNo,
-    qty: `${input.quantityMt} MT`,
+    qty: qtyLabel(input),
     batchNumbers: input.batchNumbers,
     // C7: a chosen date format (Avik DD/MM/YYYY, Export-Rubber Mon-YYYY) is
     // applied here; without one the original dd-mm-yyyy printing is unchanged.
@@ -424,7 +432,7 @@ export async function generateCoa(input: GenerateCoaInput): Promise<GenerateCoaR
     batch_numbers: input.batchNumbers,
     mfg_date:      resolved.mfgDates[0] ?? null,
     mfg_dates:     resolved.mfgDates.length ? resolved.mfgDates : null,
-    qty:           `${input.quantityMt} MT`,
+    qty:           qtyLabel(input),
     quantity_mt:   input.quantityMt,
     snapshot:      snapshot,
     generated_by:  input.createdBy,
@@ -462,7 +470,7 @@ export async function generateCoa(input: GenerateCoaInput): Promise<GenerateCoaR
     input.docValue,
     input.vehicleNo,
     input.batchNumbers.join(", "),
-    `${input.quantityMt} MT`,
+    qtyLabel(input),
     snapshot.lotNo,
     snapshot.mfgDates.join(", "),
     input.checkedBy,

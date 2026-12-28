@@ -278,8 +278,9 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
 
   // Header rows (two-deep: top labels, with Actual spanning batch sub-cols,
   // and Spec spanning Min/Max).
-  const headTop = ctx.y;
   const headH = 28;
+  // The header is a function so it can be repeated at the top of a continuation page.
+  const drawTableHeader = (headTop: number): number => {
   const headBot = headTop - headH;
 
   // outer box top
@@ -316,27 +317,43 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
   centerText(ctx, "REMARKS", xRemarks, headTop - 16, wRemarks, 7.5, bold);
 
   hline(ctx, left, right, headBot, 1);
-  ctx.y = headBot;
+  return headBot;
+  };
+  const headTop = ctx.y;
+  ctx.y = drawTableHeader(headTop);
 
   // vertical column dividers helper
   const colXs = showAvg
     ? [xSr, xParam, xActual, xAvg, xMin, xMax, xMethod, xRemarks, xEnd]
     : [xSr, xParam, xActual, xMin, xMax, xMethod, xRemarks, xEnd];
 
+  // ── Pagination ───────────────────────────────────────────────────────────
+  // A long table (e.g. UPL: 11 rows with a wrapped description) continues on a
+  // new page with the header repeated. The signature + footer block needs
+  // ~85pt, so rows never run into it.
+  const bottomLimit = MARGIN + 85;
+  let segTop = headTop;                               // top of the table on this page
+  const specSpans: Array<[number, number]> = [];      // rows whose spec TEXT spans Min+Max
+  const closeSegment = (bottomY: number) => {
+    for (const cx of colXs) {
+      if (cx === xMax) {
+        // Min|Max divider starts below the "PARTY'S SPEC" title and is NOT drawn
+        // through rows whose text specification spans both cells.
+        let y0 = segTop - 13;
+        for (const [sTop, sBot] of specSpans) {
+          if (sTop < y0) vline(ctx, cx, sTop, y0, 0.8);
+          y0 = sBot;
+        }
+        if (bottomY < y0) vline(ctx, cx, bottomY, y0, 0.8);
+      } else {
+        vline(ctx, cx, bottomY, segTop, 0.8);
+      }
+    }
+    specSpans.length = 0;
+  };
+
   // body rows
   for (const r of snap.rows) {
-    // Mesh group (a/b/c): a "Mesh size" heading row with the Sr. No. first,
-    // as on the issued COAs; the sub-rows below carry "a)", "b)", ... labels.
-    if (r.sub === "a") {
-      const hTop = ctx.y;
-      const hBot = hTop - 18;
-      centerText(ctx, String(r.sr), xSr, hTop - 12, wSr, 8.5, reg);
-      text(ctx, r.groupLabel ?? "Mesh size", xParam + 4, hTop - 12, 8.5, reg);
-      for (let i = 1; i < nB; i++) vline(ctx, xActual + i * wActualCol, hBot, hTop, 0.4, faint);
-      hline(ctx, left, right, hBot, 0.5, faint);
-      ctx.y = hBot;
-    }
-
     // C5: Heat loss label — append container type and temperature when set
     let rowLabel = r.sub ? `${r.sub}) ${r.label.replace(/^[a-d]\)\s*/, "")}` : r.label;
     if (r.containerType && /heat.loss|heat.of.loss/i.test(r.label)) {
@@ -365,8 +382,31 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
       ? wrap(rowFont, r.fixedPassText, 8.5, wMin + wMax - 6) : [];
     const nLines = Math.max(1, paramLines.length, methodLines.length, remarkLines.length, specLines.length);
     const rowH = Math.max(20, nLines * LINE + 8);
+
+    // New page if this row (plus its group heading) would run into the signature area.
+    if (ctx.y - rowH - (r.sub === "a" ? 18 : 0) < bottomLimit) {
+      closeSegment(ctx.y);
+      ctx.page = doc.addPage([A4.w, A4.h]);
+      ctx.y = A4.h - MARGIN;
+      segTop = ctx.y;
+      ctx.y = drawTableHeader(segTop);
+    }
+
+    // Group heading row ("Mesh size", "Dry sieve test", ...) with the Sr. No.
+    // first, as on the issued COAs; the sub-rows below carry "a)", "b)" labels.
+    if (r.sub === "a") {
+      const hTop = ctx.y;
+      const hBot = hTop - 18;
+      centerText(ctx, String(r.sr), xSr, hTop - 12, wSr, 8.5, reg);
+      text(ctx, r.groupLabel ?? "Mesh size", xParam + 4, hTop - 12, 8.5, reg);
+      for (let i = 1; i < nB; i++) vline(ctx, xActual + i * wActualCol, hBot, hTop, 0.4, faint);
+      hline(ctx, left, right, hBot, 0.5, faint);
+      ctx.y = hBot;
+    }
+
     const top = ctx.y;
     const bot = top - rowH;
+    if (specLines.length) specSpans.push([top, bot]);
     // Baseline of the first line of a block of n lines, vertically centred.
     const firstY = (n: number) => top - (rowH - n * LINE) / 2 - LINE + 2;
     const baseY = firstY(1);
@@ -432,13 +472,8 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
     ctx.y = bot;
   }
 
-  // outer vertical borders down the whole table
-  const tableTop = headTop;
-  const tableBot = ctx.y;
-  for (const cx of colXs) {
-    // The Min|Max divider starts below the "PARTY'S SPEC" title.
-    vline(ctx, cx, tableBot, cx === xMax ? tableTop - 13 : tableTop, 0.8);
-  }
+  // outer vertical borders down the (last page of the) table
+  closeSegment(ctx.y);
 
   ctx.y -= 26;
 
