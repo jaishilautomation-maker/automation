@@ -520,6 +520,16 @@ const PARTY_REPORT_LABELS: Record<string, Record<string, string>> = {
     mesh200_pct:       "% Sieve residue 200 mesh",
     oil_percent:       "% Oil Content",
   },
+  "BT-CS01": {
+    colour_appearance:    "Appearance*",
+    insolubility_toluene: "% Toluene insolubility *",
+    ash_percent:          "% Ash (@600\u00B0C, 20 min) *",
+    heat_loss_percent:    "% Heat loss(@70\u00B0C, 2 hr) *",
+    acidity_percent:      "% Mineral acidity (as H2SO4)",
+    mesh170_pct:          "% Sieve residue (88 \u00B5m), 170 mesh *",
+    bd_value:             "Bulk density *",
+    oil_percent:          "% Oil content (Nominal value 1%)",
+  },
   Kremoint: {
     heat_loss_percent: "% Water",
     ash_percent:       "% Residue on ignition",
