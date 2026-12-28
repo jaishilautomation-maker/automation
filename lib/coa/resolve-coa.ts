@@ -353,6 +353,19 @@ function sortRowsByPartyOrder(rows: ResolvedRow[], partyCode: string | null): Re
       "purity_percent", "melting_point", "heat_loss_percent", "ash_percent",
       "acidity_percent", "mesh325_pct", "total_sulphur_percent",
     ],
+    // Customer spec-sheet order (same as the Batch Analysis form / inspection report).
+    "Apollo 160108": [
+      "total_sulphur_percent", "heat_loss_percent", "ash_percent", "mesh100_pct", "mesh200_pct",
+      "acidity_percent", "oil_percent", "insolubility_toluene", "sg_value",
+    ],
+    "BKT": [
+      "purity_percent", "heat_loss_percent", "ash_percent", "melting_point",
+      "mesh100_pct", "mesh200_pct", "oil_percent", "sg_value",
+    ],
+    "JKI-108": [
+      "mesh100_pct", "mesh200_pct", "purity_percent", "sg_value",
+      "oil_percent", "acidity_percent", "ash_percent", "heat_loss_percent",
+    ],
     // Kremoint Pharma: Water, Residue on ignition, Assay, Acidity, mesh, melting (migration 127).
     "Kremoint": [
       "heat_loss_percent", "ash_percent", "purity_percent", "acidity_percent",

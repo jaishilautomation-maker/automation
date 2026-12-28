@@ -160,11 +160,21 @@ export const PARTY_PARAM_ORDER: Readonly<Record<string, string[]>> = {
     "total_sulphur_percent",
     "oil_type",
   ],
+  // WE-15 spec sheet = same inspection items as WE-10 (Bridgestone material code 115).
   "WE-15": [
-    "purity_percent",
-    "insoluble_toluene_percent",
+    "mesh200_pct",
+    "mesh100_pct",
+    "insoluble_pct_bridgestone",
+    "ash_percent",
     "heat_loss_percent",
-    "bd_value",
+    "free_acid_percent",
+    "colour_appearance",
+    "oil_percent",
+    "softening_point",
+    "acetone_solubility",
+    "melting_point",
+    "total_sulphur_percent",
+    "oil_type",
   ],
 
   // ── CEAT R5299 ─────────────────────────────────────────────────────────
