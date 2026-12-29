@@ -230,20 +230,22 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
     ["LOT NO:", snap.lotNo || "-"],
     ["QTY:", snap.qty || "-"],
     ["BATCH NO:", snap.batchNumbers.join(", ") || "-"],
-    ["MFG DATE:", snap.mfgDates.join(", ") || "-"],
+    ["MFG DATE:", Array.from(new Set(snap.mfgDates)).join(", ") || "-"],
     ["EXPIRY DATE:", snap.expiryDate || "-"],   // mfg + 2 years, directly below mfg date
   ];
   let my = ctx.y;
+  // Values wrap inside their half of the page (long vehicle numbers, 4-5 batch /
+  // date lists) instead of running past the edge or into the other column.
+  const metaLeftW  = colR - (left + 88) - 10;
+  const metaRightW = right - (colR + 66);
   for (const [k, v] of metaLeft) {
     text(ctx, k, left, my, 8.5, bold);
-    text(ctx, v, left + 88, my, 8.5);
-    my -= 12;
+    for (const l of wrap(reg, v, 8.5, metaLeftW)) { text(ctx, l, left + 88, my, 8.5); my -= 12; }
   }
   let mry = ctx.y;
   for (const [k, v] of metaRight) {
     text(ctx, k, colR, mry, 8.5, bold);
-    text(ctx, v, colR + 66, mry, 8.5);
-    mry -= 12;
+    for (const l of wrap(reg, v, 8.5, metaRightW)) { text(ctx, l, colR + 66, mry, 8.5); mry -= 12; }
   }
   ctx.y = Math.min(my, mry) - 6;
 
@@ -383,7 +385,24 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
     const remarkLines = r.remarks ? wrap(reg, r.remarks, 7.5, wRemarks - 6) : [];
     const specLines = r.fixedPassText && r.min == null && r.max == null
       ? wrap(rowFont, r.fixedPassText, 8.5, wMin + wMax - 6) : [];
-    const nLines = Math.max(1, paramLines.length, methodLines.length, remarkLines.length, specLines.length);
+    // Per-batch result text. C2: result_mode = 'complies' prints the chosen text
+    // (or derives pass/fail from a stored number); numeric prints the stored value.
+    // fixedPassText is the SPECIFICATION text, never the result.
+    const valOf = (i: number): string => {
+      if (r.resultMode === "complies") {
+        const raw = r.actuals[i] ?? "-";
+        const n = raw === "-" ? NaN : Number(raw);
+        if (!Number.isFinite(n)) return raw;
+        const failed = (r.min != null && n < r.min) || (r.max != null && n > r.max);
+        return failed ? "does not comply" : "complies";
+      }
+      return r.actuals[i] ?? "-";
+    };
+    // Text results wrap inside their batch column (instead of shrinking until
+    // they run into the border); the row grows to fit.
+    const actualLines = Array.from({ length: nB }, (_, i) => wrap(rowFont, valOf(i), actualSize, wActualCol - 6));
+    const nLines = Math.max(1, paramLines.length, methodLines.length, remarkLines.length, specLines.length,
+      ...actualLines.map((l) => l.length));
     const rowH = Math.max(20, nLines * LINE + 8);
 
     // New page if this row (plus its group heading) would run into the signature area.
@@ -427,23 +446,8 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
     //     result_mode = 'numeric' (default) → print the stored numeric value.
     for (let i = 0; i < nB; i++) {
       const bx = xActual + i * wActualCol;
-      let val: string;
-      // fixedPassText is the SPECIFICATION text (e.g. "Almost clear-clear solution"),
-      // never the result; the result is the chemist's dropdown choice.
-      if (r.resultMode === "complies") {
-        const raw = r.actuals[i] ?? "-";
-        // Derive pass/fail from the numeric value vs spec limits
-        const n = raw === "-" ? NaN : Number(raw);
-        if (!Number.isFinite(n)) {
-          val = raw; // already text (e.g. "-")
-        } else {
-          const failed = (r.min != null && n < r.min) || (r.max != null && n > r.max);
-          val = failed ? "does not comply" : "complies";
-        }
-      } else {
-        val = r.actuals[i] ?? "-";
-      }
-      centerText(ctx, val, bx, baseY, wActualCol, actualSize, rowFont);
+      let ay = firstY(actualLines[i].length);
+      for (const l of actualLines[i]) { centerText(ctx, l, bx, ay, wActualCol, actualSize, rowFont); ay -= LINE; }
       if (i > 0) vline(ctx, bx, bot, top, 0.4, faint);
     }
 

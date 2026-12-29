@@ -216,7 +216,7 @@ export function snapshotToBridgestone(
     challanNo,
     vehicleNo:    snap.vehicleNo,
     grade,
-    mfgDate:      snap.mfgDates.join(", "),
+    mfgDate:      Array.from(new Set(snap.mfgDates)).join(", "),
     customerName: snap.customerName,
     shipTo:       snap.shipTo,
     rows,
@@ -293,8 +293,17 @@ export async function renderBridgestoneCoaPdf(snap: BridgestoneSnapshot): Promis
     ["MFG Date: -", snap.mfgDate || "-"],
   ];
   let my = ctx.y, mry = ctx.y;
-  for (const [k, v] of metaL) { text(ctx, k, left, my, 8.5, bold); text(ctx, v, left + 95, my, 8.5); my -= 12; }
-  for (const [k, v] of metaR) { text(ctx, k, colR, mry, 8.5, bold); text(ctx, v, colR + 75, mry, 8.5); mry -= 12; }
+  // Right-hand values start after the longest label ("TRUCK/CONTAINER NO:-")
+  // and wrap inside the page instead of running over the label / past the edge.
+  const valXL = left + 95, valXR = colR + 112;
+  for (const [k, v] of metaL) {
+    text(ctx, k, left, my, 8.5, bold);
+    for (const l of wrap(reg, v, 8.5, colR - valXL - 10)) { text(ctx, l, valXL, my, 8.5); my -= 12; }
+  }
+  for (const [k, v] of metaR) {
+    text(ctx, k, colR, mry, 8.5, bold);
+    for (const l of wrap(reg, v, 8.5, right - valXR)) { text(ctx, l, valXR, mry, 8.5); mry -= 12; }
+  }
   ctx.y = Math.min(my, mry) - 8;
 
   // ── Parameter table ───────────────────────────────────────────────────────
@@ -348,9 +357,14 @@ export async function renderBridgestoneCoaPdf(snap: BridgestoneSnapshot): Promis
 
   for (const r of snap.rows) {
     const nameLines = wrap(reg, r.name, 9.5, wName - 6);
-    const methLines = wrap(reg, r.method, 8, wMethod - 6);
+    // Allow a break after a comma (e.g. "ZEN-Z-ZAI-551-109.1,IS-6655") so the
+    // method never runs into the Class column.
+    const methLines = wrap(reg, r.method.replace(/,\s*/g, ", "), 8, wMethod - 8);
     const actLines  = wrap(reg, r.actual || "", 9, wActual - 4);
-    const rowH = Math.max(16, Math.max(nameLines.length, methLines.length, actLines.length) * 11 + 8);
+    // Text limits ("Yellow Powder", "Napthenic Oil") wrap in the narrow limit column.
+    const upperFits = reg.widthOfTextAtSize(r.upper || "", 9.5) <= wUpper - 6;
+    const upLines   = r.upper ? (upperFits ? [r.upper] : wrap(reg, r.upper, 8, wUpper - 6)) : [];
+    const rowH = Math.max(16, Math.max(nameLines.length, methLines.length, actLines.length, upLines.length) * 11 + 8);
     const rTop = ctx.y, rBot = rTop - rowH, baseY = rTop - 13;
 
     // Number (center-aligned in first column)
@@ -381,8 +395,14 @@ export async function renderBridgestoneCoaPdf(snap: BridgestoneSnapshot): Promis
     }
     
     // Upper Limit (center-aligned)
-    if (r.upper) {
-      fitText(ctx, r.upper, xUpper, baseY, wUpper, 9.5);
+    {
+      let uy = baseY;
+      for (const l of upLines) {
+        const sz = upperFits ? 9.5 : 8;
+        const uw = reg.widthOfTextAtSize(l, sz);
+        text(ctx, l, xUpper + Math.max(2, (wUpper - uw) / 2), uy, sz);
+        uy -= 10;
+      }
     }
     
     // Lower Limit (center-aligned)

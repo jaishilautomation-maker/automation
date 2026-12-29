@@ -457,7 +457,11 @@ function resolveSlot(
     const retained = num(raw);
     if (!asPassing) return { value: retained, rawForAvg: raw };
     if (retained == null) return { value: null, rawForAvg: raw };
-    const passing = 100 - retained;
+    // Round to the source precision so float noise (100 - 1.37 = 98.63000000000001)
+    // never reaches the printed value or the AVG column.
+    const rs = String(raw);
+    const dp = rs.includes(".") ? rs.length - rs.indexOf(".") - 1 : 0;
+    const passing = Number((100 - retained).toFixed(dp));
     // keep source precision: 100 - retained preserves decimals of retained
     return { value: passing, rawForAvg: passing };
   };

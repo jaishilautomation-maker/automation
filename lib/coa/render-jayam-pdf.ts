@@ -155,9 +155,12 @@ export async function renderJayamCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
   rows.forEach((r, idx) => {
     const unit = r.unit ?? "";
     const parLines = wrap(reg, r.label, 10.5, wPar - 10);
-    const specLines = wrap(reg, specText(r), 10.5, wSpec - 10);
-    const resLines = nB === 1 ? wrap(reg, r.actuals[0] ?? "-", 10.5, wRes - 8) : [""];
-    const nLines = Math.max(parLines.length, specLines.length, resLines.length, 1);
+    const specLines = wrap(reg, specText(r), 10.5, wSpec - 18);
+    // Result text wraps inside its batch column (no shrinking into the border).
+    const resFont = nB === 1 ? 10.5 : 9;
+    const batchLines = Array.from({ length: nB }, (_, b) =>
+      wrap(reg, r.actuals[b] ?? "-", resFont, (nB === 1 ? wRes : bw) - 8));
+    const nLines = Math.max(parLines.length, specLines.length, ...batchLines.map((l) => l.length), 1);
     const rowH = nLines * 12.5 + 8;
     const midY = (lines: string[]) => y - (rowH - lines.length * 12.5) / 2 - 10;
 
@@ -165,15 +168,13 @@ export async function renderJayamCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
     parLines.forEach((l, i) => centered(l, xPar + wPar / 2, midY(parLines) - i * 12.5, 10.5));
     if (unit) centered(unit, xUnit + wUnit / 2, midY([""]), 10.5);
     specLines.forEach((l, i) => centered(l, xSpec + wSpec / 2, midY(specLines) - i * 12.5, 10.5));
-    if (nB === 1) {
-      resLines.forEach((l, i) => centered(l, xRes + wRes / 2, midY(resLines) - i * 12.5, 10.5));
-    } else {
-      for (let b = 0; b < nB; b++) {
-        const v = r.actuals[b] ?? "-";
-        let sz = 9;
-        while (sz > 5 && reg.widthOfTextAtSize(v, sz) > bw - 4) sz -= 0.5;
-        centered(v, xRes + bw * b + bw / 2, midY([""]), sz);
-      }
+    for (let b = 0; b < nB; b++) {
+      const cx = xRes + bw * b + bw / 2;
+      batchLines[b].forEach((v, i) => {
+        let sz = resFont;
+        while (sz > 5 && reg.widthOfTextAtSize(v, sz) > bw - 4) sz -= 0.5;   // one long token only
+        centered(v, cx, midY(batchLines[b]) - i * 12.5, sz);
+      });
     }
     y -= rowH;
     page.drawLine({ start: { x: left, y }, end: { x: right, y }, thickness: 0.8, color: lineCol });
