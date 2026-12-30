@@ -106,8 +106,8 @@ export default function AppNav() {
     } else if (role === "production_incharge") {
       links = [
         { href: "/production-job-card", label: "Production Job Card" },
-        { href: "/breakdown",           label: "Breakdown Register" },
-        { href: "/maintenance",         label: "Preventive Maintenance" },
+        { href: "/packing-breakdown",   label: "Packing Machine Breakdown Report" },
+        { href: "/packing-maintenance", label: "Packing Machine Maintenance Checklist" },
         { href: "/dashboard",           label: "Dashboard" },
       ];
     } else if (role === "stores") {
@@ -131,6 +131,7 @@ export default function AppNav() {
       links = [
         { href: "/production-job-card",    label: "Production Job Card" },
         { href: "/lab-qc/phase-a-review",  label: "Job Card Review" },
+        { href: "/lab-qc",                 label: "Lab QC" },
         { href: "/packing",                label: "Packing" },
         { href: "/packing-maintenance",    label: "Packing Maintenance" },
         { href: "/packing-breakdown",      label: "Packing Breakdown" },
