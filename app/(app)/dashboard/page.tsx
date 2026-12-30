@@ -12,6 +12,7 @@
 // =============================================================================
 
 import { useEffect, useState } from "react";
+import DateField from "@/components/DateField";
 import { createClient } from "@/lib/supabase-browser";
 import { useToast } from "@/lib/toast-context";
 import { useModule } from "@/lib/module-context";
@@ -503,6 +504,9 @@ export default function DashboardPage() {
   const [qcSummary, setQcSummary]       = useState<FactoryQcSummary[]>([]);
   const [loadingQc, setLoadingQc]       = useState(false);
   const [qcDateRange, setQcDateRange]   = useState(30); // days
+  // Custom date filter (ISO yyyy-mm-dd). When either is set it replaces the 7/30/90-day chips.
+  const [qcFrom, setQcFrom]             = useState("");
+  const [qcTo, setQcTo]                 = useState("");
   const [recentBatches, setRecentBatches] = useState<{
     id: string; batch_number: string; product_name: string | null;
     analysis_date: string; party_code: string | null;
@@ -521,7 +525,7 @@ export default function DashboardPage() {
       loadShifts();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLabQc, activeFactory, qcDateRange]);
+  }, [isLabQc, activeFactory, qcDateRange, qcFrom, qcTo]);
 
   // Production dashboard: load the selected source (job card / breakdown / PM)
   useEffect(() => {
@@ -575,12 +579,16 @@ export default function DashboardPage() {
     setLoadingQc(true);
     const sinceDate = new Date();
     sinceDate.setDate(sinceDate.getDate() - qcDateRange);
-    const { data, error } = await supabase
+    const customRange = !!(qcFrom || qcTo);
+    const sinceISO = qcFrom || (customRange ? "1970-01-01" : sinceDate.toISOString().slice(0, 10));
+    const untilISO = qcTo;
+    let summaryQuery = supabase
       .from("v_factory_qc_summary")
       .select("*")
       .eq("factory_id", activeFactory.id)
-      .gte("test_date", sinceDate.toISOString().slice(0, 10))
-      .order("test_date", { ascending: false });
+      .gte("test_date", sinceISO);
+    if (untilISO) summaryQuery = summaryQuery.lte("test_date", untilISO);
+    const { data, error } = await summaryQuery.order("test_date", { ascending: false });
     let viewRows: FactoryQcSummary[] = [];
     if (error) {
       // v_factory_qc_summary does not exist in every deployment (A-20 project
@@ -596,12 +604,13 @@ export default function DashboardPage() {
       viewRows = ((data ?? []) as FactoryQcSummary[]).filter(r => r.product_name !== "Batch Analysis");
     }
     // Load batch analysis entries in the selected period
-    const sinceISO = sinceDate.toISOString().slice(0, 10);
-    const { data: batches } = await supabase
+    let batchQuery = supabase
       .from("batch_analysis")
       .select("id, analysis_date, party_code, test_results, batch_id, batches(batch_number, products(name))")
       .eq("factory_id", activeFactory.id)
-      .gte("analysis_date", sinceISO)
+      .gte("analysis_date", sinceISO);
+    if (untilISO) batchQuery = batchQuery.lte("analysis_date", untilISO);
+    const { data: batches } = await batchQuery
       .order("analysis_date", { ascending: false })
       .limit(1000);
     // Party specification limits (same rows the COA uses) + customer names.
@@ -790,7 +799,7 @@ export default function DashboardPage() {
         <div className="metric-grid">
           <div className="metric">
             <div className="num">{loadingQc ? "…" : totalQcTests}</div>
-            <div className="lbl">Tests ({qcDateRange}d)</div>
+            <div className="lbl">Tests ({qcFrom || qcTo ? "selected dates" : `${qcDateRange}d`})</div>
           </div>
           <div className="metric">
             <div className="num" style={{ color: "var(--ok)" }}>
@@ -816,13 +825,24 @@ export default function DashboardPage() {
               {[7, 30, 90].map(d => (
                 <div
                   key={d}
-                  className={`chip${qcDateRange === d ? " selected" : ""}`}
+                  className={`chip${!qcFrom && !qcTo && qcDateRange === d ? " selected" : ""}`}
                   style={{ padding: "5px 12px", fontSize: 12 }}
-                  onClick={() => setQcDateRange(d)}
+                  onClick={() => { setQcFrom(""); setQcTo(""); setQcDateRange(d); }}
                 >
                   {d}d
                 </div>
               ))}
+            </div>
+            <span style={{ fontSize: 12, color: "var(--ink-soft)", marginLeft: 12 }}>or dates</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 12 }}>From</span>
+              <div style={{ width: 140 }}><DateField value={qcFrom} onChange={setQcFrom} /></div>
+              <span style={{ fontSize: 12 }}>To</span>
+              <div style={{ width: 140 }}><DateField value={qcTo} onChange={setQcTo} /></div>
+              {(qcFrom || qcTo) && (
+                <button type="button" className="btn btn-ghost" style={{ padding: "4px 10px", fontSize: 12 }}
+                  onClick={() => { setQcFrom(""); setQcTo(""); }}>Clear</button>
+              )}
             </div>
           </div>
         </div>
