@@ -18,6 +18,7 @@ import { useModule } from "@/lib/module-context";
 import { useAuth } from "@/lib/auth-context";
 import { statusLabel, stageRoleLabel } from "@/lib/pulveriser/job-card-stage";
 import type { FactoryQcSummary } from "@/lib/types";
+import { resolveCoa, type CoaSpec } from "@/lib/coa/resolve-coa";
 import {
   type JobCardStatus,
   STATUS_LABEL_EN,
@@ -580,6 +581,7 @@ export default function DashboardPage() {
       .eq("factory_id", activeFactory.id)
       .gte("test_date", sinceDate.toISOString().slice(0, 10))
       .order("test_date", { ascending: false });
+    let viewRows: FactoryQcSummary[] = [];
     if (error) {
       // v_factory_qc_summary does not exist in every deployment (A-20 project
       // doesn't have it — it's an A-20/1-only view). Silently skip rather than
@@ -588,15 +590,57 @@ export default function DashboardPage() {
         showToast("Could not load QC summary: " + error.message, true);
       }
     } else {
-      setQcSummary((data ?? []) as FactoryQcSummary[]);
+      // Batch Analysis rows from the view carry no pass/fail (appearance_ok is
+      // never filled by the sulphur form), so they are replaced below by a
+      // result computed from each party's specification limits.
+      viewRows = ((data ?? []) as FactoryQcSummary[]).filter(r => r.product_name !== "Batch Analysis");
     }
-    // Load recent batch analysis entries with COA status
+    // Load batch analysis entries in the selected period
+    const sinceISO = sinceDate.toISOString().slice(0, 10);
     const { data: batches } = await supabase
       .from("batch_analysis")
-      .select("id, analysis_date, test_results, batch_id, batches(batch_number, products(name))")
+      .select("id, analysis_date, party_code, test_results, batch_id, batches(batch_number, products(name))")
       .eq("factory_id", activeFactory.id)
+      .gte("analysis_date", sinceISO)
       .order("analysis_date", { ascending: false })
-      .limit(30);
+      .limit(1000);
+    // Party specification limits (same rows the COA uses) + customer names.
+    const partyCodes = Array.from(new Set((batches ?? []).map((b: Record<string, unknown>) => b.party_code as string | null).filter((x): x is string => !!x)));
+    const specsByParty = new Map<string, CoaSpec[]>();
+    const partyName = new Map<string, string>();
+    if (partyCodes.length > 0) {
+      const [{ data: specRows }, { data: partyRows }] = await Promise.all([
+        supabase
+          .from("coa_customer_specs")
+          .select("party_code, parameter, parameter_label, unit, min_value, max_value, target_value, test_method, remarks, sort_order, needs_verification, display_as_passing, mesh_basis, result_mode, is_hidden_row, editable_at_coa, container_type, heat_loss_temp, fixed_pass_text, is_calculation_input")
+          .in("party_code", partyCodes)
+          .eq("is_active", true),
+        supabase.from("parties").select("party_code, customer_name").in("party_code", partyCodes),
+      ]);
+      for (const s of (specRows ?? []) as (CoaSpec & { party_code: string })[]) {
+        const arr = specsByParty.get(s.party_code) ?? [];
+        arr.push(s);
+        specsByParty.set(s.party_code, arr);
+      }
+      for (const p of (partyRows ?? []) as { party_code: string; customer_name: string | null }[]) {
+        if (p.customer_name) partyName.set(p.party_code, p.customer_name);
+      }
+    }
+    // Overall result of one batch against its party's limits:
+    // any parameter out of spec -> fail; all checked parameters in spec -> pass; no limits -> null.
+    const overallFor = (party: string | null, tr: Record<string, unknown>, batchNo: string): string | null => {
+      const specs = party ? specsByParty.get(party) : undefined;
+      if (!party || !specs || specs.length === 0) return null;
+      try {
+        const r = resolveCoa([{ batchNumber: batchNo, testResults: tr, lotNo: null, mfgDate: null, partyCode: party }], specs, party);
+        if (r.rows.some(x => x.rowStatus === "fail")) return "fail";
+        if (r.rows.some(x => x.rowStatus === "pass")) return "pass";
+      } catch { /* a malformed record must never break the dashboard */ }
+      return null;
+    };
+    const productFor = (party: string | null, fromBatch: string | null): string =>
+      fromBatch ?? (party ? `Sulphur Powder · ${party}${partyName.get(party) ? ` (${partyName.get(party)})` : ""}` : "Sulphur Powder");
+    const computedRows = new Map<string, FactoryQcSummary>();
     // Load issued COAs to cross-reference batch numbers
     const { data: coas } = await supabase
       .from("coa_documents")
@@ -610,23 +654,42 @@ export default function DashboardPage() {
         if (!coaMap.has(bn)) coaMap.set(bn, { coa_no: c.test_report_no, party_code: c.party_code });
       });
     });
-    setRecentBatches((batches ?? []).map((b: Record<string, unknown>) => {
+    const allBatches = (batches ?? []).map((b: Record<string, unknown>) => {
       const ba = b.batches as { batch_number: string; products: { name: string } | { name: string }[] | null } | null;
       const product = Array.isArray(ba?.products) ? ba?.products[0] : ba?.products;
       const batchNo = ba?.batch_number ?? "—";
       const coa = coaMap.get(batchNo);
       const tr = (b.test_results ?? {}) as Record<string, unknown>;
+      const party = (b.party_code as string | null) ?? coa?.party_code ?? null;
+      const stored = typeof tr.overall_result === "string" ? tr.overall_result : null;
+      const result = stored ?? overallFor(party, tr, batchNo);
+      const productName = productFor(party, product?.name ?? null);
+      // Feed the summary table: one aggregated row per date + product.
+      if (result) {
+        const key = `${b.analysis_date}|${productName}`;
+        const row = computedRows.get(key) ?? {
+          factory_id: activeFactory.id, factory_name: activeFactory.name,
+          test_date: b.analysis_date as string, product_name: productName,
+          total_tests: 0, passed: 0, failed: 0,
+        };
+        row.total_tests += 1;
+        if (result === "pass") row.passed += 1; else row.failed += 1;
+        computedRows.set(key, row);
+      }
       return {
         id: b.id as string,
         batch_number: batchNo,
-        product_name: product?.name ?? null,
+        product_name: productName,
         analysis_date: b.analysis_date as string,
-        party_code: coa?.party_code ?? null,
-        overall_result: typeof tr.overall_result === "string" ? tr.overall_result : null,
+        party_code: party,
+        overall_result: result,
         coa_issued: !!coa,
         coa_no: coa?.coa_no ?? null,
       };
-    }));
+    });
+    // The table shows the latest 30; the summary counts every batch in the period.
+    setRecentBatches(allBatches.slice(0, 30));
+    setQcSummary([...viewRows, ...Array.from(computedRows.values())]);
     setLoadingQc(false);
   };
 
@@ -813,10 +876,9 @@ export default function DashboardPage() {
         </div>
 
         <div className="small-note">
-          Pass/fail counts are based on <code>appearance_ok</code> recorded at submission.
-          Full parametric pass/fail logic (comparing values against specification limits in{" "}
-          <code>qc_test_definitions</code>) will be added in a future milestone once the lab
-          confirms all formula factors.
+          Batch Analysis pass/fail compares each batch&apos;s results with its party&apos;s
+          specification limits (the same limits used on the COA): any value outside its limit is a
+          fail. Batches whose party has no limits on file are not counted.
         </div>
 
         {/* Recent batch analysis entries with COA status */}
