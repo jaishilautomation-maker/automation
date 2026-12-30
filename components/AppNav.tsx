@@ -50,9 +50,15 @@ export default function AppNav() {
   if (pathname === "/select-module") return null;
 
   // Determine the effective module from context → path → default
-  const inferredModule =
-    activeModule ??
-    (pathname.startsWith("/lab-qc") ? "lab_qc" : "job_card");
+  // Operator / production in-charge / stores have no Lab QC module. A stale
+  // activeModule left in sessionStorage (e.g. an admin who previously picked
+  // Lab QC in this tab) must not swap their menu for the Lab QC one.
+  const jobCardOnlyRole =
+    role === "operator" || role === "production_incharge" || role === "stores";
+  const inferredModule = jobCardOnlyRole
+    ? "job_card"
+    : activeModule ??
+      (pathname.startsWith("/lab-qc") ? "lab_qc" : "job_card");
 
   // -------------------------------------------------------------------------
   // Build link sets per factory / module / role
@@ -99,6 +105,7 @@ export default function AppNav() {
         { href: "/production-job-card", label: "Production Job Card" },
         { href: "/phase-b-job-cards",   label: "Phase B Job Cards" },
         { href: "/packing",             label: "Packing" },
+        { href: "/packing-register",    label: "Packing Register" },
         { href: "/packing-maintenance", label: "Packing Maintenance" },
         { href: "/packing-breakdown",   label: "Packing Breakdown" },
         { href: "/dashboard",           label: "Dashboard" },
@@ -108,6 +115,7 @@ export default function AppNav() {
         { href: "/production-job-card", label: "Production Job Card" },
         { href: "/packing-breakdown",   label: "Packing Machine Breakdown Report" },
         { href: "/packing-maintenance", label: "Packing Machine Maintenance Checklist" },
+        { href: "/packing-register",    label: "Packing Register" },
         { href: "/dashboard",           label: "Dashboard" },
       ];
     } else if (role === "stores") {
@@ -133,6 +141,7 @@ export default function AppNav() {
         { href: "/lab-qc/phase-a-review",  label: "Job Card Review" },
         { href: "/lab-qc",                 label: "Lab QC" },
         { href: "/packing",                label: "Packing" },
+        { href: "/packing-register",       label: "Packing Register" },
         { href: "/packing-maintenance",    label: "Packing Maintenance" },
         { href: "/packing-breakdown",      label: "Packing Breakdown" },
         { href: "/stores",                 label: "Stores" },
