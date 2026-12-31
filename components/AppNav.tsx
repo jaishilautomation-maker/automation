@@ -113,9 +113,6 @@ export default function AppNav() {
     } else if (role === "production_incharge") {
       links = [
         { href: "/production-job-card", label: "Production Job Card" },
-        { href: "/packing-breakdown",   label: "Packing Machine Breakdown Report" },
-        { href: "/packing-maintenance", label: "Packing Machine Maintenance Checklist" },
-        { href: "/packing-register",    label: "Packing Register" },
         { href: "/dashboard",           label: "Dashboard" },
       ];
     } else if (role === "stores") {
