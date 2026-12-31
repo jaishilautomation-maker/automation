@@ -84,7 +84,11 @@ const COMPLIES_KEYS: Record<string, string[]> = {
   "BT-CS01": ["colour_appearance"],
   LANXESS:   ["colour_appearance"],
   UPL:       ["colour_appearance"],
+  "WE-10":   ["oil_type"],
+  "WE-15":   ["oil_type"],
 };
+// Bridgestone oil type: one correctly spelled choice (+ Other in the form).
+const OIL_TYPE_CHOICES: string[] = ["Naphthenic Oil"];
 // Raw input → result key, for inputs the suffix-stripping rules can't map.
 const EXTRA_INPUTS: Record<string, string> = {
   insol_toluene_residual_mass: "insolubility_toluene",
@@ -1533,6 +1537,51 @@ export default function BatchAnalysisPage() {
                 const defByKey = new Map(filteredDefs.map(d => [d.test_key, d]));
                 const resultDef = defByKey.get(group.resultKey);
                 if (!resultDef) return null;
+                // Oil type: fixed spelling from a dropdown (+ Other for a different oil).
+                if (group.resultKey === "oil_type") {
+                  const current = String(values.oil_type ?? "");
+                  const isOther = otherKeys.has("oil_type") || (current !== "" && !OIL_TYPE_CHOICES.includes(current));
+                  const fieldStyle = { padding: "6px 10px", borderRadius: 6, border: "1px solid var(--line, #ccc)", fontSize: 13, background: "var(--bg)", color: "var(--ink)" } as const;
+                  return (
+                    <div key={group.resultKey} style={{ marginBottom: 20, paddingBottom: 16, borderBottom: "1px solid var(--line, #eee)" }}>
+                      <div style={{ margin: "4px 0 10px", padding: "6px 12px", background: "var(--bg-soft, #f5f5f5)", borderLeft: "4px solid var(--accent, #2563eb)", borderRadius: "0 6px 6px 0" }}>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>{group.heading}</span>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                        <label style={{ fontSize: 13, color: "var(--ink-soft)", minWidth: 80 }}>Result</label>
+                        <select
+                          value={isOther ? "__other__" : current}
+                          onChange={e => {
+                            const v = e.target.value;
+                            if (v === "__other__") {
+                              setOtherKeys(prev => new Set(prev).add("oil_type"));
+                              handleChange("oil_type", "");
+                            } else {
+                              setOtherKeys(prev => { const n = new Set(prev); n.delete("oil_type"); return n; });
+                              handleChange("oil_type", v);
+                              audit.record("oil_type", v);
+                            }
+                          }}
+                          style={{ flex: 1, minWidth: 160, ...fieldStyle }}
+                        >
+                          <option value="">— select —</option>
+                          {OIL_TYPE_CHOICES.map(c => <option key={c} value={c}>{c}</option>)}
+                          <option value="__other__">Other…</option>
+                        </select>
+                        {isOther && (
+                          <input
+                            type="text"
+                            placeholder="Type oil name"
+                            value={current}
+                            onChange={e => handleChange("oil_type", e.target.value)}
+                            onBlur={e => audit.record("oil_type", e.target.value)}
+                            style={{ flex: 1, minWidth: 160, ...fieldStyle }}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
 
                 const inputDefs = group.inputKeys
                   .map(k => defByKey.get(k))
