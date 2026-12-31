@@ -89,6 +89,8 @@ const COMPLIES_KEYS: Record<string, string[]> = {
 };
 // Bridgestone oil type: one correctly spelled choice (+ Other in the form).
 const OIL_TYPE_CHOICES: string[] = ["Naphthenic Oil"];
+// Usual Appearance results, offered after the party's own spec text.
+const DEFAULT_APPEARANCE_CHOICES: string[] = ["Yellow Powder", "Bright Yellow Powder"];
 // Raw input → result key, for inputs the suffix-stripping rules can't map.
 const EXTRA_INPUTS: Record<string, string> = {
   insol_toluene_residual_mass: "insolubility_toluene",
@@ -1394,6 +1396,50 @@ export default function BatchAnalysisPage() {
     }
   };
 
+  // Dropdown + "Add other" for text results (Appearance, Oil type ...).
+  const appearanceChoices = (): string[] => {
+    const fromSpec = specFor("colour_appearance")?.fixed_pass_text;
+    const all = [...(APPEARANCE_CHOICES[partyCode] ?? []), ...(fromSpec ? [fromSpec] : []), ...DEFAULT_APPEARANCE_CHOICES];
+    return all.filter((c, i) => all.indexOf(c) === i);
+  };
+  const renderChoice = (key: string, choices: string[], otherPlaceholder: string) => {
+    const current = String(values[key] ?? "");
+    const isOther = otherKeys.has(key) || (current !== "" && !choices.includes(current));
+    const fieldStyle = { padding: "6px 10px", borderRadius: 6, border: "1px solid var(--line, #ccc)", fontSize: 13, background: "var(--bg)", color: "var(--ink)" } as const;
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <select
+          value={isOther ? "__other__" : current}
+          onChange={e => {
+            const v = e.target.value;
+            if (v === "__other__") {
+              setOtherKeys(prev => new Set(prev).add(key));
+              handleChange(key, "");
+            } else {
+              setOtherKeys(prev => { const n = new Set(prev); n.delete(key); return n; });
+              handleChange(key, v);
+              audit.record(key, v);
+            }
+          }}
+          style={{ flex: 1, minWidth: 160, ...fieldStyle }}
+        >
+          <option value="">— select —</option>
+          {choices.map(c => <option key={c} value={c}>{c}</option>)}
+          <option value="__other__">Add other…</option>
+        </select>
+        {isOther && (
+          <input
+            type="text"
+            placeholder={otherPlaceholder}
+            value={current}
+            onChange={e => handleChange(key, e.target.value)}
+            onBlur={e => audit.record(key, e.target.value)}
+            style={{ flex: 1, minWidth: 160, ...fieldStyle }}
+          />
+        )}
+      </div>
+    );
+  };
   // -------------------------------------------------------------------------
   // Render
   // -------------------------------------------------------------------------
@@ -1579,6 +1625,18 @@ export default function BatchAnalysisPage() {
                           />
                         )}
                       </div>
+                    </div>
+                  );
+                }
+                // Appearance: pick from the usual choices (+ Add other) instead of free text.
+                if (group.resultKey === "colour_appearance") {
+                  return (
+                    <div key={group.resultKey} style={{ marginBottom: 20, paddingBottom: 16, borderBottom: "1px solid var(--line, #eee)" }}>
+                      <div style={{ margin: "4px 0 10px", padding: "6px 12px", background: "var(--bg-soft, #f5f5f5)", borderLeft: "4px solid var(--accent, #2563eb)", borderRadius: "0 6px 6px 0" }}>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>{group.heading}</span>
+                      </div>
+                      {renderChoice("colour_appearance", appearanceChoices(), "Type appearance")}
+                      {partyCode ? buildSpecBadge("colour_appearance") : null}
                     </div>
                   );
                 }
@@ -2002,7 +2060,7 @@ export default function BatchAnalysisPage() {
                   ? specs.find(s => s.parameter === def.test_key && s.display_as_passing)
                   : undefined;
 
-                const fieldEl = (
+                const baseFieldEl = (
                   <QcFieldRenderer
                     def={viewDef(def)}
                     value={viewValue(def.test_key)}
@@ -2020,6 +2078,10 @@ export default function BatchAnalysisPage() {
                     } : undefined}
                   />
                 );
+                // Appearance: pick from the usual choices (+ Add other) instead of free text.
+                const fieldEl = def.test_key === "colour_appearance"
+                  ? <div key={def.id} style={{ marginBottom: 12 }}><label>{def.label}</label>{renderChoice("colour_appearance", appearanceChoices(), "Type appearance")}{partyCode ? buildSpecBadge(def.test_key) : null}</div>
+                  : baseFieldEl;
 
                 if (!passingSpec) return <div key={def.id}>{sectionHeader}{fieldEl}{acetoneNote}</div>;
 
