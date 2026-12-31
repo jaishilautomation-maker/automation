@@ -7,6 +7,7 @@
 
 import { paramsForParty, rawInputLabel } from "@/lib/reports/batch-analysis-params";
 import { fmtDMY, fmtDMYTime } from "@/lib/format-date";
+import { coaDecimalsFor, formatCoaValue } from "@/lib/coa/catalog";
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -272,6 +273,15 @@ export function buildBatchAnalysisEmail(d: BatchAnalysisEmailArgs): { subject: s
         const retained = parseFloat(s);
         const dp = s.includes(".") ? s.length - s.indexOf(".") - 1 : 0;
         if (!isNaN(retained)) resultVal = (100 - retained).toFixed(dp);
+      }
+      // Print the result at the same decimals as the COA (Jayam prints as measured;
+      // Bridgestone melting / softening are printed as typed).
+      const keepAsTyped = (d.partyCode === "WE-10" || d.partyCode === "WE-15") && (p.resultKey === "melting_point" || p.resultKey === "softening_point");
+      if (resultVal !== undefined && resultVal !== null && resultVal !== "" && !keepAsTyped) {
+        const n = typeof resultVal === "number" ? resultVal : (typeof resultVal === "string" && resultVal.trim() !== "" && Number.isFinite(Number(resultVal)) ? Number(resultVal) : null);
+        if (n != null) {
+          resultVal = formatCoaValue(n, d.partyCode === "Jayam" ? undefined : coaDecimalsFor(d.partyCode, p.resultKey), isPassing);
+        }
       }
       const basisTag = isPassing ? " (passing)" : isMesh && d.partyCode ? " (residue)" : "";
       const rawRows = p.rawInputs

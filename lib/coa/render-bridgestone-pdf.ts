@@ -18,7 +18,7 @@
 // =============================================================================
 
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import { COA_LETTERHEAD } from "./catalog";
+import { COA_LETTERHEAD, cleanTextResult } from "./catalog";
 import { JAISHIL_LOGO_JPEG_BASE64, JAISHIL_LOGO_WIDTH, JAISHIL_LOGO_HEIGHT } from "./logo-data";
 import type { CoaSnapshot, SnapshotRow } from "./render-coa-pdf";
 
@@ -115,7 +115,7 @@ export function snapshotToBridgestone(
   const rawText = (key: string): string => {
     const v = rawTestResults?.[key];
     if (v == null || v === "") return "";
-    return String(v);
+    return cleanTextResult(key, String(v));
   };
 
   // The 13 inspection rows exactly as on the issued JSCI certificates.

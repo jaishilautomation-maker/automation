@@ -365,6 +365,10 @@ export function coaDecimalsFor(party: string | null | undefined, field: string):
   return p?.decimals ?? catalogFormatFor(field).decimals;
 }
 
+/** Fixes known misspellings in typed text results so every document prints them correctly. */
+export function cleanTextResult(field: string | null | undefined, v: string): string {
+  return field === "oil_type" ? v.replace(/napthenic/gi, "Naphthenic") : v;
+}
 /** Standard test method for `field` on `party`'s COA (party override, else catalog standard). */
 export function coaMethodFor(party: string | null | undefined, field: string): string | undefined {
   const p = party ? PARTY_COA_FORMAT[party]?.[field] : undefined;

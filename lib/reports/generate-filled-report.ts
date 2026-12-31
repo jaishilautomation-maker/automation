@@ -45,7 +45,8 @@ import {
   formatSpecLimits,
   type PartySpecLimits,
 } from "@/lib/reports/batch-analysis-params";
-import { applySpecAliases } from "@/lib/coa/catalog";
+import { applySpecAliases, cleanTextResult, coaDecimalsFor, formatCoaValue } from "@/lib/coa/catalog";
+import { resolveCoa, type CoaSpec } from "@/lib/coa/resolve-coa";
 import { fmtDMY } from "@/lib/format-date";
 
 const BUCKET = "report-templates";
@@ -396,10 +397,24 @@ async function buildBatchAnalysisWorkbook(
   let sr = 1;
   for (const p of params) {
     const v = tr[p.resultKey];
+    // Print the result exactly as the COA does: the party's own decimals for
+    // numbers (Jayam prints as measured), the typed text otherwise.
+    const asNumber =
+      typeof v === "number" ? v
+      : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v)
+      : null;
     const display =
-      v !== undefined && v !== null && v !== "" ? String(v) : "-";
+      v === undefined || v === null || v === "" ? "-"
+      : asNumber != null && !((partyCode === "WE-10" || partyCode === "WE-15") && (p.resultKey === "melting_point" || p.resultKey === "softening_point"))
+        ? formatCoaValue(
+            asNumber,
+            partyCode === "Jayam" ? undefined : coaDecimalsFor(partyCode, p.resultKey),
+            ((record.__passing_keys ?? []) as string[]).includes(p.resultKey),
+          )
+        : cleanTextResult(p.resultKey, String(v));
     ws.getCell(`A${r}`).value = sr; centre(`A${r}`);
-    ws.getCell(`B${r}`).value = p.unit ? `${p.label} (${p.unit})` : p.label;
+    const coaLabel = ((record.__coa_labels ?? {}) as Record<string, string>)[p.resultKey];
+    ws.getCell(`B${r}`).value = coaLabel ? coaLabel : p.unit ? `${p.label} (${p.unit})` : p.label;
     if (isInprocess) {
       ws.getCell(`C${r}`).value = formatSpecLimits(specByKey.get(p.resultKey));
       ws.getCell(`C${r}`).alignment = { horizontal: "center", vertical: "middle", wrapText: true };
@@ -1271,6 +1286,8 @@ async function loadBatchAnalysis(
     : [];
   // For passing-basis parameters (MRF mesh), transform stored % retained →
   // % passing (= 100 - retained) so the printed report matches the COA.
+  // Raw (retained-basis) results, kept for the COA-label lookup below.
+  const rawResults = { ...((d.test_results ?? {}) as Record<string, unknown>) };
   const passingKeys = await getPassingSpecKeys(supabase, d.party_code as string);
   if (passingKeys.length > 0) {
     const tr = { ...((d.test_results ?? {}) as Record<string, unknown>) };
@@ -1286,10 +1303,13 @@ async function loadBatchAnalysis(
     : d.rework_action === "reroute_repackaging" ? "Reroute for repackaging"
     : null;
   const partySpecRows = await getPartySpecRows(supabase, d.party_code as string);
+  const coaLabels = await getCoaLabels(supabase, d.party_code as string, rawResults, String(batch?.batch_number ?? ""));
   return flatten(d, {
+    __coa_labels: coaLabels,
     rework_label: reworkLabel,
     __party_result_keys: partyResultKeys,
     __party_specs: partySpecRows,
+    __passing_keys: passingKeys,
     batch_no: batch?.batch_number ?? null,
     lot_no: batch?.lot_number ?? null,
     chemist_name: await getChemistName(supabase, d.chemist_id as string),
@@ -1459,6 +1479,38 @@ async function getPartySpecKeys(
   return ((data ?? []) as { parameter: string }[]).map((r) => r.parameter);
 }
 
+/**
+ * The label each parameter carries on the party's COA (resolved by the COA
+ * engine itself), so the report names every row exactly as the COA does.
+ * Empty when the party has no specs or the lookup fails (the report then uses
+ * its own default labels).
+ */
+async function getCoaLabels(
+  supabase: SupabaseClient,
+  partyCode: string | null | undefined,
+  results: Record<string, unknown>,
+  batchNumber: string,
+): Promise<Record<string, string>> {
+  if (!partyCode) return {};
+  try {
+    const { data } = await supabase
+      .from("coa_customer_specs")
+      .select("parameter, parameter_label, unit, min_value, max_value, target_value, test_method, remarks, sort_order, needs_verification, display_as_passing, mesh_basis, result_mode, is_hidden_row, editable_at_coa, container_type, heat_loss_temp, fixed_pass_text, is_calculation_input")
+      .eq("party_code", partyCode)
+      .eq("is_active", true);
+    if (!data || data.length === 0) return {};
+    const r = resolveCoa(
+      [{ batchNumber, testResults: results, lotNo: null, mfgDate: null, partyCode }],
+      data as unknown as CoaSpec[],
+      partyCode,
+    );
+    const out: Record<string, string> = {};
+    for (const row of r.rows) if (row.qcSourceField) out[row.qcSourceField] = row.label;
+    return out;
+  } catch {
+    return {};
+  }
+}
 /**
  * The party's full spec rows (limits, not just the keys) so the in-process
  * report can print the SPECIFICATION column. Same aliasing as the form / COA

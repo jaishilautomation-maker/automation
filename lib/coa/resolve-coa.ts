@@ -21,6 +21,7 @@ import {
   limitDpFor,
   applySpecAliases,
   cleanPurityLabel,
+  cleanTextResult,
   heatLossLabelFor,
   type CoaCatalogRow,
 } from "./catalog";
@@ -474,7 +475,7 @@ function resolveSlot(
     const raw = field && b.testResults ? b.testResults[field] : undefined;
     const { value, rawForAvg } = toDisplay(raw);
     rawPerBatch.push(rawForAvg);
-    const rawValue = raw != null && raw !== "" ? String(raw) : undefined;
+    const rawValue = raw != null && raw !== "" ? cleanTextResult(field, String(raw)) : undefined;
     // A typed "Does not comply" result must block a COA just like an out-of-spec number.
     const failsText = value == null && rawValue != null && /^does not comply/i.test(rawValue.trim());
     return { batchNumber: b.batchNumber, value, rawValue, status: failsText ? "fail" as const : statusFor(value, min, max) };
