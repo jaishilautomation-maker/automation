@@ -122,7 +122,9 @@ export function snapshotToBridgestone(
   const rows: BridgestoneRow[] = [
     {
       sr: "", name: "Sieve Residue Jaishil 200 m (%)", method: "ISI METHOD",
-      cls: "B", center: "", upper: "0.10", lower: "", actual: "",
+      // Blank on the issued certificates when not tested; printed when the chemist enters a result.
+      cls: "B", center: "", upper: "0.10", lower: "",
+      actual: (() => { const v = actual("200"); return v && v !== "-" ? v : ""; })(),
     },
     {
       sr: 1, name: "Bridgestone (150m) (%)",
