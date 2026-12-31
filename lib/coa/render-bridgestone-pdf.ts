@@ -1,4 +1,4 @@
-﻿// =============================================================================
+// =============================================================================
 // Bridgestone COA PDF renderer — reproduces the CERTIFICATE OF ANALYSIS format
 // used by Bridgestone India Pvt. Ltd. (Grades WE-10 / WE-15).
 //
@@ -166,7 +166,7 @@ export function snapshotToBridgestone(
       actual: actual("oil"),
     },
     {
-      sr: 8, name: "Analine point (Oil used in product)  \u00B0C",
+      sr: 8, name: "Aniline point (Oil used in product)  \u00B0C",
       method: "", cls: "R", center: "", upper: "105", lower: "", actual: "",
     },
     {
@@ -200,8 +200,8 @@ export function snapshotToBridgestone(
     },
     {
       sr: 13, name: "Oil type (Oil used in Product)",
-      method: "", cls: "R", center: "", upper: "Napthenic Oil", lower: "", spanLimits: true,
-      actual: rawText("oil_type") || actual("oil type") || "Napthenic Oil",
+      method: "", cls: "R", center: "", upper: "Naphthenic Oil", lower: "", spanLimits: true,
+      actual: rawText("oil_type") || actual("oil type") || "Naphthenic Oil",
     },
   ];
 
@@ -262,7 +262,7 @@ export async function renderBridgestoneCoaPdf(snap: BridgestoneSnapshot): Promis
   hline(ctx, left, right, ctx.y, 1.2);
   ctx.y -= 18;
 
-  if (snap.draft) text(ctx, "DRAFT PREVIEW - NOT ISSUED", right - 150, A4.h - 18, 8, bold, rgb(0.75, 0.1, 0.1));
+  if (snap.draft) text(ctx, "DRAFT PREVIEW - NOT ISSUED", right - 150, A4.h - 18, 8, bold, rgb(0, 0, 0));
 
   // ── Title ─────────────────────────────────────────────────────────────────
   const title = "C E R T I F I C A T E  O F  A N A L Y S I S";

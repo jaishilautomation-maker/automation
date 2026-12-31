@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 // =============================================================================
 // Generate COA (JSCI/QC/17) — Lab (chemist) only, Factory A-20/1.
@@ -294,7 +294,7 @@ export default function GenerateCoaPage() {
     return [
       {
         label: "Bridgestone Pithampur",
-        address: "M/s. Bridgestone India Pvt. Ltd., Plot No. 12, Kheda Growth Centre, Pithampur, Post Sagore-454 774 Dist. Dhar, Madya Pradesh",
+        address: "M/s. Bridgestone India Pvt. Ltd., Plot No. 12, Kheda Growth Centre, Pithampur, Post Sagore-454 774 Dist. Dhar, Madhya Pradesh",
       },
       {
         label: "Bridgestone Pune/Chakan",

@@ -199,7 +199,7 @@ export async function renderCoaPdf(snap: CoaSnapshot): Promise<Buffer> {
 
   // C9: review-step PDF is marked so it can never be mistaken for an issued COA.
   if (snap.draft) {
-    text(ctx, "DRAFT PREVIEW - NOT ISSUED", right - 150, A4.h - 18, 8, bold, rgb(0.75, 0.1, 0.1));
+    text(ctx, "DRAFT PREVIEW - NOT ISSUED", right - 150, A4.h - 18, 8, bold, rgb(0, 0, 0));
   }
 
   // ── Title ─────────────────────────────────────────────────────────────────

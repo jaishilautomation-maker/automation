@@ -71,7 +71,7 @@ export interface ResolvedActual {
   batchNumber: string;
   /** Raw numeric value, or null if the batch has no value for this field. */
   value:  number | null;
-  /** Original string from test_results — preserves ranges like "121-122" and text like "Napthenic Oil". */
+  /** Original string from test_results — preserves ranges like "121-122" and text like "Naphthenic Oil". */
   rawValue?: string;
   status: RowStatus;
 }
