@@ -1120,6 +1120,8 @@ export interface PulveriserJobCard {
   checkpoint_mesh_cloth_check: boolean;
   operator_by: string | null;           // auth.users.id
   operator_submitted_at: string | null; // timestamptz ISO
+  feeder_vfd?: string | null;           // migration 134: feeder VFD set by the operator
+  loose_kg?: number | null;             // migration 134: finished material not in full bags (kg)
 
   // Calculated by DB trigger fn_pulveriser_recompute_oil (migration 017) —
   // never entered manually. oil_feed_std is looked up from vfd_parameters by

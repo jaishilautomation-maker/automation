@@ -34,6 +34,9 @@ import {
 import { notifyEvent } from "@/lib/notifications/notify-client";
 import { buildOperatorEmail } from "@/lib/notifications/pulveriser-emails";
 import ChangeOverSection from "@/components/ChangeOverSection";
+import OperatorShiftFlow from "@/components/OperatorShiftFlow";
+// A-20/1 deployment uses the step-by-step shift screen; other factories keep the classic form.
+const IS_A20_1 = process.env.NEXT_PUBLIC_FACTORY_CODE === "A20_1";
 
 interface HourlyRow {
   id: string;            // local row id (uuid from DB after save, or temp key)
@@ -969,6 +972,17 @@ export default function PulveriserOperatorPage() {
     );
   }
 
+  // A-20/1: the whole job (all products of the shift) as one step-by-step screen.
+  if (IS_A20_1) {
+    return (
+      <OperatorShiftFlow
+        key={activeGroup.map(e => e.id).join(",")}
+        cards={activeGroup}
+        partyCodes={partyCodes}
+        onExit={(reload) => { goBack(); if (reload) loadPending(); }}
+      />
+    );
+  }
   // Guard: group open but no entry selected yet (should not happen).
   if (!active) return null;
 

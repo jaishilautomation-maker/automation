@@ -682,9 +682,10 @@ async function buildJobCardWorkbook(record: FlatRecord): Promise<Buffer> {
       str(en.material_code),
       [str(en.sulphur_supplier), str(en.sulphur_lot_number), fmtIsoDate(en.sulphur_empty_date)].filter(Boolean).join(" / "),
       [str(en.oil_supplier), fmtIsoDate(en.oil_batch_number)].filter(Boolean).join(" / "),
-      str(en.classifier_vfd),
+      // Feeder VFD (migration 134) shares the cell: "Classifier / Feeder: x".
+      [str(en.classifier_vfd), str(en.feeder_vfd) ? `Feeder: ${str(en.feeder_vfd)}` : ""].filter(Boolean).join(" / "),
       [str(en.blower_inlet_valve), str(en.blower_outlet_valve)].filter(Boolean).join(" / "),
-      [str(en.finished_goods_bag) ? `${str(en.finished_goods_bag)} bags` : "", str(en.packing_size) ? `${str(en.packing_size)} kg` : ""].filter(Boolean).join(", "),
+      [str(en.finished_goods_bag) ? `${str(en.finished_goods_bag)} bags` : "", str(en.packing_size) ? `${str(en.packing_size)} kg` : "", Number(en.loose_kg) > 0 ? `+ ${Number(en.loose_kg)} kg loose` : ""].filter(Boolean).join(", "),
       str(en.work_details),
     ];
     opValues.forEach((v, i) => {
