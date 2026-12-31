@@ -68,6 +68,7 @@ export interface BridgestoneRow {
   lower:      string;           // Lower Limit %
   actual:     string;           // Actual Report %
   isBold?:    boolean;
+  spanLimits?: boolean;  // text limit centred across Upper + Lower (Oil type)
 }
 
 export interface BridgestoneSnapshot {
@@ -155,7 +156,7 @@ export function snapshotToBridgestone(
     },
     {
       sr: 6, name: "Appearance",
-      method: "", cls: "R", center: "", upper: "Yellow Powder", lower: "",
+      method: "", cls: "R", center: "", upper: "", lower: "Yellow Powder",
       actual: rawText("colour_appearance") || rawText("appearance") || actual("appearance") || "Bright yellow powder",
     },
     {
@@ -199,7 +200,7 @@ export function snapshotToBridgestone(
     },
     {
       sr: 13, name: "Oil type (Oil used in Product)",
-      method: "", cls: "R", center: "", upper: "Napthenic Oil", lower: "",
+      method: "", cls: "R", center: "", upper: "Napthenic Oil", lower: "", spanLimits: true,
       actual: rawText("oil_type") || actual("oil type") || "Napthenic Oil",
     },
   ];
@@ -220,7 +221,7 @@ export function snapshotToBridgestone(
     customerName: snap.customerName,
     shipTo:       snap.shipTo,
     // Numbered rows with no entered result print a dash instead of staying blank.
-    rows: rows.map((r) => (r.sr !== "" && !r.actual ? { ...r, actual: "-" } : r)),
+    rows: rows.map((r) => (r.sr !== "" && r.sr !== 8 && !r.actual ? { ...r, actual: "-" } : r)),
     checkedBy:    snap.checkedBy,
     draft:        snap.draft,
     rawTestResults,
@@ -265,85 +266,78 @@ export async function renderBridgestoneCoaPdf(snap: BridgestoneSnapshot): Promis
 
   // ── Title ─────────────────────────────────────────────────────────────────
   const title = "C E R T I F I C A T E  O F  A N A L Y S I S";
-  const tw = bold.widthOfTextAtSize(title, 11);
-  text(ctx, title, (A4.w - tw) / 2, ctx.y, 11, bold);
-  ctx.y -= 20;
+  const tw = bold.widthOfTextAtSize(title, 14);
+  text(ctx, title, (A4.w - tw) / 2, ctx.y, 14, bold);
+  hline(ctx, (A4.w - tw) / 2, (A4.w + tw) / 2, ctx.y - 3, 1);
+  ctx.y -= 30;
 
-  // ── Ship-to block ─────────────────────────────────────────────────────────
-  text(ctx, "Customer Name / Address:", left, ctx.y, 8.5, bold); ctx.y -= 12;
+  // -- Customer + meta box (one bordered box, as on the issued certificate) --
+  const boxTop = ctx.y + 8;
+  text(ctx, "Customer Name / Address:", left + 8, ctx.y, 8.5, bold); ctx.y -= 11;
   for (const raw of snap.shipTo.split("\n")) {
-    for (const l of wrap(bold, raw.trim(), 8.5, cW * 0.55)) { text(ctx, l, left, ctx.y, 8.5, bold, rgb(0.7, 0.1, 0.1)); ctx.y -= 11; }
+    for (const l of wrap(bold, raw.trim(), 8.5, cW - 20)) { text(ctx, l, left + 8, ctx.y, 8.5, bold); ctx.y -= 11; }
   }
-  ctx.y -= 6;
-
-  // ── Meta grid ─────────────────────────────────────────────────────────────
-  const metaL: Array<[string, string]> = [
-    ["Test Report No.:-", String(snap.testReportNo)],
-    ["LOT NO: -", snap.lotNo || "-"],
-    ["PO NO.", snap.poNo || "-"],
-    ["INVOICE NO: -", snap.invoiceNo || "-"],
-    ["CHALLAN NO:-", snap.challanNo || "-"],
-    ["GRADE: -", snap.grade],
+  ctx.y -= 8;
+  const colM = left + cW * 0.48;
+  const metaL: string[] = [
+    `Test Report No : ${snap.testReportNo}`,
+    `LOT NO: -   ${snap.lotNo || "-"}`,
+    `PO NO : ${snap.poNo || "-"}`,
+    `INVOICE NO: - ${snap.invoiceNo || "-"}`,
   ];
-  const metaR: Array<[string, string]> = [
-    ["Date:-", snap.coaDate],
-    ["BATCH NO: -", snap.batchNo || "-"],
-    ["Date:-", snap.invoiceDate || "-"],
-    ["Date:", snap.coaDate + "   QTY: -" + " " + snap.qty],
-    ["TRUCK/CONTAINER NO:-", snap.vehicleNo || "-"],
-    ["MFG Date: -", snap.mfgDate || "-"],
+  if (snap.challanNo) metaL.push(`CHALLAN NO:- ${snap.challanNo}`);
+  metaL.push(`GRADE: - ${snap.grade}`);
+  const metaR: string[] = [
+    `Date:- ${snap.coaDate}`,
+    `BATCH NO: - ${snap.batchNo || "-"}`,
+    `Date:- ${snap.invoiceDate || "-"}`,
+    `Date: ${snap.coaDate}   QTY: ${snap.qty}`,
+    `TRUCK/CONTAINER NO:- ${snap.vehicleNo || "-"}`,
+    ` MFG Date: - ${snap.mfgDate || "-"}`,
   ];
   let my = ctx.y, mry = ctx.y;
-  // Right-hand values start after the longest label ("TRUCK/CONTAINER NO:-")
-  // and wrap inside the page instead of running over the label / past the edge.
-  const valXL = left + 95, valXR = colR + 112;
-  for (const [k, v] of metaL) {
-    text(ctx, k, left, my, 8.5, bold);
-    for (const l of wrap(reg, v, 8.5, colR - valXL - 10)) { text(ctx, l, valXL, my, 8.5); my -= 12; }
+  for (const l of metaL) { text(ctx, l, left + 8, my, 8.5, bold); my -= 11; }
+  for (const l of metaR) {
+    for (const w of wrap(bold, l, 8.5, right - colM - 6)) { text(ctx, w, colM, mry, 8.5, bold); mry -= 11; }
   }
-  for (const [k, v] of metaR) {
-    text(ctx, k, colR, mry, 8.5, bold);
-    for (const l of wrap(reg, v, 8.5, right - valXR)) { text(ctx, l, valXR, mry, 8.5); mry -= 12; }
-  }
-  ctx.y = Math.min(my, mry) - 8;
+  ctx.y = Math.min(my, mry) - 2;
+  page.drawRectangle({ x: left, y: ctx.y, width: cW, height: boxTop - ctx.y, borderColor: line, borderWidth: 1 });
+  ctx.y -= 14;
 
   // ── Parameter table ───────────────────────────────────────────────────────
   // Columns: (blank) | Inspection Name | Test Method | Class | Spec Center |
   //          Upper Limit | Lower Limit | Actual Report
   // Numbers go in first column, center-aligned
-  const wNum = 26, wName = 140, wMethod = 104, wClass = 28,
-        wCenter = 40, wUpper = 46, wLower = 46;
+  const wNum = 31, wName = 173, wMethod = 99, wClass = 37,
+        wCenter = 40, wUpper = 45, wLower = 45;
   const wActual = cW - wNum - wName - wMethod - wClass - wCenter - wUpper - wLower;
   const xNum = left, xName = xNum + wNum, xMethod = xName + wName,
         xClass = xMethod + wMethod, xCenter = xClass + wClass,
         xUpper = xCenter + wCenter, xLower = xUpper + wUpper, xActual = xLower + wLower, xEnd = right;
 
-  // Header
-  const hT = ctx.y, hB = hT - 36;
-  hline(ctx, left, right, hT, 1.2);
-  
-  // "Acceptance Limit" super-header over center/upper/lower/actual
+  // Header: a top row holds "Acceptance Limit" over the last four columns; the
+  // other column headings span both header rows (as on the issued certificate).
+  const hT0 = ctx.y, hT = hT0 - 16, hB = hT - 36;
+  hline(ctx, left, right, hT0, 1.2);
+  hline(ctx, xCenter, right, hT, 0.8);
   const accLabel = "Acceptance Limit";
-  const accX = xCenter, accW = wCenter + wUpper + wLower + wActual;
+  const accW = wCenter + wUpper + wLower + wActual;
   const accLW = bold.widthOfTextAtSize(accLabel, 9);
-  text(ctx, accLabel, accX + (accW - accLW) / 2, hT + 8, 9, bold);
-  
-  // Column headers (centered)
+  text(ctx, accLabel, xCenter + (accW - accLW) / 2, hT0 - 12, 9, bold);
   const hdr = [
-    ["", xNum, wNum], 
-    ["Inspection Name", xName, wName],
-    ["Applicable Test\nMethod", xMethod, wMethod],
-    ["Class", xClass, wClass],
-    ["Spec.\nCenter", xCenter, wCenter],
-    ["Upper\nLimit %", xUpper, wUpper],
-    ["Lower\nLimit %", xLower, wLower],
-    ["Actual\nReport %", xActual, wActual],
-  ] as [string, number, number][];
-  
-  for (const [txt, x, w] of hdr) {
-    if (!txt) continue;
+    ["Inspection Name", xName, wName, true],
+    ["Applicable Test\nMethod", xMethod, wMethod, true],
+    ["Class", xClass, wClass, true],
+    ["Spec.\nCenter", xCenter, wCenter, false],
+    ["Upper\nLimit %", xUpper, wUpper, false],
+    ["Lower\nLimit %", xLower, wLower, false],
+    ["Actual\nReport %", xActual, wActual, false],
+  ] as [string, number, number, boolean][];
+  for (const [txt, x, w, tall] of hdr) {
     const lines = txt.split("\n");
-    const ly0 = hT - (lines.length === 1 ? 20 : 14);
+    const top = tall ? hT0 : hT;
+    const h = tall ? 52 : 36;
+    const ly0 = top - h / 2 - 3 + (lines.length - 1) * 5;
     lines.forEach((l, i) => {
       const lw = bold.widthOfTextAtSize(l, 8);
       text(ctx, l, x + (w - lw) / 2, ly0 - i * 10, 8, bold);
@@ -353,98 +347,73 @@ export async function renderBridgestoneCoaPdf(snap: BridgestoneSnapshot): Promis
   ctx.y = hB;
 
   // Body rows
-  const colXs = [xNum, xName, xMethod, xClass, xCenter, xUpper, xLower, xActual, xEnd];
-  const tableTop = hT;
-
-  for (const r of snap.rows) {
-    const nameLines = wrap(reg, r.name, 9.5, wName - 6);
-    // Allow a break after a comma (e.g. "ZEN-Z-ZAI-551-109.1,IS-6655") so the
-    // method never runs into the Class column.
-    const methLines = wrap(reg, r.method.replace(/,\s*/g, ", "), 8, wMethod - 8);
-    const actLines  = wrap(reg, r.actual || "", 9, wActual - 4);
-    // Text limits ("Yellow Powder", "Napthenic Oil") wrap in the narrow limit column.
-    const upperFits = reg.widthOfTextAtSize(r.upper || "", 9.5) <= wUpper - 6;
-    const upLines   = r.upper ? (upperFits ? [r.upper] : wrap(reg, r.upper, 8, wUpper - 6)) : [];
-    const rowH = Math.max(16, Math.max(nameLines.length, methLines.length, actLines.length, upLines.length) * 11 + 8);
-    const rTop = ctx.y, rBot = rTop - rowH, baseY = rTop - 13;
-
-    // Number (center-aligned in first column)
-    if (r.sr) {
-      const numStr = String(r.sr);
-      const numW = bold.widthOfTextAtSize(numStr, 9.5);
-      text(ctx, numStr, xNum + (wNum - numW) / 2, baseY, 9.5, bold);
+  const colXs = [xNum, xName, xMethod, xClass, xCenter, xEnd];
+  const tableTop = hT0;
+  const lowerDividers: Array<[number, number]> = [];
+  const fitsLim = (s: string, w: number) => reg.widthOfTextAtSize(s, 9.5) <= w - 6;
+  const limLines = (s: string, w: number): string[] => (!s ? [] : fitsLim(s, w) ? [s] : wrap(reg, s, 8, w - 6));
+  const drawLim = (s: string, lines: string[], x: number, w: number, y0: number) => {
+    const sz = fitsLim(s, w) ? 9.5 : 8;
+    let y = y0;
+    for (const l of lines) {
+      const lw = reg.widthOfTextAtSize(l, sz);
+      text(ctx, l, x + Math.max(2, (w - lw) / 2), y, sz);
+      y -= 10;
     }
-    
-    // Inspection Name
+  };
+  for (const r of snap.rows) {
+    // "Acetone solubility" is printed in a smaller font on the certificate.
+    const small = r.sr === 10;
+    const nSz = small ? 7.5 : 9;
+    const aSz = small ? 7.5 : 9;
+    const nameLines = wrap(reg, r.name, nSz, wName - 8);
+    const methLines = wrap(reg, r.method.replace(/,\s*/g, ", "), 8, wMethod - 8);
+    const actLines  = wrap(reg, r.actual || "", aSz, wActual - 4);
+    const upW = r.spanLimits ? wUpper + wLower : wUpper;
+    const upLines = limLines(r.upper, upW);
+    const loLines = r.spanLimits ? [] : limLines(r.lower, wLower);
+    const rowH = Math.max(16, Math.max(nameLines.length, methLines.length, actLines.length, upLines.length, loLines.length) * 11 + 8);
+    const rTop = ctx.y, rBot = rTop - rowH, baseY = rTop - 13;
+    // Serial number: "1." ... "11." then "12", "13" (left-aligned, as issued).
+    if (r.sr !== "") {
+      const numStr = Number(r.sr) <= 11 ? `${r.sr}.` : `${r.sr}`;
+      text(ctx, numStr, xNum + 8, baseY, 9.5, bold);
+    }
     let ly = baseY;
-    for (const l of nameLines) { text(ctx, l, xName + 3, ly, 9.5); ly -= 11; }
-    
-    // Test Method (soft grey)
+    for (const l of nameLines) { text(ctx, l, xName + 4, ly, nSz); ly -= 11; }
     ly = baseY;
     for (const l of methLines) { text(ctx, l, xMethod + 3, ly, 8, reg, ink); ly -= 10; }
-    
-    // Class (center-aligned)
     if (r.cls) {
       const clsW = bold.widthOfTextAtSize(r.cls, 9.5);
       text(ctx, r.cls, xClass + (wClass - clsW) / 2, baseY, 9.5, bold);
     }
-    
-    // Spec Center (center-aligned)
     if (r.center) {
       const cenW = reg.widthOfTextAtSize(r.center, 9.5);
       text(ctx, r.center, xCenter + (wCenter - cenW) / 2, baseY, 9.5);
     }
-    
-    // Upper Limit (center-aligned)
-    {
-      let uy = baseY;
-      for (const l of upLines) {
-        const sz = upperFits ? 9.5 : 8;
-        const uw = reg.widthOfTextAtSize(l, sz);
-        text(ctx, l, xUpper + Math.max(2, (wUpper - uw) / 2), uy, sz);
-        uy -= 10;
-      }
-    }
-    
-    // Lower Limit (center-aligned)
-    if (r.lower) {
-      const lowW = reg.widthOfTextAtSize(r.lower, 9.5);
-      text(ctx, r.lower, xLower + (wLower - lowW) / 2, baseY, 9.5);
-    }
-    
-    // Actual (center-aligned, shrink font to fit)
+    drawLim(r.upper, upLines, xUpper, upW, baseY);
+    drawLim(r.lower, loLines, xLower, wLower, baseY);
     if (r.actual) {
-      const actLines = wrap(reg, r.actual, 9, wActual - 4);
       let aly = baseY;
       for (const al of actLines) {
-        const alW = reg.widthOfTextAtSize(al, 9);
-        text(ctx, al, xActual + (wActual - alW) / 2, aly, 9);
+        const alW = reg.widthOfTextAtSize(al, aSz);
+        text(ctx, al, xActual + (wActual - alW) / 2, aly, aSz);
         aly -= 11;
       }
     }
-
+    if (!r.spanLimits) lowerDividers.push([rBot, rTop]);
     hline(ctx, left, right, rBot, 0.5, faint);
     ctx.y = rBot;
   }
-
-  // Outer borders
+  // Outer borders (the Acceptance Limit group has no inner lines in the top header row)
   const tableBot = ctx.y;
   for (const cx of colXs) vline(ctx, cx, tableBot, tableTop, 0.8);
+  for (const cx of [xUpper, xActual]) vline(ctx, cx, tableBot, hT, 0.8);
+  vline(ctx, xLower, hB, hT, 0.8);
+  for (const seg of lowerDividers) vline(ctx, xLower, seg[0], seg[1], 0.8);
   ctx.y -= 26;
-
-  // ── Signatures ────────────────────────────────────────────────────────────
-  text(ctx, "CHECKED BY", left, ctx.y, 8, bold);
-  // Checked By is left blank for a manual signature, like Approved By.
-  hline(ctx, left, left + 130, ctx.y - 24, 0.6, soft);
-  const apX = colR + 20;
-  text(ctx, "APPROVED BY", apX, ctx.y, 8, bold);
-  hline(ctx, apX, apX + 130, ctx.y - 24, 0.6, soft);
-  ctx.y -= 44;
-
-  // ── Footer ────────────────────────────────────────────────────────────────
-  hline(ctx, left, right, ctx.y, 0.6, soft);
-  ctx.y -= 11;
-  text(ctx, COA_LETTERHEAD.footer, left, ctx.y, 7, reg, soft);
-
+  // -- Signatures (blank for manual signature; no footer on the issued format) --
+  text(ctx, "CHECKED BY", left + 14, ctx.y, 8, bold);
+  text(ctx, "APPROVED BY", left + cW * 0.58, ctx.y, 8, bold);
   return Buffer.from(await doc.save());
 }
