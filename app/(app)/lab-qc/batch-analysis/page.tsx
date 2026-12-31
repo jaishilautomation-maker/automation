@@ -57,6 +57,7 @@ import { useFieldAudit } from "@/lib/use-field-audit";
 import { flushPhotoUploads, PHOTO_UPLOAD_FAILED_MSG } from "@/lib/upload";
 import { ANALYSIS_BY_KEY } from "@/lib/lab-qc/analysis-by";
 import AnalysisBySelect from "@/components/AnalysisBySelect";
+import AddPartyModal from "@/components/AddPartyModal";
 
 interface PartyOption {
   party_code: string;
@@ -165,6 +166,10 @@ export default function BatchAnalysisPage() {
 
   // Party selection + customer specs (for live pass/fail)
   const [parties, setParties]           = useState<PartyOption[]>([]);
+  const [showAddParty, setShowAddParty] = useState(false);
+  const [editPartyCode, setEditPartyCode] = useState<string | null>(null);
+  const [customParties, setCustomParties] = useState<Set<string>>(new Set());
+  const [partiesVersion, setPartiesVersion] = useState(0);
   const [partyCode, setPartyCode]       = useState(d0?.partyCode ?? "");
   const [specs, setSpecs]               = useState<SpecRow[]>([]);
 
@@ -245,7 +250,12 @@ export default function BatchAnalysisPage() {
       .not("party_code", "in", '("SULPHUR_A_GRADE","SULPHUR_B_GRADE")')
       .order("party_code")
       .then(({ data }) => setParties((data ?? []) as PartyOption[]));
-  }, [supabase]);
+  }, [supabase, partiesVersion]);
+  // Parties added through "Add Party" (editable / deletable). Ignored until migration 133 is applied.
+  useEffect(() => {
+    supabase.from("parties").select("party_code").eq("is_custom", true).eq("is_active", true)
+      .then(({ data, error }) => setCustomParties(error ? new Set() : new Set((data ?? []).map((p: { party_code: string }) => p.party_code))));
+  }, [supabase, partiesVersion]);
 
   // -------------------------------------------------------------------------
   // Load customer specs for the selected party (drives live pass/fail)
@@ -1445,6 +1455,28 @@ export default function BatchAnalysisPage() {
   // -------------------------------------------------------------------------
   return (
     <>
+      {(showAddParty || editPartyCode) && (
+        <AddPartyModal
+          parties={parties}
+          editCode={editPartyCode}
+          onClose={() => { setShowAddParty(false); setEditPartyCode(null); }}
+          onCreated={(code) => {
+            const edited = !!editPartyCode;
+            setShowAddParty(false);
+            setEditPartyCode(null);
+            setPartiesVersion(v => v + 1);
+            setPartyCode(code);
+            showToast(edited ? `Party ${code} saved` : `Party ${code} added`);
+          }}
+          onDeleted={(code) => {
+            setShowAddParty(false);
+            setEditPartyCode(null);
+            setPartiesVersion(v => v + 1);
+            setPartyCode("");
+            showToast(`Party ${code} deleted`);
+          }}
+        />
+      )}
       <Link href="/lab-qc" className="back-link">← Activities</Link>
 
       <div className="card">
@@ -1494,14 +1526,21 @@ export default function BatchAnalysisPage() {
             <div className="row2">
               <div>
                 <label>Customer / Party</label>
-                <select value={partyCode} onChange={e => setPartyCode(e.target.value)}>
+                <select value={partyCode} onChange={e => { if (e.target.value === "__add_party__") { setShowAddParty(true); return; } setPartyCode(e.target.value); }}>
                   <option value="">— Select party —</option>
                   {parties.map(p => (
                     <option key={p.party_code} value={p.party_code}>
                       {p.party_code}{p.customer_name && p.customer_name !== p.party_code ? ` · ${p.customer_name}` : ""}
                     </option>
                   ))}
+                  <option value="__add_party__">+ Add Party…</option>
                 </select>
+                {partyCode && customParties.has(partyCode) && (
+                  <button type="button" className="btn btn-ghost" style={{ width: "auto", marginTop: 6 }}
+                    onClick={() => setEditPartyCode(partyCode)}>
+                    Edit or delete this party
+                  </button>
+                )}
               </div>
             </div>
             <div className="row2">

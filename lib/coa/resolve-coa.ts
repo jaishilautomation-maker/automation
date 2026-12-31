@@ -24,6 +24,7 @@ import {
   heatLossLabelFor,
   type CoaCatalogRow,
 } from "./catalog";
+import { PARTY_PARAM_ORDER as REPORT_PARTY_ORDER } from "../reports/batch-analysis-params";
 
 /** A party spec row as stored in coa_customer_specs (095 adds per-party capabilities). */
 export interface CoaSpec {
@@ -231,7 +232,9 @@ export function resolveCoa(
   // party keeps its existing layout.
   const specedRows = allRows.filter(
     r => r.hasSpec && !r.isHidden &&
-      (r.qcSourceField !== "colour_appearance" || partyCode === "Jayam" || partyCode === "BT-CS01" || partyCode === "LANXESS" || partyCode === "UPL") &&
+      // Parties added through "Add Party" have no fixed layout: they print Appearance when they spec it.
+      (r.qcSourceField !== "colour_appearance" || partyCode === "Jayam" || partyCode === "BT-CS01" || partyCode === "LANXESS" || partyCode === "UPL" ||
+        (!!partyCode && !(partyCode in REPORT_PARTY_ORDER))) &&
       // Ceyenar: the 325 mesh row prints only when a 325 mesh result was entered.
       !(partyCode === "Ceyenar" && r.qcSourceField === "mesh325_pct" &&
         r.actuals.every((a) => a.value == null && !a.rawValue)),
