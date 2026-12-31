@@ -1,4 +1,4 @@
-// =============================================================================
+﻿// =============================================================================
 // Bridgestone COA PDF renderer — reproduces the CERTIFICATE OF ANALYSIS format
 // used by Bridgestone India Pvt. Ltd. (Grades WE-10 / WE-15).
 //
@@ -219,7 +219,8 @@ export function snapshotToBridgestone(
     mfgDate:      Array.from(new Set(snap.mfgDates)).join(", "),
     customerName: snap.customerName,
     shipTo:       snap.shipTo,
-    rows,
+    // Numbered rows with no entered result print a dash instead of staying blank.
+    rows: rows.map((r) => (r.sr !== "" && !r.actual ? { ...r, actual: "-" } : r)),
     checkedBy:    snap.checkedBy,
     draft:        snap.draft,
     rawTestResults,

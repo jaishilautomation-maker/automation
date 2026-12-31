@@ -397,7 +397,7 @@ async function buildBatchAnalysisWorkbook(
   for (const p of params) {
     const v = tr[p.resultKey];
     const display =
-      v !== undefined && v !== null && v !== "" ? String(v) : "";
+      v !== undefined && v !== null && v !== "" ? String(v) : "-";
     ws.getCell(`A${r}`).value = sr; centre(`A${r}`);
     ws.getCell(`B${r}`).value = p.unit ? `${p.label} (${p.unit})` : p.label;
     if (isInprocess) {
