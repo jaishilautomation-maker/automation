@@ -282,7 +282,16 @@ async function buildBatchAnalysisWorkbook(
   const tr = (record.test_results ?? {}) as Record<string, unknown>;
   const partyKeys = record.__party_result_keys as string[] | undefined;
   const partyCode = record.party_code as string | undefined;
-  const params = applyPartyReportLabels(partyCode, paramsForParty(partyKeys, partyCode));
+  const params = applyPartyReportLabels(partyCode, paramsForParty(partyKeys, partyCode)).filter(
+    // Ceyenar: the 325 mesh row is optional and, like the COA, appears only
+    // when a 325 mesh result was entered.
+    (p) =>
+      !(
+        partyCode === "Ceyenar" &&
+        p.resultKey === "mesh325_pct" &&
+        (tr.mesh325_pct == null || String(tr.mesh325_pct).trim() === "")
+      )
+  );
   const isInprocess = variant === "inprocess";
 
   // The in-process / Finish Goods Testing sheet carries the customer's
@@ -1445,7 +1454,8 @@ async function getPartySpecKeys(
     .from("coa_customer_specs")
     .select("parameter")
     .eq("party_code", partyCode)
-    .eq("is_active", true);
+    .eq("is_active", true)
+    .or("is_hidden_row.is.null,is_hidden_row.eq.false");
   return ((data ?? []) as { parameter: string }[]).map((r) => r.parameter);
 }
 
@@ -1463,7 +1473,8 @@ async function getPartySpecRows(
     .from("coa_customer_specs")
     .select("parameter, min_value, max_value, target_value, display_as_passing, fixed_pass_text")
     .eq("party_code", partyCode)
-    .eq("is_active", true);
+    .eq("is_active", true)
+    .or("is_hidden_row.is.null,is_hidden_row.eq.false");
   if (error) {
     console.error("[generate-report] party spec rows load error:", error.message);
     return [];

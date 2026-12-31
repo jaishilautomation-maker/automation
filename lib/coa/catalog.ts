@@ -1,4 +1,4 @@
-﻿// =============================================================================
+// =============================================================================
 // COA parameter catalog — the fixed JSCI/QC/17 certificate layout.
 //
 // The paper "TEST REPORT OF SULPHUR POWDER" (doc JSCI/QC/17) always prints the
@@ -182,8 +182,8 @@ const UPL_FORMAT: Record<string, PartyFieldFormat> = {
   heat_loss_percent: { decimals: 2, method: "CIPAC MT 30.1" },
   ph_10pct:          { decimals: 1, method: "CIPAC MT 75.3" },
   bd_gcm3:           { decimals: 2, method: "UPL Internal" },
-  bss25_pct:         { decimals: 1, method: "CIPAC MT 59.1" },
-  bss30_pct:         { decimals: 1, method: "CIPAC MT 59.1" },
+  bss25_pct:         { decimals: 2, method: "CIPAC MT 59.1" },
+  bss30_pct:         { decimals: 2, method: "CIPAC MT 59.1" },
   lead_ppm:          { method: "UPL Internal" },
   arsenic_ppm:       { method: "UPL Internal" },
   cadmium_ppm:       { method: "UPL Internal" },

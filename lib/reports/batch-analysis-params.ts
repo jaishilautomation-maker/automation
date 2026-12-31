@@ -33,6 +33,7 @@ export const BATCH_ANALYSIS_PARAMS: BatchAnalysisParam[] = [
   // Bridgestone only: replaces Acidity (own method - mL x F x 0.00049 / W x 100)
   { resultKey: "free_acid_percent",     label: "Free Acid (as H2SO4)",       unit: "%",  rawInputs: ["free_acid_ml", "free_acid_f", "free_acid_m"] },
   { resultKey: "ash_percent",           label: "Ash Content",                unit: "%",  rawInputs: ["ash_m1", "ash_m"] },
+  { resultKey: "insoluble_pct_bridgestone", label: "Insoluble Content in Carbon Disulphide", unit: "%", rawInputs: ["insoluble_residual_mass", "insoluble_original_mass"] },
   { resultKey: "mesh100_pct",           label: "Mesh 150µ / 100 Mesh",       unit: "%",  rawInputs: ["mesh100_m", "mesh100_m_ret"] },
   { resultKey: "mesh170_pct",           label: "Mesh 88µ / 170 Mesh",        unit: "%",  rawInputs: ["mesh170_m", "mesh170_m_ret"] },
   { resultKey: "mesh200_pct",           label: "Mesh 75µ / 200 Mesh",        unit: "%",  rawInputs: ["mesh200_m", "mesh200_m_ret"] },
