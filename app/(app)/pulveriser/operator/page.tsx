@@ -120,6 +120,14 @@ function formatCodedHM(diff: number): string {
   return `${hours} घं ${minutes} मि`;
 }
 
+/** The earlier entry of the same job that ran on the same machine (any status), or null. */
+function previousEntry(sibs: PulveriserJobCard[], jc: PulveriserJobCard): PulveriserJobCard | null {
+  const i = sibs.findIndex(s => s.id === jc.id);
+  for (let j = i - 1; j >= 0; j--) {
+    if ((sibs[j].machine_number ?? "") === (jc.machine_number ?? "")) return sibs[j];
+  }
+  return null;
+}
 function blankRow(entryIndex?: number): HourlyRow {
   return {
     id: `tmp-${Date.now()}-${Math.random().toString(36).slice(2)}-${entryIndex ?? 0}`,
@@ -153,7 +161,10 @@ export default function PulveriserOperatorPage() {
   const [activeGroup, setActiveGroup] = useState<PulveriserJobCard[] | null>(null);
   const [active, setActive]           = useState<PulveriserJobCard | null>(null);
   const [submitting, setSubmitting]   = useState(false);
-
+  // Every card of the open job number (any status, oldest first). Lets the next
+  // entry on the same machine start from the earlier entry's details.
+  const [siblings, setSiblings]       = useState<PulveriserJobCard[]>([]);
+  const [carryNote, setCarryNote]     = useState<string | null>(null);
   // Change-over register (migration 117): QC submit is gated until the open
   // entry has a change-over (or a "not needed" reason). Stores verification
   // does NOT gate anything.
@@ -299,7 +310,10 @@ export default function PulveriserOperatorPage() {
 
   // ── Load per-ENTRY fields (operator fields, machine-close, rejection banner)
   //    into the form. Hourly readings are NOT loaded here — they are job-level.
-  const loadEntryFields = async (jc: PulveriserJobCard) => {
+  const loadEntryFields = async (
+    jc: PulveriserJobCard,
+    ctx?: { rowsNow?: HourlyRow[]; group?: PulveriserJobCard[]; sibs?: PulveriserJobCard[] },
+  ) => {
     // Pre-fill operator fields (may already hold values from a prior rework)
     setActualKg(jc.actual_production_mt != null ? (jc.actual_production_mt * 1000).toString() : "");
     setClassifierVfd(jc.classifier_vfd ?? "");
@@ -333,6 +347,46 @@ export default function PulveriserOperatorPage() {
       if (saved.closeEntries?.length) setCloseEntries(saved.closeEntries);
     }
 
+    // Second (or later) entry of this job on the same machine: carry what is the
+    // same for the machine from the earlier entry (checkpoints, packing size) and
+    // the bag count already typed in the hourly section, so nothing is typed twice.
+    // Everything stays editable.
+    setCarryNote(null);
+    const sibs = ctx?.sibs ?? siblings;
+    const group = ctx?.group ?? activeGroup ?? [jc];
+    const rowsNow = ctx?.rowsNow ?? rows;
+    const myIdx = Math.max(0, group.findIndex(g => g.id === jc.id));
+    const noDataYet = !saved && !jc.operator_by && !jc.packing_size && !jc.blower_inlet_valve &&
+      !jc.checkpoint_machine_cleaning && !jc.checkpoint_roller_check && !jc.checkpoint_mesh_cloth_check;
+    let sizeNow = saved ? saved.packingSize : (jc.packing_size ?? "");
+    const prev = previousEntry(sibs, jc);
+    if (noDataYet && prev) {
+      const pd = peekDraft<OperatorDraft>(draftKey(pathname, user?.id, prev.id));
+      let c1 = prev.checkpoint_machine_cleaning, c2 = prev.checkpoint_roller_check, c3 = prev.checkpoint_mesh_cloth_check;
+      let size = prev.packing_size ?? "";
+      if (pd) { c1 = pd.chkClean; c2 = pd.chkRoller; c3 = pd.chkMesh; size = pd.packingSize; }
+      else {
+        const { data: pr } = await supabase.from("pulveriser_job_cards")
+          .select("checkpoint_machine_cleaning, checkpoint_roller_check, checkpoint_mesh_cloth_check, packing_size")
+          .eq("id", prev.id).maybeSingle();
+        if (pr) {
+          c1 = !!pr.checkpoint_machine_cleaning; c2 = !!pr.checkpoint_roller_check; c3 = !!pr.checkpoint_mesh_cloth_check;
+          size = (pr.packing_size as string | null) ?? "";
+        }
+      }
+      setChkClean(c1); setChkRoller(c2); setChkMesh(c3);
+      if (size) { setPackingSize(size); sizeNow = size; }
+      if (c1 || c2 || c3 || size) {
+        setCarryNote(`एंट्री ${Math.max(1, sibs.findIndex(s => s.id === prev.id) + 1)} (${prev.party_code ?? "—"}) से जाँच बिंदु और पैकिंग साइज़ भरे गए हैं — जाँच लें, ज़रूरत हो तो बदलें।`);
+      }
+    }
+    if (!saved && !jc.finished_goods_bag) {
+      const rb = (rowsNow[myIdx]?.bags ?? "").trim();
+      if (rb) {
+        setFgBag(rb);
+        if (jc.actual_production_mt == null && Number(sizeNow) > 0) setActualKg(String(Number(rb) * Number(sizeNow)));
+      }
+    }
     // Load the mill VFD standard for this entry's Party/CODE (reference values).
     setVfdParam(null);
     if (jc.party_code) {
@@ -379,7 +433,11 @@ export default function PulveriserOperatorPage() {
 
   // ── Load JOB-LEVEL hourly readings once (anchored to the primary entry id).
   // groupEntries is the full job group so we can build one row per entry.
-  const loadJobHourlyReadings = async (primaryId: string, groupEntries: PulveriserJobCard[]) => {
+  const loadJobHourlyReadings = async (
+    primaryId: string,
+    groupEntries: PulveriserJobCard[],
+    sibs: PulveriserJobCard[] = [],
+  ): Promise<HourlyRow[]> => {
     const { data } = await supabase
       .from("pulveriser_hourly_readings")
       .select("*")
@@ -404,6 +462,7 @@ export default function PulveriserOperatorPage() {
     const saved = peekDraft<JobDraft>(draftKey(pathname, user?.id, "job", primaryId));
     if (saved?.rows?.length) {
       setRows(saved.rows);
+      const savedRows = saved.rows;
       if (saved.shiftHeader) setShiftHeader(saved.shiftHeader);
       else if (existing.length > 0) {
         // Reconstruct shift header from first DB row
@@ -415,7 +474,7 @@ export default function PulveriserOperatorPage() {
           stop_time:    first.stop_time,
         });
       }
-      return;
+      return savedRows;
     }
 
     if (existing.length > 0) {
@@ -438,15 +497,41 @@ export default function PulveriserOperatorPage() {
           : blankRow(idx);
       });
       setRows(perEntryRows);
-    } else {
-      // No existing readings yet — create one blank row per entry
-      setRows(groupEntries.map((_, i) => blankRow(i)));
-      setShiftHeader({
-        machine: groupEntries[0]?.machine_number ?? "",
-        reading_date: new Date().toISOString().slice(0, 10),
-        start_time: "", stop_time: "",
-      });
+      return perEntryRows;
     }
+    // No readings under this card yet. When an earlier entry of the same job was
+    // already submitted, its readings were saved under THAT card (the database only
+    // lets a pending card be written to), so look there and carry them over.
+    const otherIds = sibs.filter(s => !groupEntries.some(g => g.id === s.id)).map(s => s.id);
+    let carried: Record<string, unknown>[] = [];
+    if (otherIds.length > 0) {
+      const { data: oth } = await supabase
+        .from("pulveriser_hourly_readings")
+        .select("*")
+        .in("job_card_id", otherIds)
+        .order("created_at");
+      carried = (oth ?? []) as Record<string, unknown>[];
+    }
+    const fresh = groupEntries.map((entry, i) => {
+      const hit = carried.find(r => (r.batch_no as string | null) === entry.material_code);
+      const base = blankRow(i);
+      return {
+        ...base,
+        batch_no: entry.material_code ?? "",
+        planned_production: hit?.planned_production != null ? String(hit.planned_production) : "",
+        low_production_reasons: hit?.low_production_reason ? String(hit.low_production_reason).split(", ").filter(Boolean) : [],
+        bags: hit?.bags != null ? String(hit.bags) : "",
+      } as HourlyRow;
+    });
+    setRows(fresh);
+    const c0 = carried[0];
+    setShiftHeader({
+      machine:      (c0?.machine as string | null) ?? groupEntries[0]?.machine_number ?? "",
+      reading_date: (c0?.reading_date as string | null) ?? new Date().toISOString().slice(0, 10),
+      start_time:   (c0?.start_time as string | null) ?? "",
+      stop_time:    (c0?.stop_time as string | null) ?? "",
+    });
+    return fresh;
   };
 
   // Open a whole job-number group: load its shared hourly readings once, then
@@ -454,9 +539,23 @@ export default function PulveriserOperatorPage() {
   const openGroup = async (entries: PulveriserJobCard[]) => {
     if (entries.length === 0) return;
     setActiveGroup(entries);
-    await loadJobHourlyReadings(entries[0].id, entries);
+    // All cards of this job number (any status), oldest first.
+    let sibs: PulveriserJobCard[] = entries;
+    const jn = entries[0].job_number;
+    if (jn && jn.trim() !== "") {
+      const { data: all } = await supabase
+        .from("pulveriser_job_cards")
+        .select("*")
+        .eq("factory_id", entries[0].factory_id)
+        .eq("job_number", jn)
+        .order("created_at")
+        .order("id");
+      if (all && all.length > 0) sibs = all as PulveriserJobCard[];
+    }
+    setSiblings(sibs);
+    const loadedRows = await loadJobHourlyReadings(entries[0].id, entries, sibs);
     setActive(entries[0]);
-    await loadEntryFields(entries[0]);
+    await loadEntryFields(entries[0], { rowsNow: loadedRows, group: entries, sibs });
   };
 
   // Switch which entry's per-entry fields are being filled (dropdown). Hourly
@@ -466,10 +565,26 @@ export default function PulveriserOperatorPage() {
     setActive(jc);
     await loadEntryFields(jc);
   };
+  // Copy the machine settings typed on the earlier entry of this job (same machine).
+  const copySettingsFromPrevious = async () => {
+    if (!active) return;
+    const prev = previousEntry(siblings, active);
+    if (!prev) return;
+    const pd = peekDraft<OperatorDraft>(draftKey(pathname, user?.id, prev.id));
+    let vfd = prev.classifier_vfd ?? "", bi = prev.blower_inlet_valve ?? "", bo = prev.blower_outlet_valve ?? "";
+    if (pd) { vfd = pd.classifierVfd; bi = pd.blowerIn; bo = pd.blowerOut; }
+    else {
+      const { data: pr } = await supabase.from("pulveriser_job_cards")
+        .select("classifier_vfd, blower_inlet_valve, blower_outlet_valve").eq("id", prev.id).maybeSingle();
+      if (pr) { vfd = (pr.classifier_vfd as string | null) ?? ""; bi = (pr.blower_inlet_valve as string | null) ?? ""; bo = (pr.blower_outlet_valve as string | null) ?? ""; }
+    }
+    setClassifierVfd(vfd); setBlowerIn(bi); setBlowerOut(bo);
+    showToast("पिछली एंट्री की मशीन सेटिंग भरी गई — जाँच लें।");
+  };
 
   const goBack = () => {
     setCoGate(false);
-    setActiveGroup(null); setActive(null);
+    setActiveGroup(null); setActive(null); setSiblings([]); setCarryNote(null);
     setRows([blankRow()]); setCloseEntries([blankCloseEntry()]);
     setShiftHeader({ machine: "", reading_date: new Date().toISOString().slice(0, 10), start_time: "", stop_time: "" });
     setVfdParam(null); setActualKg(""); setRejectionHistory([]);
@@ -591,7 +706,7 @@ export default function PulveriserOperatorPage() {
   const syncHourlyRows = async (jc: PulveriserJobCard) => {
     const anchorId = primaryJobId ?? jc.id;
     const anchorFactory = (activeGroup && activeGroup[0]?.factory_id) || jc.factory_id;
-    for (const r of rows) {
+    for (const [ri, r] of rows.entries()) {
       const diff = codedDiff(shiftHeader.start_time, shiftHeader.stop_time);
       const hours = diff !== null ? codedToHours(diff) : null;
       const body = {
@@ -606,7 +721,7 @@ export default function PulveriserOperatorPage() {
         // Per-entry production data
         planned_production:    r.planned_production.trim() === "" ? null : Number(r.planned_production),
         low_production_reason: r.low_production_reasons.length > 0 ? r.low_production_reasons.join(", ") : null,
-        batch_no:              r.batch_no.trim() || null,
+        batch_no:              r.batch_no.trim() || activeGroup?.[ri]?.material_code || null,
         bags:                  r.bags.trim() === "" ? null : Number(r.bags),
       };
       if (r.persistedId) {
@@ -658,6 +773,10 @@ export default function PulveriserOperatorPage() {
 
       // Fire-and-forget email only on full submit (not on "save progress")
       if (submit) {
+        // Only THIS entry's hourly row goes out; the other entries' rows are sent
+        // when those entries are submitted (no repeated lines).
+        const myIdx = activeGroup ? activeGroup.findIndex(g => g.id === active.id) : -1;
+        const myHourlyRows = myIdx >= 0 && rows[myIdx] ? [rows[myIdx]] : rows;
         const nowISO = new Date().toISOString();
         // Fallback MT value (operator enters KG → store MT) if the re-read fails.
         const actualMtValue = actualKg.trim() === "" ? null : Number(actualKg) / 1000;
@@ -678,7 +797,7 @@ export default function PulveriserOperatorPage() {
           checkpointMachineCleaning: chkClean,
           checkpointRollerCheck:     chkRoller,
           checkpointMeshClothCheck:  chkMesh,
-          hourlyReadings: rows.map(r => ({
+          hourlyReadings: myHourlyRows.map(r => ({
             machine:     shiftHeader.machine || null,
             start_time:  shiftHeader.start_time  || null,
             stop_time:   shiftHeader.stop_time   || null,
@@ -728,7 +847,7 @@ export default function PulveriserOperatorPage() {
         // One sheet row per hourly reading (sheet-only, no email) → the
         // "Hourly Readings" tab of the Job Card sheet, tagged with job_number
         // + party_code so each reading traces back to its parent card.
-        for (const r of rows) {
+        for (const r of myHourlyRows) {
           const diff = Number(shiftHeader.stop_time) - Number(shiftHeader.start_time);
           const totalHours = diff > 0 ? diff / 100 : null;
           const hasData =
@@ -885,6 +1004,7 @@ export default function PulveriserOperatorPage() {
       <ChangeOverSection
         key={active.id}
         card={active}
+        previousEntryCode={previousEntry(siblings, active)?.party_code ?? null}
         partyCodes={partyCodes}
         onGateChange={setCoGate}
       />
@@ -975,6 +1095,11 @@ export default function PulveriserOperatorPage() {
         )}
       </div>
 
+      {carryNote && (
+        <div className="field-hint" style={{ marginBottom: 10, padding: "8px 12px", borderRadius: 8, background: "var(--warn-soft)", color: "var(--ink)" }}>
+          {carryNote}
+        </div>
+      )}
       {/* Checkpoints — at the top */}
       <div className="card">
         <h3>जाँच बिंदु</h3>
@@ -995,6 +1120,11 @@ export default function PulveriserOperatorPage() {
       {/* 1. Operator machine settings */}
       <div className="card">
         <h3>मशीन सेटिंग्स</h3>
+        {previousEntry(siblings, active) && (
+          <button type="button" className="btn btn-ghost" style={{ width: "auto", marginBottom: 8 }} onClick={copySettingsFromPrevious}>
+            पिछली एंट्री ({previousEntry(siblings, active)?.party_code ?? "—"}) की सेटिंग कॉपी करें
+          </button>
+        )}
         <div className="row2">
           <div>
             <label>क्लासिफायर VFD *</label>
@@ -1026,7 +1156,13 @@ export default function PulveriserOperatorPage() {
           <div>
             <label>तैयार माल बैग</label>
             <NumericInput allowDecimal={false} min="0" placeholder="0" value={fgBag}
-              onChange={e => { setFgBag(e.target.value); recomputeActualKg(e.target.value, packingSize); }} />
+              onChange={e => {
+                const v = e.target.value;
+                setFgBag(v); recomputeActualKg(v, packingSize);
+                // Same figure as the hourly section's bags for this entry: keep them in step.
+                const ai = activeGroup ? activeGroup.findIndex(g => g.id === active.id) : -1;
+                if (ai >= 0) setRows(prev => prev.map((r, i) => (i === ai ? { ...r, bags: v } : r)));
+              }} />
           </div>
           <div>
             <label>पैकिंग साइज़</label>
@@ -1215,9 +1351,12 @@ export default function PulveriserOperatorPage() {
                 <label>तैयार माल बैग (बोरी)</label>
                 <NumericInput allowDecimal={false} min="0" placeholder="0"
                   value={row.bags}
-                  onChange={e => setRows(prev => prev.map((r, i) =>
-                    i === idx ? { ...r, bags: e.target.value } : r
-                  ))} />
+                  onChange={e => {
+                    const v = e.target.value;
+                    setRows(prev => prev.map((r, i) => (i === idx ? { ...r, bags: v } : r)));
+                    // Same figure as the Packing section for the entry being filled.
+                    if (entry.id === active.id) { setFgBag(v); recomputeActualKg(v, packingSize); }
+                  }} />
               </div>
               <div>
                 <label>नियोजित उत्पादन (bags)</label>

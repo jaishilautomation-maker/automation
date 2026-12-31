@@ -36,6 +36,8 @@ import {
 
 interface Props {
   card: PulveriserJobCard;
+  /** Party code of the earlier entry of the same job on this machine (the product that ran just before). */
+  previousEntryCode?: string | null;
   /** Party codes for the "previous code" dropdown. */
   partyCodes: string[];
   /** true once at least one change-over (or a "not needed") exists for this card. */
@@ -54,7 +56,7 @@ const STATUS_STYLE = {
   rejected:             { label: "Rejected ✗",             color: "#b3261e",     bg: "#fdecea" },
 } as const;
 
-export default function ChangeOverSection({ card, partyCodes, onGateChange }: Props) {
+export default function ChangeOverSection({ card, partyCodes, previousEntryCode, onGateChange }: Props) {
   const { user, profile } = useAuth();
   const { showToast } = useToast();
   const supabase = createClient();
@@ -88,6 +90,8 @@ export default function ChangeOverSection({ card, partyCodes, onGateChange }: Pr
 
   /** Previous code = next_code of the latest change-over on this machine, same date + shift. */
   const derivePrevious = useCallback(async (): Promise<string> => {
+    // The product that ran just before on this machine in the same job.
+    if (previousEntryCode && previousEntryCode.trim()) return previousEntryCode.trim();
     let q = supabase
       .from("pulveriser_change_overs")
       .select("next_code")
@@ -101,7 +105,7 @@ export default function ChangeOverSection({ card, partyCodes, onGateChange }: Pr
     const { data } = await q;
     const code = (data as { next_code: string | null }[] | null)?.[0]?.next_code;
     return code && code.trim() ? code : CHANGE_OVER_STOP;
-  }, [supabase, card.factory_id, card.machine_number, card.id, card.shift, changeDate]);
+  }, [supabase, card.factory_id, card.machine_number, card.id, card.shift, changeDate, previousEntryCode]);
 
   const resetFormToDefaults = useCallback(async () => {
     setEditId(null);

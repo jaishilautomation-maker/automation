@@ -1141,11 +1141,24 @@ async function loadJobCard(
   // De-duplicate readings (job-level readings are anchored to one id, but a
   // union across ids is safe; dedupe by row id just in case).
   const seenReading = new Set<string>();
-  const allReadings = ((readings ?? []) as Record<string, unknown>[]).filter(rd => {
+  const uniqueReadings = ((readings ?? []) as Record<string, unknown>[]).filter(rd => {
     const rid = rd.id as string;
     if (seenReading.has(rid)) return false;
     seenReading.add(rid);
     return true;
+  });
+  // When two products of one job run one after the other on the same machine,
+  // the later entry's production row can be saved under both cards (the first
+  // card is locked once it is sent to QC). Keep only the LATEST row per batch so
+  // the report never shows the same batch twice. Rows without a batch are kept.
+  const lastIdxByBatch = new Map<string, number>();
+  uniqueReadings.forEach((rd, i) => {
+    const b = String(rd.batch_no ?? "").trim();
+    if (b) lastIdxByBatch.set(b, i);
+  });
+  const allReadings = uniqueReadings.filter((rd, i) => {
+    const b = String(rd.batch_no ?? "").trim();
+    return !b || lastIdxByBatch.get(b) === i;
   });
 
   // Machine close / band times for all entries of this job.
