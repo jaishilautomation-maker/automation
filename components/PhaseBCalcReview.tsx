@@ -274,7 +274,7 @@ export default function PhaseBCalcReview({ cardId, onBack, onOpenCard, onChanged
               <div>Applied target: <b>{fmtPct(snap.inputs.appliedTargetPct)} %</b></div>
               <div>{ing} (active): <b>{fmtKg(out.activeKg)} kg</b></div>
               <div>Target batch weight: <b>{fmtKg(out.targetWeight)} kg</b></div>
-              <div>Phase B total: <b>{fmtKg(out.phaseBTotal)} kg</b></div>
+              <div>Phase B total: <b>{fmtKg(out.producedWeightKg != null ? out.producedWeightKg - snap.inputs.phaseAKg : out.phaseBTotal)} kg</b></div>
               {out.achievedActivePct != null && <div>Achieved active: <b>{fmtPct(out.achievedActivePct)} %</b></div>}
             </div>
 
@@ -307,9 +307,9 @@ export default function PhaseBCalcReview({ cardId, onBack, onOpenCard, onChanged
                     <tr key={r.id} style={{ borderBottom: "1px solid var(--line)" }}>
                       <td style={{ padding: "5px 8px" }}>{r.name}{r.isWater ? " (balance)" : ""}</td>
                       <td style={{ padding: "5px 8px", textAlign: "right" }}>
-                        {r.isWater ? "—" : fmtPct(r.formulationPct, 3)}
+                        {r.isWater ? "—" : r.formulationPct === 0 ? "not used" : fmtPct(r.formulationPct, 3)}
                       </td>
-                      <td style={{ padding: "5px 8px", textAlign: "right", fontWeight: 700 }}>{fmtKg(r.qty)}</td>
+                      <td style={{ padding: "5px 8px", textAlign: "right", fontWeight: 700 }}>{r.qty != null && r.qty > 0 && r.qty < 1 ? r.qty.toFixed(3) : fmtKg(r.qty)}</td>
                     </tr>
                   ))}
                 </tbody>

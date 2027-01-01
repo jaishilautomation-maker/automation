@@ -90,7 +90,7 @@ export default function PhaseWorkflowPanel({
           <div>Target active: <b>{fmtPct(inp.appliedTargetPct)} %</b></div>
           <div>{activeIngredient} (active): <b>{fmtKg(o.activeKg)} kg</b></div>
           <div>Target batch weight: <b>{fmtKg(o.targetWeight)} kg</b></div>
-          <div>Phase B total: <b>{fmtKg(o.phaseBTotal)} kg</b></div>
+          <div>Phase B total: <b>{fmtKg(o.producedWeightKg != null ? o.producedWeightKg - inp.phaseAKg : o.phaseBTotal)} kg</b></div>
         </div>
       )}
 
