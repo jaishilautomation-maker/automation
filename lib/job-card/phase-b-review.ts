@@ -58,6 +58,10 @@ interface FormulaRow {
   jsc_code: string | null;
   instructed_qty_kg: number;
   reference_batch_size_kg: number;
+  /** A-20 migration 057: explicit Phase B % of final weight (overrides qty/ref). */
+  phase_b_pct?: number | null;
+  /** A-20 migration 057: false = not deducted when balancing water. */
+  in_water_balance?: boolean | null;
 }
 
 export interface PhaseBSnapshot {
@@ -101,6 +105,8 @@ export interface ReviewComputation {
   productCode: string;
   config: {
     qc_product_code: string; active_ingredient: string; qc_phase_a_test_key: string; default_target_pct: number | null;
+    /** A-20 migration 057: water tops up to this % of target weight (null = 100). */
+    water_basis_pct?: number | null;
   };
   qc: QcMatch | null;
   formulaPhase: string;
@@ -179,9 +185,11 @@ export async function computeReview(supabase: SupabaseClient, req: ReviewRequest
   const ingredients: PhaseBIngredientInput[] = picked.rows.map(r => ({
     id: r.id,
     name: r.component_name,
-    formulationPct: formulationPctOf(Number(r.instructed_qty_kg), Number(r.reference_batch_size_kg)),
+    formulationPct: num(r.phase_b_pct) ?? formulationPctOf(Number(r.instructed_qty_kg), Number(r.reference_batch_size_kg)),
     isWater: isWaterName(r.component_name),
+    inBalance: r.in_water_balance !== false,
   }));
+  const waterBasisPct = num(config.water_basis_pct) ?? 100;
 
   // ---- Phase A QC record by lot (never blocks) ----------------------------
   let qc: QcMatch | null = null;
@@ -219,7 +227,10 @@ export async function computeReview(supabase: SupabaseClient, req: ReviewRequest
 
   // ---- next-lot compensation ---------------------------------------------
   let compensation: PhaseBSnapshot["compensation"] = null;
-  const nonWaterPct = ingredients.filter(g => !g.isWater).reduce((s, g) => s + g.formulationPct, 0);
+  // Share of the target weight that is not Phase A slurry when water = 0.
+  const nonWaterPct = ingredients
+    .filter(g => !g.isWater && g.inBalance !== false)
+    .reduce((s, g) => s + g.formulationPct, 0) + (100 - waterBasisPct);
   const { data: prevRows } = await supabase
     .from("production_job_cards")
     .select("id, lot_no, created_at, phase_b_calc, compensation_consumed_by")
@@ -259,7 +270,7 @@ export async function computeReview(supabase: SupabaseClient, req: ReviewRequest
   if (concPct === null) blockers.push("Enter the measured Phase A concentration (%).");
   if (targetBase === null) blockers.push("Enter the target active content (%).");
   if (phaseAKg > 0 && concPct !== null && applied !== null) {
-    result = calcPhaseB({ phaseAKg, concPct, targetPct: applied, ingredients });
+    result = calcPhaseB({ phaseAKg, concPct, targetPct: applied, ingredients, waterBasisPct });
     if (!result.valid) blockers.push(...result.errors);
   }
 

@@ -44,6 +44,11 @@ export interface PhaseBIngredientInput {
   /** % of FINAL batch weight = instructed_qty / reference_batch_size x 100 */
   formulationPct: number;
   isWater: boolean;
+  /**
+   * false = added at its formulation % but NOT deducted when balancing water
+   * (Sulphur SC: Proxel is not part of the Excel water balance). Default true.
+   */
+  inBalance?: boolean;
 }
 
 export interface PhaseBInputs {
@@ -51,6 +56,11 @@ export interface PhaseBInputs {
   concPct: number;
   targetPct: number;
   ingredients: PhaseBIngredientInput[];
+  /**
+   * Water tops the batch up to this % of the target weight (default 100).
+   * Sulphur SC Excel: WATER % = 99.5 - slurry % - 8.67, i.e. basis 99.5.
+   */
+  waterBasisPct?: number;
 }
 
 export interface PhaseBIngredientResult {
@@ -149,10 +159,17 @@ export function calcPhaseB(input: PhaseBInputs): PhaseBResult {
     qty: g.isWater ? 0 : (g.formulationPct / 100) * targetWeight,
   }));
   const nonWaterSum = nonWater.reduce((s, g) => s + (g.formulationPct / 100) * targetWeight, 0);
+  // Only in-balance ingredients are deducted when water is balanced.
+  const balanceSum = nonWater
+    .filter(g => g.inBalance !== false)
+    .reduce((s, g) => s + (g.formulationPct / 100) * targetWeight, 0);
+  const basis = input.waterBasisPct ?? 100;
+  // Room in Phase B for the balanced ingredients + water.
+  const roomKg = (basis / 100) * targetWeight - phaseAKg;
 
   // Case 2: the fixed-% ingredients alone do not fit in Phase B.
-  const exceeded = nonWaterSum > phaseBTotal + EPS;
-  const water = exceeded ? 0 : Math.max(0, phaseBTotal - nonWaterSum);
+  const exceeded = balanceSum > roomKg + EPS;
+  const water = exceeded ? 0 : Math.max(0, roomKg - balanceSum);
   rows.forEach(r => { if (r.isWater) r.qty = water; });
 
   const producedWeightKg = phaseAKg + nonWaterSum + water;
@@ -163,7 +180,7 @@ export function calcPhaseB(input: PhaseBInputs): PhaseBResult {
     activeKg, targetWeight, phaseBTotal,
     ingredients: rows,
     nonWaterSum, water,
-    neededKg: nonWaterSum, availableKg: phaseBTotal,
+    neededKg: balanceSum, availableKg: roomKg,
     achievedActivePct, producedWeightKg,
     limit: exceeded
       ? {
