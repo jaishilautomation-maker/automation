@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 // =============================================================================
 // NutrizinJobCardForm
@@ -933,12 +933,12 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
                         style={{ width: 90 }} />
                     </td>
                     <td style={{ ...tdS, textAlign: "right", fontWeight: 700, color: ACCENT }}>
-                      {r.instructedQty.toFixed(2)}
+                      {r.instructedQty.toFixed(3)}
                     </td>
                     <td style={{ ...tdS, padding: "4px 6px", textAlign: "right" }}>
                       {isZno ? (
                         <NumericInput allowDecimal={true}
-                          placeholder={r.instructedQty.toFixed(2)}
+                          placeholder={r.instructedQty.toFixed(3)}
                           value={znoAdded}
                           onChange={e => {
                             setZnoAdded(e.target.value);
@@ -949,7 +949,7 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
                             borderColor: mismatch ? "var(--warn)" : undefined }} />
                       ) : (
                         <NumericInput allowDecimal={true}
-                          placeholder={r.instructedQty.toFixed(2)}
+                          placeholder={r.instructedQty.toFixed(3)}
                           value={r.addedQty}
                           onChange={e => updateRow(r.formulaItemId, "addedQty", e.target.value)}
                           style={{ width: 90, textAlign: "right" }} />

@@ -19,7 +19,7 @@ export type JobCardStatus =
   | "rejected_limit_exceeded";
 
 /** Products that use the calculation flow (mirrors job_card_phase_config). */
-export const CALC_FLOW_PRODUCT_CODES = ["SULPHUR_SC", "NUTRIZIN"];
+export const CALC_FLOW_PRODUCT_CODES = ["SULPHUR_SC", "SULPHUR_SC_UPL", "NUTRIZIN"];
 
 export const STATUS_LABEL: Record<string, string> = {
   draft: "Draft",

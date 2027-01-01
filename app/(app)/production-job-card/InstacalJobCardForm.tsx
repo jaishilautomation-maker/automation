@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 // =============================================================================
 // InstacalJobCardForm — "InstaCal 160 Job Card"
@@ -53,7 +53,10 @@ const BAG_COUNT = 20;
 //   600 kg: round values → 3 dp
 //   573/450/335: many significant figures → 6 dp
 function fmtQty(v: number, variant: BatchVariant): string {
-  return variant === 600 ? v.toFixed(3) : v.toFixed(6);
+  // 600 kg: round values at 3 dp, but JSC70 (0.0051) and JSC63 (0.00144)
+  // need 5 dp or they show as 0.005 / 0.001.
+  if (variant === 600) return v > 0 && v < 0.1 ? v.toFixed(5) : v.toFixed(3);
+  return v.toFixed(6);
 }
 
 // ---------------------------------------------------------------------------

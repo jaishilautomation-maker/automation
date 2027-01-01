@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 // =============================================================================
 // SulphurScJobCardForm
@@ -48,11 +48,22 @@ import type { PhaseBSnapshot } from "@/lib/job-card/phase-b-review";
 // Constants
 // ---------------------------------------------------------------------------
 
-const REF_BATCH_KG   = 630;
-/** Displayed Phase A instruction total (sum of 2dp stored values). */
-const PHASE_A_DISPLAY_TOTAL = 551.83;
-/** Displayed Phase B instruction total. */
-const PHASE_B_DISPLAY_TOTAL = 79.02;
+/**
+ * Sulphur SC and Sulphur SC UPL Grade share this form and the same
+ * Phase A -> chemist (Sulphur Content %) -> Phase B calculation flow.
+ * Only the template values differ (A20 JOB CARDS FOR AUTOMATION.xlsx).
+ */
+export type SulphurScVariant = "SULPHUR_SC" | "SULPHUR_SC_UPL";
+const VARIANTS: Record<SulphurScVariant, {
+  refBatchKg: number; phaseATotal: number; phaseBTotal: number; title: string; draftCode: string;
+}> = {
+  // "SULPHUR SC" sheet: batch 630 kg, Phase A 551.83, Phase B 79.02
+  SULPHUR_SC:     { refBatchKg: 630, phaseATotal: 551.83, phaseBTotal: 79.02,
+                    title: "PROCESS JOB CARD FOR SULPHUR SC (55.16%) (GAIN / INSTASUL)", draftCode: "SULPHUR_SC" },
+  // "upl" sheet: batch 677 kg, Phase A 599.19, Phase B 76.67
+  SULPHUR_SC_UPL: { refBatchKg: 677, phaseATotal: 599.19, phaseBTotal: 76.67,
+                    title: "PROCESS JOB CARD FOR SULPHUR SC UPL GRADE", draftCode: "UPL" },
+};
 const ACCENT    = "#b5451b";
 const BAG_COUNT = 20;
 const JSC3_OPTIONS = ["JSC57", "JSC07"] as const;
@@ -220,13 +231,19 @@ interface Props {
   userId: string;
   editCardId?: string | null;
   onDone: () => void;
+  /** Defaults to Sulphur SC. */
+  variant?: SulphurScVariant;
 }
 
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
-export default function SulphurScJobCardForm({ product, factoryId, userId, editCardId, onDone }: Props) {
+export default function SulphurScJobCardForm({ product, factoryId, userId, editCardId, onDone, variant = "SULPHUR_SC" }: Props) {
+  const V = VARIANTS[variant];
+  const REF_BATCH_KG = V.refBatchKg;
+  const PHASE_A_DISPLAY_TOTAL = V.phaseATotal;
+  const PHASE_B_DISPLAY_TOTAL = V.phaseBTotal;
   const { showToast } = useToast();
   const lang = useJobCardLang();
   const t = makeJcT(lang);
@@ -235,7 +252,7 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
   const isEdit = !!editCardId;
 
   const draft = useFormDraft<DraftShape>(
-    draftKey(pathname, factoryId, userId, "SULPHUR_SC", editCardId ?? "new"),
+    draftKey(pathname, factoryId, userId, V.draftCode, editCardId ?? "new"),
   );
   const d0 = draft.restored;
 
@@ -903,6 +920,10 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
                           border: !jsc3Selection ? "2px solid var(--warn)" : "1px solid var(--line)" }}>
                         <option value="">{t("selectOption")}</option>
                         {JSC3_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
+                        {/* Older UPL cards may hold a custom code — keep it selectable. */}
+                        {jsc3Selection && !(JSC3_OPTIONS as readonly string[]).includes(jsc3Selection) && (
+                          <option value={jsc3Selection}>{jsc3Selection}</option>
+                        )}
                       </select>
                     ) : isJsc4 ? (
                       <span style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -1020,7 +1041,7 @@ export default function SulphurScJobCardForm({ product, factoryId, userId, editC
           {t("companyName")}
         </div>
         <div style={{ fontSize: 16, fontWeight: 800, lineHeight: 1.3 }}>
-          PROCESS JOB CARD FOR SULPHUR SC (55.16%) (GAIN / INSTASUL)
+          {V.title}
         </div>
         {isEdit && <div style={{ fontSize: 12, marginTop: 4, opacity: 0.85 }}>{t("editingBanner")}</div>}
       </div>

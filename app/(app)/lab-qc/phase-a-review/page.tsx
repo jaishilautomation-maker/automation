@@ -27,7 +27,7 @@ import PhaseBCalcReview from "@/components/PhaseBCalcReview";
 import JobCardApprovalPanel from "@/components/JobCardApprovalPanel";
 
 const PAGE_SIZE = 15;
-const FALLBACK_CALC_CODES = ["SULPHUR_SC", "NUTRIZIN"];
+const FALLBACK_CALC_CODES = ["SULPHUR_SC", "SULPHUR_SC_UPL", "NUTRIZIN"];
 
 type Tab = "todo" | "done";
 type NeedFilter = "all" | NeedKey;

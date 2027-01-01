@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 // =============================================================================
 // Production Job Card — Module A (A-20 only)
@@ -6,7 +6,7 @@
 // Landing page shows 6 product tiles, one per A-20 production product.
 // Clicking a tile opens that product's job card form.
 //
-// SULPHUR_SC_UPL → UplJobCardForm  (full Excel template, migration 012 fields)
+// SULPHUR_SC_UPL → SulphurScJobCardForm variant="SULPHUR_SC_UPL" (chemist calculation flow)
 // All other 5 products → generic JobCardForm (formula-driven)
 //
 // DB tables:
@@ -29,7 +29,6 @@ import { useFormDraft, draftKey } from "@/lib/use-form-draft";
 import type { Product, ProductFormulaItem, ProductionJobCard } from "@/lib/types";
 import { LanguageContext } from "@/lib/job-card-lang-context";
 import { statusColors, statusLabel } from "@/lib/job-card/phase-workflow";
-import UplJobCardForm from "./UplJobCardForm";
 import SulphurScJobCardForm from "./SulphurScJobCardForm";
 import NutrizinJobCardForm from "./NutrizinJobCardForm";
 import InstacalJobCardForm from "./InstacalJobCardForm";
@@ -811,11 +810,12 @@ export default function ProductionJobCardPage() {
 
   // ── Form view ─────────────────────────────────────────────────────────────
   if (activeProduct && user && activeFactory) {
-    // UPL Grade → dedicated rich form (new or edit)
+    // UPL Grade → Sulphur SC form (same chemist calculation flow, UPL template)
     if (activeProduct.code === "SULPHUR_SC_UPL") {
       return (
         <LanguageContext.Provider value={lang}>
-          <UplJobCardForm
+          <SulphurScJobCardForm
+            variant="SULPHUR_SC_UPL"
             product={activeProduct}
             factoryId={activeFactory.id}
             userId={user.id}

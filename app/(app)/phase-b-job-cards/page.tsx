@@ -26,7 +26,6 @@ import { useModule } from "@/lib/module-context";
 import { LanguageContext } from "@/lib/job-card-lang-context";
 import { type JobCardStatus } from "@/lib/job-card-workflow";
 import type { Product, ProductionJobCard } from "@/lib/types";
-import UplJobCardForm       from "../production-job-card/UplJobCardForm";
 import SulphurScJobCardForm from "../production-job-card/SulphurScJobCardForm";
 import NutrizinJobCardForm  from "../production-job-card/NutrizinJobCardForm";
 import InstacalJobCardForm  from "../production-job-card/InstacalJobCardForm";
@@ -187,7 +186,7 @@ export default function PhaseBJobCardsPage() {
 
     const formNode = (() => {
       switch (activeProduct.code) {
-        case "SULPHUR_SC_UPL": return <UplJobCardForm       {...sharedProps} />;
+        case "SULPHUR_SC_UPL": return <SulphurScJobCardForm {...sharedProps} variant="SULPHUR_SC_UPL" />;
         case "SULPHUR_SC":     return <SulphurScJobCardForm {...sharedProps} />;
         case "NUTRIZIN":       return <NutrizinJobCardForm  {...sharedProps} />;
         case "INSTACAL":       return <InstacalJobCardForm  {...sharedProps} />;
