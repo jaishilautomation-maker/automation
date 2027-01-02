@@ -73,7 +73,7 @@ interface ReviewRow {
   reviewed_at: string | null;
 }
 
-interface Recipient {
+export interface Recipient {
   user_id: string;
   full_name: string | null;
   phone_number: string | null;
@@ -104,7 +104,7 @@ function getAdminClient(): SupabaseClient {
 // ---------------------------------------------------------------------------
 
 /** Collapse all whitespace to single spaces, trim, optional max length. */
-function sanitizeVar(value: string | null | undefined, maxLen = 200): string {
+export function sanitizeVar(value: string | null | undefined, maxLen = 200): string {
   const cleaned = (value ?? "")
     .replace(/\s+/g, " ")
     .trim();
@@ -123,7 +123,7 @@ function last4(phone: string): string {
 // ---------------------------------------------------------------------------
 
 /** Reduce a phone to a comparable digit string (country code tolerant). */
-function phoneKey(phone: string): string {
+export function phoneKey(phone: string): string {
   return phone.replace(/\D/g, "");
 }
 
@@ -151,7 +151,7 @@ function isOptedOut(phone: string | null | undefined, blocklist: Set<string>): b
   return k.length === 10 && blocklist.has(k);
 }
 
-function getAllowlist(): string[] | null {
+export function getAllowlist(): string[] | null {
   const raw = process.env.WHATSAPP_NOTIFY_ALLOWLIST;
   if (!raw || raw.trim() === "") return null;
   return raw
@@ -167,7 +167,7 @@ function getAllowlist(): string[] | null {
  * a code change and independent of their app role. Returns raw E.164 strings
  * (not reduced to digits) so they can be sent and logged normally.
  */
-function getCcNumbers(): string[] {
+export function getCcNumbers(): string[] {
   const raw = process.env.WHATSAPP_NOTIFY_CC;
   if (!raw || raw.trim() === "") return [];
   return raw
@@ -182,7 +182,7 @@ function getCcNumbers(): string[] {
  * (true / 1 / yes / on), since env values pasted into dashboards often pick up
  * stray quotes or spaces.
  */
-function isEnabled(): boolean {
+export function isEnabled(): boolean {
   const raw = (process.env.WHATSAPP_NOTIFY_ENABLED ?? "")
     .trim()
     .replace(/^["']|["']$/g, "") // strip wrapping quotes
@@ -520,11 +520,11 @@ export async function notifyJobCardWhatsApp(
 // ---------------------------------------------------------------------------
 // Per-recipient send + idempotent log.
 // ---------------------------------------------------------------------------
-async function handleRecipient(ctx: {
+export async function handleRecipient(ctx: {
   admin: SupabaseClient;
   enabled: boolean;
   allowlist: string[] | null;
-  event: JobCardNotifyEvent;
+  event: string;
   eventKey: string;
   template: string;
   templateLang: string;

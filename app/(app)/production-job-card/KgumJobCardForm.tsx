@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 // =============================================================================
 // KgumJobCardForm
@@ -41,6 +41,7 @@ import JobCardWorkflowBanner from "@/components/JobCardWorkflowBanner";
 import JobCardPhaseActions from "@/components/JobCardPhaseActions";
 import { type JobCardStatus } from "@/lib/job-card-workflow";
 
+import { notifyJobCardStage } from "@/lib/notifications/notify-client";
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
@@ -373,6 +374,7 @@ export default function KgumJobCardForm({ product, factoryId, userId, editCardId
         if (statusVal === "phase_b_pending") return lang === "hi" ? "फेज़ B केमिस्ट को भेजा ✓" : "Phase B submitted for chemist review ✓";
         return t("toastUpdated");
       };
+      if (cardId) void notifyJobCardStage(cardId);
       showToast(workflowToast());
       onDone();
     } catch (e: unknown) {

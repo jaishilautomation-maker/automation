@@ -5,6 +5,7 @@ import {
   computeReview, saveReview, ReviewError, LAB_ROLES, type ReviewRequest,
 } from "@/lib/job-card/phase-b-review";
 import { sendLimitExceededEmail } from "@/lib/notifications/limit-exceeded-email";
+import { notifyA20JobCardStage } from "@/lib/notifications/a20-jobcard";
 
 // =============================================================================
 // POST /api/job-card/phase-b
@@ -85,6 +86,9 @@ export async function POST(req: NextRequest) {
         limit_remark: null, phase_b_calc: saved.snapshot,
       }, "flagged");
     }
+
+    // Email + WhatsApp for the new stage (never throws).
+    await notifyA20JobCardStage(review.card.id);
 
     return NextResponse.json({
       ok: true, status: saved.status, snapshot: saved.snapshot, email,

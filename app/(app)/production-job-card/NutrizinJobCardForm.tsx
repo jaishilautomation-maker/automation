@@ -47,6 +47,7 @@ import PhaseWorkflowPanel from "@/components/PhaseWorkflowPanel";
 import PhaseWorkflowActions from "@/components/PhaseWorkflowActions";
 import type { PhaseBSnapshot } from "@/lib/job-card/phase-b-review";
 
+import { notifyJobCardStage } from "@/lib/notifications/notify-client";
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
@@ -740,6 +741,7 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
         if (nextStatus === "submitted") return t("toastSubmitted");
         return t("toastUpdated");
       };
+      if (cardId) void notifyJobCardStage(cardId);
       showToast(workflowToast());
       onDone();
     } catch (e: unknown) {
@@ -826,6 +828,7 @@ export default function NutrizinJobCardForm({ product, factoryId, userId, editCa
         .update({ status: "submitted" })
         .eq("id", editCardId);
       if (err2) { showToast(t("toastUpdateFailed") + err2.message, true); return; }
+      void notifyJobCardStage(editCardId);
 
       showToast(lang === "hi"
         ? "फेज़ B सबमिट हुआ ✓ — केमिस्ट को भेजा गया"

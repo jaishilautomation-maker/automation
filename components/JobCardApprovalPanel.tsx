@@ -12,6 +12,7 @@ import { useState } from "react";
 import { createClient } from "@/lib/supabase-browser";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/lib/toast-context";
+import { notifyJobCardStage } from "@/lib/notifications/notify-client";
 import { fmtDate, type ReviewRow } from "@/lib/job-card/review-queue";
 
 const ACCENT = "#1565c0";
@@ -71,6 +72,7 @@ export default function JobCardApprovalPanel({ row, onBack, onDone }: Props) {
     const { error: err } = await supabase.from("production_job_cards").update(patch).eq("id", row.id);
     setBusy(false);
     if (err) { setError("Could not save the decision: " + err.message); return; }
+    void notifyJobCardStage(row.id);
     showToast(action === "approve" ? `Phase ${phase} approved ✓` : `Phase ${phase} rejected, sent back to the operator`);
     onDone();
     onBack();

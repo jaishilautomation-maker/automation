@@ -53,3 +53,22 @@ export async function notifyEvent(args: NotifyEventArgs): Promise<void> {
     console.error("[notify-client] fetch failed:", err);
   }
 }
+
+/**
+ * Tell the server an A-20 job card just changed stage (fire-and-forget).
+ * The server reads the saved card and sends the email + WhatsApp for its
+ * current status; drafts and in-progress saves are ignored there.
+ */
+export async function notifyJobCardStage(jobCardId: string | null | undefined): Promise<void> {
+  if (!jobCardId) return;
+  try {
+    await fetch("/api/job-card/notify", {
+      method:    "POST",
+      headers:   { "Content-Type": "application/json" },
+      body:      JSON.stringify({ jobCardId }),
+      keepalive: true,
+    });
+  } catch (err) {
+    console.error("[notify-client] job card notify failed:", err);
+  }
+}
